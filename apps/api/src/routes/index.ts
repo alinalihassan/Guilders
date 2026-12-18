@@ -20,6 +20,7 @@ import { geoRoutes } from "./geo";
 import { insightsRoutes } from "./insights";
 import { institutionRoutes } from "./institution";
 import { institutionConnectionRoutes } from "./institution-connection";
+import { marketRoutes } from "./market";
 import { merchantRoutes } from "./merchant";
 import { providerRoutes } from "./provider";
 import { providerConnectionRoutes } from "./provider-connection";
@@ -51,6 +52,7 @@ export const api = new Hono()
   .route("/document", documentRoutes)
   .route("/export", exportRoutes)
   .route("/geo", geoRoutes)
+  .route("/market", marketRoutes)
   .route("/merchant", merchantRoutes)
   .route("/rate", rateRoutes)
   .route("/provider", providerRoutes)

@@ -23,6 +23,7 @@ export type {
   TransactionSearchResult,
   TransactionSnapshot,
 } from "./routes/transaction/tools";
+export type { MarketSymbol, Quote } from "./routes/market";
 export type { CashFlow, Recurring } from "./routes/insights";
 export type { TransactionKind } from "./db/schema/transactions";
 export type { Tag, Tags, TagInsert } from "./routes/tag/types";

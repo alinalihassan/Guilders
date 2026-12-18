@@ -9,6 +9,9 @@ const DIALOGS: Record<DialogState["type"], LazyExoticComponent<ComponentType>> =
   addAccount: lazy(() =>
     import("./add-account-dialog").then((m) => ({ default: m.AddAccountDialog })),
   ),
+  addHolding: lazy(() =>
+    import("./add-holding-dialog").then((m) => ({ default: m.AddHoldingDialog })),
+  ),
   addTransaction: lazy(() =>
     import("./add-transaction-dialog").then((m) => ({ default: m.AddTransactionDialog })),
   ),

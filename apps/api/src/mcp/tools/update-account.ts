@@ -4,6 +4,7 @@ import * as z from "zod/v4";
 import { account } from "../../db/schema/accounts";
 import { AccountSubtypeEnum, AccountTypeEnum } from "../../db/schema/enums";
 import { createDb } from "../../lib/db";
+import { refreshParentValue, valueAfterUpdate } from "../../lib/holdings";
 import { filterLockedUpdate } from "../../lib/locked-attributes";
 import { subtypeToType } from "../../routes/account/types";
 import { makeTextPayload, type McpToolDefinition } from "./types";
@@ -15,11 +16,14 @@ type UpdateAccountInput = {
   value?: number;
   currency?: string;
   notes?: string;
+  units?: number;
+  cost?: number;
 };
 
 export const updateAccountTool: McpToolDefinition<UpdateAccountInput> = {
   name: "update_account",
-  description: "Update an existing account (name, subtype, value, currency, notes)",
+  description:
+    "Update an existing account (name, subtype, value, currency, notes, or the units and total cost of a holding)",
   requiredScope: "write",
   inputSchema: {
     id: z.number().int(),
@@ -28,6 +32,8 @@ export const updateAccountTool: McpToolDefinition<UpdateAccountInput> = {
     value: z.number().optional(),
     currency: z.string().length(3).optional(),
     notes: z.string().optional(),
+    units: z.number().positive().optional(),
+    cost: z.number().nonnegative().optional(),
   },
   handler: async ({ id, ...updates }, { userId }) => {
     try {
@@ -50,6 +56,8 @@ export const updateAccountTool: McpToolDefinition<UpdateAccountInput> = {
       if (updates.value !== undefined) body.value = updates.value;
       if (updates.currency !== undefined) body.currency = updates.currency;
       if (updates.notes !== undefined) body.notes = updates.notes;
+      if (updates.units !== undefined) body.units = String(updates.units);
+      if (updates.cost !== undefined) body.cost = String(updates.cost);
 
       const { allowed, blocked } = filterLockedUpdate(body, existing.locked_attributes);
       if (blocked.length > 0) {
@@ -82,6 +90,7 @@ export const updateAccountTool: McpToolDefinition<UpdateAccountInput> = {
       } else {
         value = parseFloat(existing.value.toString());
       }
+      value = await valueAfterUpdate(db, existing, allowed, value);
       if (type === AccountTypeEnum.liability && value > 0) {
         value = -value;
       }
@@ -104,6 +113,7 @@ export const updateAccountTool: McpToolDefinition<UpdateAccountInput> = {
         };
       }
 
+      await refreshParentValue(db, userId, updated.parent);
       return makeTextPayload({ userId, account: updated });
     } catch (error) {
       console.error("MCP update_account failed:", error);

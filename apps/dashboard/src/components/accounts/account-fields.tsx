@@ -9,11 +9,23 @@ import { parseAmount } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 
 import { accountSubtypeIcon } from "./account-icon";
+import { HoldingFields, useNewHolding } from "./holding-fields";
 
 const VALUE_LABEL: Partial<Record<AccountSubtype, string>> = {
   depository: "Balance today",
   creditcard: "What you owe today",
   loan: "What you still owe",
+};
+
+const NAME_EXAMPLE: Record<AccountSubtype, string> = {
+  depository: "Everyday account",
+  brokerage: "Trading 212",
+  crypto: "Hardware wallet",
+  property: "Our house",
+  vehicle: "Car",
+  creditcard: "Visa",
+  loan: "Mortgage",
+  stock: "Company shares",
 };
 
 /** State and fields for a new account. Shared by the dialog and the first-run setup. */
@@ -25,6 +37,10 @@ export function useNewAccount(defaultCurrency: string) {
   const [showErrors, setShowErrors] = useState(false);
   const currency = chosenCurrency ?? defaultCurrency;
   const amount = value.trim() === "" ? 0 : parseAmount(value);
+  const only = subtype === "crypto" || subtype === "stock" ? subtype : null;
+  const holding = useNewHolding(defaultCurrency);
+  // Something without a market price, such as shares in a private company.
+  const [byHand, setByHand] = useState(false);
   const errors = {
     name: name.trim() ? null : "Give the account a name.",
     value: amount == null ? "Enter a number, such as 1250.50." : null,
@@ -32,7 +48,15 @@ export function useNewAccount(defaultCurrency: string) {
 
   return {
     subtype,
-    setSubtype,
+    setSubtype: (next: AccountSubtype) => {
+      if (next !== subtype) holding.reset();
+      setSubtype(next);
+    },
+    holding,
+    /** Picked from the market instead of typed in. */
+    market: byHand ? null : only,
+    byHand,
+    setByHand,
     name,
     setName,
     value,
@@ -42,6 +66,7 @@ export function useNewAccount(defaultCurrency: string) {
     errors: showErrors ? errors : { name: null, value: null },
     /** The account to create, or null when something still needs fixing. */
     submit: (): CreateAccount | null => {
+      if (only && !byHand) return holding.submit();
       setShowErrors(true);
       if (errors.name || errors.value) return null;
       return {
@@ -87,13 +112,34 @@ export function AccountFields({ form }: { form: ReturnType<typeof useNewAccount>
           ))}
         </div>
       </fieldset>
+      {form.market ? (
+        <HoldingFields key={form.market} form={form.holding} only={form.market} />
+      ) : (
+        <TypedFields form={form} />
+      )}
+      {(form.subtype === "crypto" || form.subtype === "stock") && (
+        <button
+          type="button"
+          onClick={() => form.setByHand(!form.byHand)}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -mt-2 cursor-pointer justify-self-start rounded text-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2"
+        >
+          {form.byHand ? "Find it on the market instead" : "Enter a value yourself instead"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function TypedFields({ form }: { form: ReturnType<typeof useNewAccount> }) {
+  return (
+    <>
       <div className="grid gap-2">
         <Label htmlFor="account-name">Name</Label>
         <Input
           id="account-name"
           value={form.name}
           onChange={(event) => form.setName(event.target.value)}
-          placeholder="Everyday account"
+          placeholder={NAME_EXAMPLE[form.subtype]}
           autoComplete="off"
           aria-invalid={!!form.errors.name}
         />
@@ -119,6 +165,6 @@ export function AccountFields({ form }: { form: ReturnType<typeof useNewAccount>
         </div>
         {form.errors.value && <p className="text-destructive text-sm">{form.errors.value}</p>}
       </div>
-    </div>
+    </>
   );
 }

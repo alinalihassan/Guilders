@@ -1,7 +1,8 @@
 import type { Account } from "@guilders/api/types";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
+  ChartCandlestick,
   FileUp,
   MoreHorizontal,
   Pencil,
@@ -13,6 +14,8 @@ import {
 
 import { AccountIcon } from "@/components/accounts/account-icon";
 import { BalancePanel } from "@/components/accounts/balance-panel";
+import { Change } from "@/components/accounts/symbol-field";
+import { useDeleteAccount } from "@/components/accounts/use-delete-account";
 import { EmptyState } from "@/components/common/empty-state";
 import { Money } from "@/components/common/money";
 import { Panel } from "@/components/common/panel";
@@ -31,8 +34,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDialog } from "@/hooks/useDialog";
 import { accountSource } from "@/lib/account-types";
-import { formatPercent } from "@/lib/money";
-import { useAccount, useRemoveAccount } from "@/lib/queries/useAccounts";
+import { formatPercent, formatUnits } from "@/lib/money";
+import { useAccount } from "@/lib/queries/useAccounts";
 import { useSyncAccount } from "@/lib/queries/useConnections";
 import { useTransactionSearch } from "@/lib/queries/useTransactions";
 import { cn } from "@/lib/utils";
@@ -61,45 +64,52 @@ function AccountPage() {
   const value = Number(account.value);
   const cost = Number(account.cost ?? 0);
   const holdings = (account.children ?? []).toSorted((a, b) => Number(b.value) - Number(a.value));
+  // Nothing to draw yet; the page starts with what to add.
+  const isNewPortfolio = account.subtype === "brokerage" && !holdings.length && value === 0;
   const isDebt = account.type === "liability";
 
   return (
     <>
       <AccountHeader account={account} />
       <div className="grid grid-cols-1 gap-5">
-        <BalancePanel
-          accountId={account.id}
-          value={value}
-          currency={account.currency}
-          caption={account.subtype === "depository" ? "balance" : isDebt ? "owed" : "value"}
-        >
-          {cost > 0 && !isDebt && (
-            <p className="text-muted-foreground mt-5 border-t pt-4 text-sm">
-              You paid <Money value={cost} currency={account.currency} />, so you're{" "}
-              {value >= cost ? "up" : "down"}{" "}
-              <Money
-                value={Math.abs(value - cost)}
-                currency={account.currency}
-                className="text-foreground font-medium"
-              />{" "}
-              ({formatPercent((value - cost) / cost)}).
-            </p>
-          )}
-        </BalancePanel>
-        {holdings.length > 0 && <Holdings holdings={holdings} />}
-        {holdings.length === 0 && <AccountTransactions account={account} />}
+        {!isNewPortfolio && (
+          <BalancePanel
+            accountId={account.id}
+            value={value}
+            currency={account.currency}
+            caption={account.subtype === "depository" ? "balance" : isDebt ? "owed" : "value"}
+          >
+            {cost > 0 && !isDebt && (
+              <p className="text-muted-foreground mt-5 border-t pt-4 text-sm">
+                You paid <Money value={cost} currency={account.currency} />, so you're{" "}
+                {value >= cost ? "up" : "down"}{" "}
+                <Money
+                  value={Math.abs(value - cost)}
+                  currency={account.currency}
+                  className="text-foreground font-medium"
+                />{" "}
+                ({formatPercent((value - cost) / cost)}).
+              </p>
+            )}
+          </BalancePanel>
+        )}
+        {account.ticker && Number(account.units) > 0 && <HoldingDetails account={account} />}
+        {account.subtype === "brokerage" && <Holdings account={account} holdings={holdings} />}
+        {account.subtype !== "brokerage" && account.parent == null && (
+          <AccountTransactions account={account} />
+        )}
       </div>
     </>
   );
 }
 
 function AccountHeader({ account }: { account: Account }) {
-  const navigate = useNavigate();
   const { open: openEdit } = useDialog("editAccount");
-  const { open: openConfirmation } = useDialog("confirmation");
   const { open: openImport } = useDialog("import");
   const { open: openAddTransaction } = useDialog("addTransaction");
-  const { mutate: removeAccount, isPending: isDeleting } = useRemoveAccount();
+  const askToDelete = useDeleteAccount();
+  const { data: parent } = useAccount(account.parent ?? 0);
+  const takesTransactions = account.subtype === "depository" || account.subtype === "creditcard";
   const { mutate: syncAccount, isPending: isSyncing } = useSyncAccount();
   const institution = account.institutionConnection?.institution;
   const isSynced = !!account.institution_connection_id;
@@ -110,7 +120,22 @@ function AccountHeader({ account }: { account: Account }) {
       <AccountIcon account={account} className="size-11" />
       <div className="min-w-0 flex-1">
         <h1 className="truncate text-2xl font-semibold tracking-tight">{account.name}</h1>
-        <p className="text-muted-foreground truncate text-sm">{accountSource(account)}</p>
+        <p className="text-muted-foreground truncate text-sm">
+          {parent ? (
+            <>
+              In{" "}
+              <Link
+                to="/accounts/$id"
+                params={{ id: String(parent.id) }}
+                className="hover:text-foreground underline-offset-4 hover:underline"
+              >
+                {parent.name}
+              </Link>
+            </>
+          ) : (
+            accountSource(account)
+          )}
+        </p>
       </div>
       {canSync && (
         <Button
@@ -134,34 +159,25 @@ function AccountHeader({ account }: { account: Account }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
-          <DropdownMenuItem onSelect={() => openAddTransaction({ accountId: account.id })}>
-            <Plus className="mr-2 size-4" />
-            Add transaction
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => openImport({ accountId: account.id })}>
-            <FileUp className="mr-2 size-4" />
-            Import a statement
-          </DropdownMenuItem>
+          {takesTransactions && (
+            <>
+              <DropdownMenuItem onSelect={() => openAddTransaction({ accountId: account.id })}>
+                <Plus className="mr-2 size-4" />
+                Add transaction
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => openImport({ accountId: account.id })}>
+                <FileUp className="mr-2 size-4" />
+                Import a statement
+              </DropdownMenuItem>
+            </>
+          )}
           {!isSynced && (
             <DropdownMenuItem
               className="text-destructive focus:text-destructive"
-              disabled={isDeleting}
-              onSelect={() =>
-                openConfirmation({
-                  title: `Delete ${account.name}?`,
-                  description:
-                    "Its transactions and history are deleted too. You can't get them back.",
-                  confirmText: "Delete account",
-                  variant: "destructive",
-                  onConfirm: () =>
-                    removeAccount(account.id, {
-                      onSuccess: () => navigate({ to: "/accounts" }),
-                    }),
-                })
-              }
+              onSelect={() => askToDelete(account)}
             >
               <Trash2 className="mr-2 size-4" />
-              Delete account
+              Delete
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
@@ -170,43 +186,118 @@ function AccountHeader({ account }: { account: Account }) {
   );
 }
 
-function Holdings({ holdings }: { holdings: Account[] }) {
+function Holdings({ account, holdings }: { account: Account; holdings: Account[] }) {
+  const { open: openAddHolding } = useDialog("addHolding");
+  const isSynced = !!account.institution_connection_id;
+  const total = holdings.reduce((sum, holding) => sum + Number(holding.value), 0);
+  // Shares of the whole only mean something in one currency.
+  const sameCurrency = holdings.every((holding) => holding.currency === holdings[0]!.currency);
+  const add = () => openAddHolding({ accountId: account.id });
+
+  if (!holdings.length) {
+    if (isSynced) return null;
+    return (
+      <EmptyState
+        icon={ChartCandlestick}
+        title="What's in this account?"
+        description="Add your shares, funds and coins. Their value follows the market from then on."
+      >
+        <Button onClick={add}>Add a holding</Button>
+      </EmptyState>
+    );
+  }
   return (
-    <Panel title="Holdings">
+    <Panel
+      title="Holdings"
+      action={
+        !isSynced && (
+          <Button size="sm" variant="outline" onClick={add}>
+            <Plus />
+            Add
+          </Button>
+        )
+      }
+    >
       <ul className="-my-1">
         {holdings.map((holding) => {
           const value = Number(holding.value);
           const cost = Number(holding.cost ?? 0);
+          const units = Number(holding.units ?? 0);
+          const share = sameCurrency && total > 0 ? value / total : null;
           return (
             <li key={holding.id}>
               <Link
                 to="/accounts/$id"
                 params={{ id: String(holding.id) }}
-                className="hover:bg-muted focus-visible:ring-ring -mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 text-sm outline-none focus-visible:ring-2"
+                className="hover:bg-muted focus-visible:ring-ring -mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 text-sm transition-colors outline-none focus-visible:ring-2"
               >
                 <AccountIcon account={holding} className="size-9" />
-                <span className="min-w-0 flex-1 truncate font-medium">{holding.name}</span>
-                {cost > 0 && (
-                  <span
-                    className={cn(
-                      "text-xs tabular-nums",
-                      value >= cost ? "text-positive" : "text-destructive",
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{holding.name}</span>
+                  <span className="text-muted-foreground block truncate text-xs">
+                    {units > 0 ? (
+                      <>
+                        {formatUnits(units)} ×{" "}
+                        <Money value={value / units} currency={holding.currency} />
+                      </>
+                    ) : (
+                      "In the account"
                     )}
-                  >
-                    {value >= cost ? "+" : "−"}
-                    {formatPercent((value - cost) / cost)}
+                  </span>
+                </span>
+                {share != null && (
+                  <span className="hidden w-32 items-center gap-2 md:flex">
+                    <span className="bg-muted h-1.5 flex-1 overflow-hidden rounded-full">
+                      <span
+                        className="bg-primary/60 block h-full rounded-full"
+                        style={{ width: `${Math.max(share * 100, 1)}%` }}
+                      />
+                    </span>
+                    <span className="text-muted-foreground w-9 text-right text-xs tabular-nums">
+                      {formatPercent(share)}
+                    </span>
                   </span>
                 )}
-                <Money
-                  value={value}
-                  currency={holding.currency}
-                  className="w-28 text-right font-medium"
-                />
+                <span className="w-28 text-right">
+                  <Money value={value} currency={holding.currency} className="block font-medium" />
+                  {cost > 0 && units > 0 && (
+                    <Change value={value / cost - 1} className="block text-xs" />
+                  )}
+                </span>
               </Link>
             </li>
           );
         })}
       </ul>
+    </Panel>
+  );
+}
+
+function HoldingDetails({ account }: { account: Account }) {
+  const units = Number(account.units);
+  const cost = Number(account.cost ?? 0);
+  const facts = [
+    { label: "You own", value: formatUnits(units) },
+    {
+      label: "Price",
+      value: <Money value={Number(account.value) / units} currency={account.currency} />,
+    },
+    cost > 0 && {
+      label: "Average paid",
+      value: <Money value={cost / units} currency={account.currency} />,
+    },
+    { label: "Symbol", value: account.ticker },
+  ].filter((fact) => !!fact);
+  return (
+    <Panel>
+      <dl className="grid grid-cols-2 gap-4 sm:flex sm:justify-between">
+        {facts.map((fact) => (
+          <div key={fact.label}>
+            <dt className="text-muted-foreground text-xs">{fact.label}</dt>
+            <dd className="mt-0.5 font-medium tabular-nums">{fact.value}</dd>
+          </div>
+        ))}
+      </dl>
     </Panel>
   );
 }

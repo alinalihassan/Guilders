@@ -1,11 +1,12 @@
 import type { ListedTransaction, Transaction, TransactionKind } from "@guilders/api/types";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ChevronDown, ChevronUp, Trash2 } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useRef, useState } from "react";
 
 import { AccountSelector } from "@/components/common/account-selector";
 import { CategorySelector } from "@/components/common/category-selector";
 import { FileUploader } from "@/components/common/file-uploader";
+import { AutosaveText, InlineField, InlineNumber, QUIET } from "@/components/common/inline-fields";
 import { MerchantLogo } from "@/components/common/merchant-logo";
 import { MerchantSelector } from "@/components/common/merchant-selector";
 import { Money } from "@/components/common/money";
@@ -13,7 +14,6 @@ import { TagSelector } from "@/components/common/tag-selector";
 import { useCategorize, useChangeTransactions } from "@/components/transactions/use-categorize";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
-import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
@@ -23,9 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { Textarea } from "@/components/ui/textarea";
 import { useDialog } from "@/hooks/useDialog";
-import { parseAmount } from "@/lib/csv";
 import { formatDay, toDay } from "@/lib/date-range";
 import { isDateOnlyTimestamp, useFormattedTime } from "@/lib/format-time";
 import { useAccounts } from "@/lib/queries/useAccounts";
@@ -44,10 +42,6 @@ const KINDS: Record<TransactionKind, { label: string; means: string }> = {
   refund: { label: "Money back for a purchase", means: "marked as money back" },
   transfer: { label: "Transfer between my accounts", means: "marked as a transfer" },
 };
-
-/** Fields look like text until you point at them, and open right where they are. */
-const QUIET =
-  "h-9 min-h-9 w-full border-transparent bg-transparent px-2 shadow-none hover:bg-muted [&>svg]:opacity-0 hover:[&>svg]:opacity-50 focus-visible:[&>svg]:opacity-50 focus-visible:ring-offset-0";
 
 export function EditTransactionDialog() {
   const { isOpen, data, close, update } = useDialog("editTransaction");
@@ -182,18 +176,25 @@ function Details({ initial, onClose }: { initial: Transaction; onClose: () => vo
               smallCents
             />
           ) : (
-            <EditableAmount
+            <InlineNumber
               value={amount}
-              currency={transaction.currency}
-              signed={transaction.kind !== "transfer"}
+              label={`the amount in ${transaction.currency}`}
               onSave={(value) => save({ amount: String(value) })}
-            />
+              className="-mx-2"
+            >
+              <Money
+                value={amount}
+                currency={transaction.currency}
+                signed={transaction.kind !== "transfer"}
+                smallCents
+              />
+            </InlineNumber>
           )}
         </div>
 
         <div className="mt-6 grid gap-0.5">
           {transaction.kind !== "transfer" && (
-            <Field label="Category">
+            <InlineField label="Category">
               <CategorySelector
                 className={QUIET}
                 value={transaction.category_id ?? undefined}
@@ -210,9 +211,9 @@ function Details({ initial, onClose }: { initial: Transaction; onClose: () => vo
                   )
                 }
               />
-            </Field>
+            </InlineField>
           )}
-          <Field label="Merchant">
+          <InlineField label="Merchant">
             <MerchantSelector
               className={QUIET}
               value={transaction.merchant_id ?? undefined}
@@ -223,8 +224,8 @@ function Details({ initial, onClose }: { initial: Transaction; onClose: () => vo
                 )
               }
             />
-          </Field>
-          <Field label="Counts as">
+          </InlineField>
+          <InlineField label="Counts as">
             <Select
               value={transaction.kind}
               onValueChange={(kind: TransactionKind) =>
@@ -242,8 +243,8 @@ function Details({ initial, onClose }: { initial: Transaction; onClose: () => vo
                 ))}
               </SelectContent>
             </Select>
-          </Field>
-          <Field label="Account">
+          </InlineField>
+          <InlineField label="Account">
             {isSynced ? (
               <span className="px-2 text-sm">{account?.name}</span>
             ) : (
@@ -253,9 +254,9 @@ function Details({ initial, onClose }: { initial: Transaction; onClose: () => vo
                 onChange={(account_id) => save({ account_id })}
               />
             )}
-          </Field>
+          </InlineField>
           {!isSynced && (
-            <Field label="Date">
+            <InlineField label="Date">
               <DayField
                 day={day}
                 onChange={(next) =>
@@ -264,16 +265,16 @@ function Details({ initial, onClose }: { initial: Transaction; onClose: () => vo
                   })
                 }
               />
-            </Field>
+            </InlineField>
           )}
-          <Field label="Tags">
+          <InlineField label="Tags">
             <TagSelector
               className={cn(QUIET, "h-auto py-1")}
               value={transaction.tags.map((tag) => tag.id)}
               placeholder="Add tags"
               onChange={(tag_ids) => save({ tag_ids })}
             />
-          </Field>
+          </InlineField>
         </div>
 
         <div className="mt-5 grid gap-4">
@@ -353,74 +354,6 @@ function Details({ initial, onClose }: { initial: Transaction; onClose: () => vo
   );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid min-h-9 grid-cols-[5.5rem_minmax(0,1fr)] items-center">
-      <span className="text-muted-foreground text-sm">{label}</span>
-      {children}
-    </div>
-  );
-}
-
-/** The headline amount. Click it to type another one. */
-function EditableAmount({
-  value,
-  currency,
-  signed,
-  onSave,
-}: {
-  value: number;
-  currency: string;
-  signed: boolean;
-  onSave: (value: number) => void;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const cancelled = useRef(false);
-
-  if (draft == null) {
-    return (
-      <button
-        type="button"
-        aria-label="Change the amount"
-        className="hover:bg-muted focus-visible:ring-ring -mx-2 cursor-text rounded-lg px-2 outline-none focus-visible:ring-2"
-        onClick={() => {
-          cancelled.current = false;
-          setDraft(value.toFixed(2));
-        }}
-      >
-        <Money value={value} currency={currency} signed={signed} smallCents />
-      </button>
-    );
-  }
-  const parsed = parseAmount(draft);
-  return (
-    <input
-      // Opened by a click on the amount itself.
-      autoFocus
-      inputMode="decimal"
-      aria-label={`Amount in ${currency}`}
-      aria-invalid={parsed == null}
-      value={draft}
-      onFocus={(event) => event.target.select()}
-      onChange={(event) => setDraft(event.target.value)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") event.currentTarget.blur();
-        if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          cancelled.current = true;
-          event.currentTarget.blur();
-        }
-      }}
-      onBlur={() => {
-        if (!cancelled.current && parsed != null && parsed !== value) onSave(parsed);
-        setDraft(null);
-      }}
-      className="bg-muted aria-invalid:text-destructive -mx-2 w-full rounded-lg px-2 tabular-nums outline-none"
-    />
-  );
-}
-
 function DayField({ day, onChange }: { day: string; onChange: (day: string) => void }) {
   const [open, setOpen] = useState(false);
   const selected = new Date(`${day}T00:00`);
@@ -447,57 +380,5 @@ function DayField({ day, onChange }: { day: string; onChange: (day: string) => v
         />
       </PopoverContent>
     </Popover>
-  );
-}
-
-/** Text that saves shortly after typing stops, and when the sheet closes. */
-function AutosaveText({
-  label,
-  value,
-  onSave,
-  multiline = false,
-  placeholder,
-}: {
-  label: string;
-  value: string;
-  onSave: (value: string) => void;
-  multiline?: boolean;
-  placeholder?: string;
-}) {
-  const [text, setText] = useState(value);
-  const unsaved = useRef<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const flush = () => {
-    clearTimeout(timer.current);
-    if (unsaved.current != null) onSave(unsaved.current);
-    unsaved.current = null;
-  };
-  const latestFlush = useRef(flush);
-  useEffect(() => {
-    latestFlush.current = flush;
-  });
-  useEffect(() => () => latestFlush.current(), []);
-
-  const props = {
-    value: text,
-    placeholder,
-    onBlur: flush,
-    onChange: (event: { target: { value: string } }) => {
-      const next = event.target.value;
-      setText(next);
-      unsaved.current = next.trim();
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => latestFlush.current(), 700);
-    },
-  };
-  return (
-    <label className="grid gap-1.5">
-      <span className="text-muted-foreground text-xs font-medium">{label}</span>
-      {multiline ? (
-        <Textarea {...props} className="field-sizing-content min-h-16 resize-none" />
-      ) : (
-        <Input {...props} />
-      )}
-    </label>
   );
 }

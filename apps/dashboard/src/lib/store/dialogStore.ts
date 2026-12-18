@@ -11,6 +11,11 @@ export type DialogState =
       type: "addAccount";
     }
   | {
+      type: "addHolding";
+      /** The investment account it goes in. */
+      accountId: number;
+    }
+  | {
       type: "editAccount";
       account: Account | null;
     }

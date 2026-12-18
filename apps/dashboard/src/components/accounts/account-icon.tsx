@@ -1,4 +1,3 @@
-import type { Account } from "@guilders/api/types";
 import {
   Bitcoin,
   CarFront,
@@ -34,7 +33,7 @@ export function AccountIcon({
   account,
   className,
 }: {
-  account: Pick<Account, "name" | "image" | "subtype">;
+  account: { name: string; image: string | null; subtype: string };
   className?: string;
 }) {
   const [failedImage, setFailedImage] = useState<string | null>(null);

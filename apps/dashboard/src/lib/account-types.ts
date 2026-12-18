@@ -27,7 +27,7 @@ export const accountSubtypeLabels: Record<AccountSubtype, string> = {
   vehicle: "Vehicle",
   creditcard: "Credit card",
   loan: "Loan",
-  stock: "Single stock",
+  stock: "Stock or fund",
 };
 
 const colorMap: Record<AccountSubtype, string> = {

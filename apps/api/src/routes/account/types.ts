@@ -24,8 +24,11 @@ export const createAccountSchema = insertAccountSchema.omit({
   created_at: true,
   updated_at: true,
   locked_attributes: true,
+  // Set by the sync, never by a client.
+  institution_connection_id: true,
+  provider_account_id: true,
 });
-export const updateAccountSchema = createAccountSchema.partial();
+export const updateAccountSchema = createAccountSchema.omit({ parent: true }).partial();
 
 export type Account = DbAccount & {
   institutionConnection?:
@@ -39,7 +42,13 @@ export type Account = DbAccount & {
 
 export type CreateAccount = Omit<
   InsertAccount,
-  "id" | "user_id" | "created_at" | "updated_at" | "locked_attributes"
+  | "id"
+  | "user_id"
+  | "created_at"
+  | "updated_at"
+  | "locked_attributes"
+  | "institution_connection_id"
+  | "provider_account_id"
 >;
 
 export type UpdateAccount = Partial<CreateAccount>;

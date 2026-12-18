@@ -7,6 +7,12 @@ import { account, selectAccountSchema } from "../../db/schema/accounts";
 import { AccountTypeEnum } from "../../db/schema/enums";
 import { computeAccountHistory } from "../../lib/balance-history";
 import { cleanupAccountDocuments } from "../../lib/cleanup-documents";
+import {
+  canHoldInvestments,
+  pricedValue,
+  refreshParentValue,
+  valueAfterUpdate,
+} from "../../lib/holdings";
 import { documented, idParamSchema, jsonError, successSchema, validate } from "../../lib/http";
 import { filterLockedUpdate } from "../../lib/locked-attributes";
 import { deliverUserWebhookEvents } from "../../lib/user-webhooks";
@@ -73,7 +79,7 @@ export const accountRoutes = new Hono<AuthEnv>()
       tags: ["Accounts"],
       summary: "Create account",
       description: "Create a new account with auto-calculated type from subtype",
-      responses: { 200: selectAccountSchema, 500: errorSchema },
+      responses: { 200: selectAccountSchema, 404: errorSchema, 500: errorSchema },
     }),
     validate("json", createAccountSchema),
     async (c) => {
@@ -83,7 +89,13 @@ export const accountRoutes = new Hono<AuthEnv>()
 
       const type = subtypeToType[body.subtype] || AccountTypeEnum.asset;
 
-      let value = parseFloat(body.value?.toString() || "0");
+      if (body.parent != null) {
+        if (!(await canHoldInvestments(db, user.id, body.parent))) {
+          return jsonError(c, 404, "Investment account not found");
+        }
+      }
+
+      let value = parseFloat((await pricedValue(db, body)) ?? body.value?.toString() ?? "0");
       if (type === AccountTypeEnum.liability && value > 0) {
         value = -value;
       }
@@ -103,6 +115,7 @@ export const accountRoutes = new Hono<AuthEnv>()
       if (!newAccount) {
         return jsonError(c, 500, "Failed to create account");
       }
+      await refreshParentValue(db, user.id, newAccount.parent);
 
       waitUntil(deliverUserWebhookEvents(db, user.id, "account.created", { account: newAccount }));
 
@@ -252,6 +265,7 @@ export const accountRoutes = new Hono<AuthEnv>()
       } else {
         value = parseFloat(existingAccount.value.toString());
       }
+      value = await valueAfterUpdate(db, existingAccount, unlockedBody, value);
 
       if (type === AccountTypeEnum.liability && value > 0) {
         value = -value;
@@ -271,6 +285,7 @@ export const accountRoutes = new Hono<AuthEnv>()
       if (!updatedAccount) {
         return jsonError(c, 500, "Failed to update account");
       }
+      await refreshParentValue(db, user.id, updatedAccount.parent);
 
       waitUntil(
         deliverUserWebhookEvents(db, user.id, "account.updated", { account: updatedAccount }),
@@ -314,6 +329,7 @@ export const accountRoutes = new Hono<AuthEnv>()
       if (deleted.length === 0) {
         return jsonError(c, 404, "Account not found");
       }
+      await refreshParentValue(db, user.id, existingAccount.parent);
 
       waitUntil(
         deliverUserWebhookEvents(db, user.id, "account.deleted", { account: existingAccount }),

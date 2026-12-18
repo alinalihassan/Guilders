@@ -2,7 +2,7 @@ import type { Account, CreateAccount, UpdateAccount } from "@guilders/api/types"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { api, rpcJson } from "../api";
+import { api, rpcJson, toastApiError } from "../api";
 import { invalidateMoney } from "./invalidate";
 
 export const queryKey = ["accounts"] as const;
@@ -42,9 +42,9 @@ export function useAddAccount() {
         description: "Please try again later",
       });
     },
-    onSuccess: () => {
+    onSuccess: (account) => {
       invalidateMoney(queryClient);
-      toast.success("Account added");
+      toast.success(account.parent == null ? "Account added" : `${account.name} added`);
     },
   });
 }
@@ -60,14 +60,10 @@ export function useUpdateAccount() {
         }),
       ),
     onError: (error) => {
-      console.error("Failed to update account:", error);
-      toast.error("Failed to update account", {
-        description: "Please try again later",
-      });
+      toastApiError("That change wasn't saved", error);
     },
     onSuccess: () => {
       invalidateMoney(queryClient);
-      toast.success("Account updated");
     },
   });
 }
@@ -88,7 +84,7 @@ export function useRemoveAccount() {
     onSuccess: (accountId) => {
       queryClient.removeQueries({ queryKey: [...queryKey, accountId] });
       invalidateMoney(queryClient);
-      toast.success("Account deleted");
+      toast.success("Deleted");
     },
   });
 }

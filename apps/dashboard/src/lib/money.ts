@@ -49,6 +49,11 @@ export function maskedMoney(currency: string): string {
   return `${symbol}••••`;
 }
 
+/** How many shares or coins: "3" or "0.01250000" without the zeros. */
+export function formatUnits(units: number): string {
+  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 8 }).format(units);
+}
+
 export function formatPercent(ratio: number): string {
   if (!Number.isFinite(ratio)) return "";
   const percent = Math.abs(ratio) * 100;

@@ -25,6 +25,7 @@ import { getRulesTool } from "./get-rules";
 import { getTagsTool } from "./get-tags";
 import { getTransactionsTool } from "./get-transactions";
 import { previewRuleTool } from "./preview-rule";
+import { searchSymbolsTool } from "./search-symbols";
 import { searchTransactionsTool } from "./search-transactions";
 import type { McpToolDefinition } from "./types";
 import { updateAccountTool } from "./update-account";
@@ -39,6 +40,7 @@ export { registerMcpTool } from "./types";
 export const mcpTools: McpToolDefinition<any>[] = [
   getAccountsTool,
   getTransactionsTool,
+  searchSymbolsTool,
   searchTransactionsTool,
   getCashFlowTool,
   getRecurringTool,
