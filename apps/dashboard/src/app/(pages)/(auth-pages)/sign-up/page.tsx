@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { AuthCard } from "@/components/auth/auth-card";
@@ -16,11 +17,11 @@ export const Route = createFileRoute("/(pages)/(auth-pages)/sign-up/")({
 
 function Signup() {
   const router = useRouter();
+  // React empties a form after it is sent, also when that fails.
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
 
-  const handleSubmit = async (formData: FormData) => {
-    const email = formData.get("email")?.toString();
-    const password = formData.get("password")?.toString();
-
+  const handleSubmit = async () => {
     if (!email || !password) {
       toast.error("Failed to create account", {
         description: "Email and password are required.",
@@ -52,7 +53,15 @@ function Signup() {
         <div className="grid gap-4">
           <div className="grid w-full items-center gap-1.5">
             <Label htmlFor="email">Email</Label>
-            <Input id="email" name="email" type="email" autoComplete="email" required />
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+            />
           </div>
 
           <div className="grid w-full items-center gap-1.5">
@@ -60,6 +69,8 @@ function Signup() {
             <PasswordInput
               id="password"
               name="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
               required
               minLength={8}
               autoComplete="new-password"

@@ -16,10 +16,11 @@ export const Route = createFileRoute("/(pages)/(auth-pages)/forgot-password/")({
 });
 
 function ForgotPassword() {
+  // React empties a form after it is sent, also when that fails.
+  const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
 
-  const handleSubmit = async (formData: FormData) => {
-    const email = formData.get("email")?.toString();
+  const handleSubmit = async () => {
     if (!email) {
       toast.error("Email is required");
       return;
@@ -63,7 +64,15 @@ function ForgotPassword() {
         <div className="grid gap-4">
           <div className="grid w-full items-center gap-1.5">
             <Label htmlFor="email">Email</Label>
-            <Input id="email" name="email" type="email" autoComplete="email" required />
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+            />
           </div>
 
           <SubmitButton className="mt-2 w-full" pendingText="Sending">

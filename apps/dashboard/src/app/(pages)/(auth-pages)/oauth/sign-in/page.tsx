@@ -32,6 +32,9 @@ function OAuthSignInForm() {
   const searchString = useRouterState({ select: (s) => s.location.searchStr }) ?? "";
   const searchParams = new URLSearchParams(searchString);
   const [isLoading, setIsLoading] = useState(false);
+  // React empties a form after it is sent, also when that fails.
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
 
   const oauthQuery = toOAuthQuery(searchString);
   const clientId = searchParams.get("client_id");
@@ -41,11 +44,9 @@ function OAuthSignInForm() {
   const scopeList = scope?.split(/\s+/).filter(Boolean).slice(0, 6) ?? [];
   const authorizeUrl = `${clientEnv.VITE_API_URL}/api/auth/oauth2/authorize${oauthQuery ? `?${oauthQuery}` : ""}`;
 
-  const handleSubmit = async (formData: FormData) => {
+  const handleSubmit = async () => {
     try {
       setIsLoading(true);
-      const email = formData.get("email")?.toString();
-      const password = formData.get("password")?.toString();
       if (!email || !password) {
         toast.error("Sign-in failed", {
           description: "Email and password are required.",
@@ -129,6 +130,8 @@ function OAuthSignInForm() {
                   type="email"
                   placeholder="john@doe.com"
                   autoComplete="username"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
                   required
                 />
               </div>
@@ -140,6 +143,8 @@ function OAuthSignInForm() {
                   placeholder="********"
                   required
                   autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
                 />
               </div>
               <SubmitButton
