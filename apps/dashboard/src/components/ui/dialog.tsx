@@ -42,6 +42,11 @@ const DialogContent = React.forwardRef<
         className,
       )}
       {...props}
+      onEscapeKeyDown={(event) => {
+        // Closing a list you are typing in comes before closing the dialog.
+        if (document.activeElement?.hasAttribute("data-keeps-escape")) event.preventDefault();
+        props.onEscapeKeyDown?.(event);
+      }}
     >
       {children}
       {showCloseIcon && (

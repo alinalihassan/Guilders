@@ -1,10 +1,11 @@
 import type { ListedTransaction, Transaction, TransactionKind } from "@guilders/api/types";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ChevronDown, ChevronUp, Trash2 } from "lucide-react";
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type KeyboardEvent, useRef } from "react";
 
 import { AccountSelector } from "@/components/common/account-selector";
 import { CategorySelector } from "@/components/common/category-selector";
+import { DayField } from "@/components/common/day-field";
 import { FileUploader } from "@/components/common/file-uploader";
 import { AutosaveText, InlineField, InlineNumber, QUIET } from "@/components/common/inline-fields";
 import { MerchantLogo } from "@/components/common/merchant-logo";
@@ -13,8 +14,6 @@ import { Money } from "@/components/common/money";
 import { TagSelector } from "@/components/common/tag-selector";
 import { useCategorize, useChangeTransactions } from "@/components/transactions/use-categorize";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -24,7 +23,7 @@ import {
 } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useDialog } from "@/hooks/useDialog";
-import { formatDay, toDay } from "@/lib/date-range";
+import { formatDay } from "@/lib/date-range";
 import { isDateOnlyTimestamp, useFormattedTime } from "@/lib/format-time";
 import { useAccounts } from "@/lib/queries/useAccounts";
 import { useCategories } from "@/lib/queries/useCategories";
@@ -258,6 +257,7 @@ function Details({ initial, onClose }: { initial: Transaction; onClose: () => vo
           {!isSynced && (
             <InlineField label="Date">
               <DayField
+                className="hover:bg-muted focus-visible:ring-ring h-9 cursor-pointer rounded-md px-2 text-left text-sm outline-none focus-visible:ring-2"
                 day={day}
                 onChange={(next) =>
                   save({
@@ -351,34 +351,5 @@ function Details({ initial, onClose }: { initial: Transaction; onClose: () => vo
         )}
       </div>
     </>
-  );
-}
-
-function DayField({ day, onChange }: { day: string; onChange: (day: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const selected = new Date(`${day}T00:00`);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className="hover:bg-muted focus-visible:ring-ring h-9 cursor-pointer rounded-md px-2 text-left text-sm outline-none focus-visible:ring-2"
-        >
-          {formatDay(day, { weekday: true, year: true })}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
-        <Calendar
-          mode="single"
-          selected={selected}
-          defaultMonth={selected}
-          autoFocus
-          onSelect={(next) => {
-            if (next) onChange(toDay(next));
-            setOpen(false);
-          }}
-        />
-      </PopoverContent>
-    </Popover>
   );
 }

@@ -2,7 +2,9 @@ import { useState } from "react";
 
 import { AccountSelector } from "@/components/common/account-selector";
 import { CategorySelector } from "@/components/common/category-selector";
+import { DayField } from "@/components/common/day-field";
 import { MerchantSelector } from "@/components/common/merchant-selector";
+import { PayeeInput } from "@/components/common/payee-input";
 import { Segmented } from "@/components/common/segmented";
 import { TagSelector } from "@/components/common/tag-selector";
 import { Button } from "@/components/ui/button";
@@ -15,14 +17,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { Input, inputTriggerStyles } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useDialog } from "@/hooks/useDialog";
 import { parseAmount } from "@/lib/csv";
 import { toDay } from "@/lib/date-range";
 import { useAccounts } from "@/lib/queries/useAccounts";
-import { useAddTransaction } from "@/lib/queries/useTransactions";
+import { useAddTransaction, useTransactionSearch } from "@/lib/queries/useTransactions";
+import { cn } from "@/lib/utils";
 
 export function AddTransactionDialog() {
   const { isOpen, close, data } = useDialog("addTransaction");
@@ -55,8 +58,9 @@ function TransactionForm({
   const [description, setDescription] = useState("");
   const [chosenAccountId, setAccountId] = useState(initialAccountId);
   const [day, setDay] = useState(() => toDay(new Date()));
-  const [categoryId, setCategoryId] = useState<number>();
-  const [merchantId, setMerchantId] = useState<number>();
+  // Undefined until the user chooses, null when they choose to have none.
+  const [chosenCategoryId, setCategoryId] = useState<number | null>();
+  const [merchant, setMerchant] = useState<{ id: number; name?: string }>();
   const [tagIds, setTagIds] = useState<number[]>([]);
   const [notes, setNotes] = useState("");
   const [tried, setTried] = useState(false);
@@ -68,9 +72,19 @@ function TransactionForm({
   const account = accounts.find((item) => item.id === accountId);
   const value = Math.abs(parseAmount(amount) ?? 0);
 
+  // What the last payment to this merchant was filed under is the best guess.
+  const { data: earlier, isPlaceholderData } = useTransactionSearch(
+    { merchant: merchant?.id, type: direction === "out" ? "spending" : "income" },
+    { limit: 1, enabled: merchant !== undefined },
+  );
+  const usualCategoryId =
+    merchant && !isPlaceholderData ? (earlier?.items[0]?.category_id ?? undefined) : undefined;
+  const categoryId =
+    chosenCategoryId === undefined ? usualCategoryId : (chosenCategoryId ?? undefined);
+
   const save = () => {
     setTried(true);
-    if (!value || !description.trim() || !account || !day || add.isPending) return;
+    if (!value || !description.trim() || !account || add.isPending) return;
     add.mutate(
       {
         account_id: account.id,
@@ -78,7 +92,7 @@ function TransactionForm({
         currency: account.currency,
         description: description.trim(),
         category_id: categoryId,
-        merchant_id: merchantId,
+        merchant_id: merchant?.id,
         notes,
         tag_ids: tagIds,
         timestamp: new Date(`${day}T12:00:00Z`),
@@ -126,16 +140,12 @@ function TransactionForm({
             onChange={(event) => setAmount(event.target.value)}
           />
         </Field>
-        <Field
-          id="transaction-day"
-          label="Date"
-          error={tried && !day ? "Choose a date" : undefined}
-        >
-          <Input
+        <Field id="transaction-day" label="Date">
+          <DayField
             id="transaction-day"
-            type="date"
-            value={day}
-            onChange={(event) => setDay(event.target.value)}
+            day={day}
+            onChange={setDay}
+            className={cn(inputTriggerStyles, "cursor-pointer")}
           />
         </Field>
       </div>
@@ -145,23 +155,32 @@ function TransactionForm({
         label={direction === "out" ? "Paid to" : "From"}
         error={tried && !description.trim() ? "Enter a name" : undefined}
       >
-        <Input
+        <PayeeInput
           id="transaction-description"
-          autoComplete="off"
-          maxLength={1000}
           value={description}
-          onChange={(event) => setDescription(event.target.value)}
+          onChange={(next) => {
+            setDescription(next);
+            // Another name is another merchant, unless it was chosen below.
+            if (merchant?.name) setMerchant(undefined);
+          }}
+          onPick={(picked) => {
+            setDescription(picked.name);
+            setMerchant(picked);
+          }}
         />
       </Field>
 
       <Field label="Category">
         <CategorySelector
           value={categoryId}
-          onChange={setCategoryId}
+          onChange={(id) => setCategoryId(id ?? null)}
           placeholder="Choose a category"
           classification={direction === "out" ? "expense" : "income"}
           allowClear
         />
+        {categoryId !== undefined && chosenCategoryId === undefined && (
+          <p className="text-muted-foreground text-xs">Same as last time.</p>
+        )}
       </Field>
 
       <Field label="Account" error={tried && !account ? "Choose an account" : undefined}>
@@ -175,8 +194,8 @@ function TransactionForm({
         <CollapsibleContent className="space-y-5">
           <Field label="Merchant">
             <MerchantSelector
-              value={merchantId}
-              onChange={setMerchantId}
+              value={merchant?.id}
+              onChange={(id) => setMerchant(id === undefined ? undefined : { id })}
               placeholder="Choose a merchant"
             />
           </Field>
