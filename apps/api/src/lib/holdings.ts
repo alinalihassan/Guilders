@@ -63,18 +63,18 @@ export async function valueAfterUpdate(
   db: Database,
   existing: Account,
   change: Partial<PricedFields>,
-  value: number,
-): Promise<number> {
+  value: string,
+): Promise<string> {
   if (existing.institution_connection_id != null) return value;
   const next = { ...existing, ...change };
   const units = Number(next.units ?? 0);
   if (!next.ticker || !(units > 0)) return value;
 
   const priced = await pricedValue(db, next);
-  if (priced != null) return Number(priced);
+  if (priced != null) return priced;
   // No price right now: go on with the last one.
   const unitsBefore = Number(existing.units ?? 0);
-  return unitsBefore > 0 ? (Number(existing.value) / unitsBefore) * units : value;
+  return unitsBefore > 0 ? ((Number(existing.value) / unitsBefore) * units).toFixed(4) : value;
 }
 
 /** Holdings go in an investment account you keep yourself. */

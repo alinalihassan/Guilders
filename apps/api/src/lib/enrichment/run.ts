@@ -9,6 +9,7 @@ import {
   transaction,
   type TransactionKind,
 } from "../../db/schema/transactions";
+import { transfer } from "../../db/schema/transfers";
 import type { Database } from "../db";
 import { websiteToLogoUrl } from "../enrich-transaction";
 import { classifyKind, findTransferPairs, INVESTMENT_INCOME, SALARY } from "./classify";
@@ -42,7 +43,7 @@ export async function enrichUserTransactions(
   db: Database,
   userId: string,
 ): Promise<EnrichmentResult> {
-  const [rows, categories, merchants, owner] = await Promise.all([
+  const [rows, categories, merchants, owner, links] = await Promise.all([
     db
       .select({
         id: transaction.id,
@@ -66,6 +67,12 @@ export async function enrichUserTransactions(
       .from(merchant)
       .where(eq(merchant.user_id, userId)),
     db.select({ name: user.name }).from(user).where(eq(user.id, userId)).limit(1),
+    db
+      .select({ outflow_id: transfer.outflow_id, inflow_id: transfer.inflow_id })
+      .from(transfer)
+      .innerJoin(transaction, eq(transfer.outflow_id, transaction.id))
+      .innerJoin(account, eq(transaction.account_id, account.id))
+      .where(eq(account.user_id, userId)),
   ]);
 
   const result: EnrichmentResult = { updated: 0, transfers: 0, refunds: 0, recategorized: 0 };
@@ -253,10 +260,23 @@ export async function enrichUserTransactions(
 
   const transferCategory = categoryIdByName.get("Transfers");
   const plannedById = new Map(planned.map((item) => [item.row.id, item]));
+  const rowById = new Map(rows.map((item) => [item.id, item]));
+  // Someone who said it isn't a transfer is right, also when the amounts match.
+  const canBeTransfer = (id: number) => {
+    const row = rowById.get(id);
+    return row != null && (row.reviewedAt == null || row.kind === "transfer");
+  };
+  const linked = links
+    .map((item): [number, number] => [item.outflow_id, item.inflow_id])
+    .filter((pair) => pair.every(canBeTransfer));
+  const isLinked = new Set(linked.flat());
   const pairs = findTransferPairs(
-    planned
-      .filter((item) => item.patch.kind !== "refund")
-      .map(({ row }) => ({
+    rows
+      .filter(
+        ({ id }) =>
+          !isLinked.has(id) && canBeTransfer(id) && plannedById.get(id)?.patch.kind !== "refund",
+      )
+      .map((row) => ({
         id: row.id,
         accountId: row.accountId,
         amount: Number(row.amount),
@@ -265,8 +285,14 @@ export async function enrichUserTransactions(
         time: row.timestamp.getTime(),
       })),
   );
-  for (const id of pairs.flat()) {
-    const { patch } = plannedById.get(id)!;
+  // Two rows that cancel out in one account are a payment that was turned back, with no other side.
+  const newLinks = pairs.filter(
+    ([out, into]) => rowById.get(out)!.accountId !== rowById.get(into)!.accountId,
+  );
+  for (const id of [...linked, ...pairs].flat()) {
+    const item = plannedById.get(id);
+    if (!item) continue;
+    const { patch } = item;
     patch.kind = "transfer";
     const isRuled = patch.category_source === "rule" && patch.category_id != null;
     if (transferCategory != null && !isRuled && patch.category_id !== transferCategory) {
@@ -320,6 +346,16 @@ export async function enrichUserTransactions(
   }
 
   const now = new Date();
+  for (let i = 0; i < newLinks.length; i += UPDATE_CHUNK) {
+    await db
+      .insert(transfer)
+      .values(
+        newLinks
+          .slice(i, i + UPDATE_CHUNK)
+          .map(([outflow_id, inflow_id]) => ({ outflow_id, inflow_id })),
+      )
+      .onConflictDoNothing();
+  }
   for (const { patch, ids } of groups.values()) {
     for (let i = 0; i < ids.length; i += UPDATE_CHUNK) {
       await db

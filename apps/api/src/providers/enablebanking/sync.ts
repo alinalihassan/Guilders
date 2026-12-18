@@ -6,6 +6,7 @@ import { transaction } from "../../db/schema/transactions";
 import { createDb, type Database } from "../../lib/db";
 import { SYNCED_ACCOUNT_LOCKED_ATTRIBUTES } from "../../lib/locked-attributes";
 import { persistProviderTransactions } from "../../lib/persist-transactions";
+import { ProviderError } from "../provider-error";
 import { signedBalance } from "../signed-balance";
 import { EnableBankingClient, EnableBankingError } from "./client";
 import { clientFromSecret, NO_APP } from "./credentials";
@@ -25,7 +26,7 @@ const APPROVE_AGAIN =
 export async function syncEnableBankingConnection(
   userId: string,
   institutionConnectionId: number,
-): Promise<void> {
+): Promise<string | null> {
   const db = createDb();
   const connection = await db.query.institutionConnection.findFirst({
     where: { id: institutionConnectionId },
@@ -34,23 +35,30 @@ export async function syncEnableBankingConnection(
   if (!connection?.connection_id || !connection.institution)
     throw new Error("Connection not found");
   const secret = connection.providerConnection?.secret;
-  if (!secret) throw new Error(NO_APP);
+  if (!secret) throw new ProviderError(NO_APP);
   const client = await clientFromSecret(secret);
 
   try {
-    await syncAccounts(db, client, {
+    const problem = await syncAccounts(db, client, {
       userId,
       institutionConnectionId,
       sessionId: connection.connection_id,
       bank: connection.institution,
     });
+    if (connection.broken) {
+      await db
+        .update(institutionConnection)
+        .set({ broken: false })
+        .where(eq(institutionConnection.id, institutionConnectionId));
+    }
+    return problem;
   } catch (error) {
     if (!(error instanceof EnableBankingError && error.code && ENDED.has(error.code))) throw error;
     await db
       .update(institutionConnection)
       .set({ broken: true })
       .where(eq(institutionConnection.id, institutionConnectionId));
-    throw new Error(APPROVE_AGAIN, { cause: error });
+    throw new ProviderError(APPROVE_AGAIN, { cause: error });
   }
 }
 
@@ -63,7 +71,7 @@ async function syncAccounts(
     sessionId: string;
     bank: { name: string; logo_url: string };
   },
-) {
+): Promise<string | null> {
   const session = await client.getSession(params.sessionId);
   if (session.status !== "AUTHORIZED") throw new EnableBankingError(401, "EXPIRED_SESSION");
 
@@ -71,6 +79,7 @@ async function syncAccounts(
     where: { institution_connection_id: params.institutionConnectionId },
   });
 
+  let problem: string | null = null;
   for (const { uid, identification_hash: hash } of session.accounts_data) {
     const [details, balances] = await Promise.all([
       client.getAccountDetails(uid),
@@ -133,8 +142,13 @@ async function syncAccounts(
         accountId,
         error: error instanceof Error ? error.message : "unknown",
       });
+      problem =
+        error instanceof ProviderError
+          ? `Balances are up to date, but not all payments. ${error.message}`
+          : "Balances are up to date, but not all payments could be read. We'll try again later.";
     }
   }
+  return problem;
 }
 
 async function syncTransactions(

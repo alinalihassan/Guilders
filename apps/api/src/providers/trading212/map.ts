@@ -1,7 +1,13 @@
+import type { InsertTrade } from "../../db/schema/trades";
 import type { InsertTransaction } from "../../db/schema/transactions";
 import { searchSymbols } from "../../lib/market";
-import { dividendId, movementId } from "./client";
-import type { Trading212Activity, Trading212Instrument, Trading212Movement } from "./types";
+import { dividendId, movementId, orderId } from "./client";
+import type {
+  Trading212Activity,
+  Trading212Instrument,
+  Trading212Movement,
+  Trading212Order,
+} from "./types";
 
 /** Trading 212 marks the exchange with a letter or country; price history wants its own suffix. */
 const EXCHANGES: Record<string, string> = {
@@ -83,4 +89,33 @@ export function activityRows(
       provider_transaction_id: movementId(item),
     })),
   ];
+}
+
+/** Leaves out splits and the like: no money changes hands, and prices already account for them. */
+export function tradeRows(
+  orders: Trading212Order[],
+  accountId: number,
+  currency: string,
+): InsertTrade[] {
+  return orders.flatMap((item) => {
+    const { order, fill } = item;
+    const impact = fill?.walletImpact;
+    const units = Math.abs(fill?.quantity ?? 0);
+    if (!fill || !impact || !units || (fill.type !== "TRADE" && !impact.netValue)) return [];
+    const isSale = order.side === "SELL";
+    const tradeCurrency = (impact.currency || currency).toUpperCase();
+    const fees = (impact.taxes ?? []).filter((tax) => tax.currency === impact.currency);
+    return {
+      account_id: accountId,
+      symbol: order.ticker.slice(0, 60),
+      name: (order.instrument?.name ?? order.ticker.split("_")[0]!).slice(0, 100),
+      traded_at: new Date(fill.filledAt),
+      units: (isSale ? -units : units).toFixed(8),
+      amount: Math.abs(impact.netValue).toFixed(4),
+      fee: fees.reduce((sum, tax) => sum + Math.abs(tax.quantity), 0).toFixed(4),
+      realized_gain: isSale ? (impact.realisedProfitLoss?.toFixed(4) ?? null) : null,
+      currency: tradeCurrency,
+      provider_trade_id: orderId(item),
+    };
+  });
 }

@@ -5,7 +5,7 @@ import { currency } from "../../src/db/schema/currencies";
 import { provider } from "../../src/db/schema/providers";
 import { transaction } from "../../src/db/schema/transactions";
 import { createDb } from "../../src/lib/db";
-import { syncAccountData } from "../../src/lib/sync-connection-data";
+import { syncConnectionData } from "../../src/lib/sync-connection-data";
 import { connectLunchFlow } from "../../src/providers/lunchflow/connect";
 import { resetTestDb, signUpTestUser, uniqueTestEmail } from "../helpers";
 
@@ -26,6 +26,15 @@ const service = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     accounts: [{ id: 1, name, institution_name: "A Bank", currency: "EUR" }],
   });
 });
+
+async function syncAccount(userId: string) {
+  const account = await createDb().query.account.findFirst({ where: { user_id: userId } });
+  return syncConnectionData({
+    providerName: "LunchFlow",
+    userId,
+    institutionConnectionId: account!.institution_connection_id!,
+  });
+}
 
 describe("Lunch Flow", () => {
   let userId: string;
@@ -95,8 +104,8 @@ describe("Lunch Flow", () => {
         where: { user_id: userId },
         with: { transactions: true },
       });
-    const { id } = (await account())!;
-    await Promise.all([syncAccountData(id), syncAccountData(id)]);
+    const sync = () => syncAccount(userId);
+    await Promise.all([sync(), sync()]);
     expect((await account())!.transactions).toHaveLength(1);
   });
 
@@ -115,7 +124,7 @@ describe("Lunch Flow", () => {
       .set({ category_id: travel.id, category_source: "rule" })
       .where(eq(transaction.id, before.id));
     payments = [{ id: "t1", amount: -4, date: "2026-12-01", description: "Albert Heijn 1523" }];
-    await syncAccountData(account.id);
+    await syncAccount(userId);
     const after = (await db.query.transaction.findFirst({
       where: { id: before.id },
       with: { category: true },
@@ -137,7 +146,7 @@ describe("Lunch Flow", () => {
     const account = () =>
       createDb().query.account.findFirst({ where: { user_id: borrower.userId } });
     expect(await account()).toMatchObject({ type: "liability", value: "-80.0000" });
-    await syncAccountData((await account())!.id);
+    await syncAccount(borrower.userId);
     expect((await account())!.value).toBe("-80.0000");
   });
 });

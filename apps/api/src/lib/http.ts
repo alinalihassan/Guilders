@@ -6,8 +6,11 @@ import { z } from "zod";
 
 import { errorSchema } from "../utils/error";
 
+/** As high as a row's number goes in the database. */
+const MAX_ID = 2_147_483_647;
+
 export const idParamSchema = z.object({
-  id: z.coerce.number().int(),
+  id: z.coerce.number().int().max(MAX_ID),
 });
 
 export const stringIdParamSchema = z.object({

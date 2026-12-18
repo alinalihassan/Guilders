@@ -1,30 +1,30 @@
-import { waitUntil } from "cloudflare:workers";
-import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { account, selectAccountSchema } from "../../db/schema/accounts";
-import { AccountTypeEnum } from "../../db/schema/enums";
-import { computeAccountHistory } from "../../lib/balance-history";
-import { cleanupAccountDocuments } from "../../lib/cleanup-documents";
+import { selectAccountSchema } from "../../db/schema/accounts";
+import { selectTradeSchema } from "../../db/schema/trades";
 import {
-  canHoldInvestments,
-  pricedValue,
-  refreshParentValue,
-  valueAfterUpdate,
-} from "../../lib/holdings";
+  createAccount,
+  deleteAccount,
+  deleteValuation,
+  listValuations,
+  saveValuation,
+  updateAccount,
+} from "../../lib/accounts";
+import { computeAccountHistory } from "../../lib/balance-history";
 import { documented, idParamSchema, jsonError, successSchema, validate } from "../../lib/http";
-import { filterLockedUpdate } from "../../lib/locked-attributes";
 import { getCoinQuote } from "../../lib/market";
-import { deliverUserWebhookEvents } from "../../lib/user-webhooks";
+import { getPerformance } from "../../lib/performance";
+import { createTrade, deleteTrade, listTrades } from "../../lib/trades";
 import { readWallet, type Wallet } from "../../lib/wallets";
 import { requireAuth, type AuthEnv } from "../../middleware/auth";
 import { errorSchema } from "../../utils/error";
+import { createTradeSchema, performanceSchema } from "./trade-types";
 import {
   createAccountBodySchema,
   dateRangeQuerySchema,
-  subtypeToType,
   updateAccountSchema,
+  valuationSchema,
 } from "./types";
 
 const accountWithChildrenSchema = z.object({
@@ -90,17 +90,9 @@ export const accountRoutes = new Hono<AuthEnv>()
     }),
     validate("json", createAccountBodySchema),
     async (c) => {
-      const { wallet_address: address, ...body } = c.req.valid("json");
+      const { wallet_address: address, type: _type, ...body } = c.req.valid("json");
       const user = c.get("user");
       const db = c.get("db");
-
-      const type = subtypeToType[body.subtype] || AccountTypeEnum.asset;
-
-      if (body.parent != null) {
-        if (!(await canHoldInvestments(db, user.id, body.parent))) {
-          return jsonError(c, 404, "Investment account not found");
-        }
-      }
 
       let wallet: Wallet | null = null;
       if (address) {
@@ -117,33 +109,11 @@ export const accountRoutes = new Hono<AuthEnv>()
         body.ticker = quote.symbol;
         body.currency = quote.currency;
       }
-
-      let value = parseFloat((await pricedValue(db, body)) ?? body.value?.toString() ?? "0");
-      if (type === AccountTypeEnum.liability && value > 0) {
-        value = -value;
-      }
-
-      const [newAccount] = await db
-        .insert(account)
-        .values({
-          ...body,
-          provider_account_id: wallet?.reference,
-          user_id: user.id,
-          type: type as AccountTypeEnum,
-          value: value.toString(),
-          created_at: new Date(),
-          updated_at: new Date(),
-        })
-        .returning();
-
-      if (!newAccount) {
-        return jsonError(c, 500, "Failed to create account");
-      }
-      await refreshParentValue(db, user.id, newAccount.parent);
-
-      waitUntil(deliverUserWebhookEvents(db, user.id, "account.created", { account: newAccount }));
-
-      return c.json(newAccount, 200);
+      const created = await createAccount(db, user.id, {
+        ...body,
+        provider_account_id: wallet?.reference,
+      });
+      return c.json(created, 200);
     },
   )
   .get(
@@ -151,7 +121,8 @@ export const accountRoutes = new Hono<AuthEnv>()
     documented({
       tags: ["Balance History"],
       summary: "Get account balance history",
-      description: "Returns daily balances computed from transactions and market prices",
+      description:
+        "Returns daily balances from what was written down, transactions and market prices",
       responses: { 200: snapshotResponseSchema, 404: errorSchema },
     }),
     validate("param", idParamSchema),
@@ -179,6 +150,110 @@ export const accountRoutes = new Hono<AuthEnv>()
       }
 
       return c.json({ snapshots }, 200);
+    },
+  )
+  .get(
+    "/:id/valuation",
+    documented({
+      tags: ["Balance History"],
+      summary: "Get the values you filled in",
+      description: "What the user said the account was worth, newest first",
+      responses: { 200: z.array(valuationSchema), 404: errorSchema },
+    }),
+    validate("param", idParamSchema),
+    async (c) =>
+      c.json(await listValuations(c.get("db"), c.get("user").id, c.req.valid("param").id), 200),
+  )
+  .put(
+    "/:id/valuation",
+    documented({
+      tags: ["Balance History"],
+      summary: "Save what an account was worth on a day",
+      description:
+        "For things without a price of their own, such as a house or a car. Today's value also becomes the value of the account.",
+      responses: { 200: successSchema, 400: errorSchema, 404: errorSchema },
+    }),
+    validate("param", idParamSchema),
+    validate("json", valuationSchema),
+    async (c) => {
+      await saveValuation(
+        c.get("db"),
+        c.get("user").id,
+        c.req.valid("param").id,
+        c.req.valid("json"),
+      );
+      return c.json({ success: true }, 200);
+    },
+  )
+  .delete(
+    "/:id/valuation/:date",
+    documented({
+      tags: ["Balance History"],
+      summary: "Remove a value you filled in",
+      responses: { 200: successSchema, 400: errorSchema, 404: errorSchema },
+    }),
+    validate("param", idParamSchema.extend({ date: z.iso.date() })),
+    async (c) => {
+      const { id, date } = c.req.valid("param");
+      await deleteValuation(c.get("db"), c.get("user").id, id, date);
+      return c.json({ success: true }, 200);
+    },
+  )
+  .get(
+    "/:id/performance",
+    documented({
+      tags: ["Trades"],
+      summary: "Get what an investment has earned",
+      description:
+        "Gains, dividends and the yearly return of an investment account or a single holding",
+      responses: { 200: performanceSchema, 404: errorSchema },
+    }),
+    validate("param", idParamSchema),
+    async (c) =>
+      c.json(await getPerformance(c.get("db"), c.get("user").id, c.req.valid("param").id), 200),
+  )
+  .get(
+    "/:id/trade",
+    documented({
+      tags: ["Trades"],
+      summary: "Get purchases and sales",
+      description: "Of everything in an investment account, or of a single holding, newest first",
+      responses: { 200: z.array(selectTradeSchema), 404: errorSchema },
+    }),
+    validate("param", idParamSchema),
+    async (c) =>
+      c.json(await listTrades(c.get("db"), c.get("user").id, c.req.valid("param").id), 200),
+  )
+  .post(
+    "/:id/trade",
+    documented({
+      tags: ["Trades"],
+      summary: "Add a purchase or sale",
+      description: "Also changes how much the holding has, and what was paid for it",
+      responses: { 200: selectTradeSchema, 400: errorSchema, 404: errorSchema },
+    }),
+    validate("param", idParamSchema),
+    validate("json", createTradeSchema),
+    async (c) => {
+      const { traded_at: tradedAt, ...body } = c.req.valid("json");
+      const created = await createTrade(c.get("db"), c.get("user").id, c.req.valid("param").id, {
+        ...body,
+        traded_at: new Date(tradedAt),
+      });
+      return c.json(created, 200);
+    },
+  )
+  .delete(
+    "/trade/:id",
+    documented({
+      tags: ["Trades"],
+      summary: "Remove a trade you added",
+      responses: { 200: successSchema, 400: errorSchema, 404: errorSchema, 409: errorSchema },
+    }),
+    validate("param", idParamSchema),
+    async (c) => {
+      await deleteTrade(c.get("db"), c.get("user").id, c.req.valid("param").id);
+      return c.json({ success: true }, 200);
     },
   )
   .get(
@@ -243,79 +318,11 @@ export const accountRoutes = new Hono<AuthEnv>()
     validate("param", idParamSchema),
     validate("json", updateAccountSchema),
     async (c) => {
-      const { id } = c.req.valid("param");
-      const body = c.req.valid("json");
-      const user = c.get("user");
-      const db = c.get("db");
-
-      const existingAccount = await db.query.account.findFirst({
-        where: {
-          id,
-          user_id: user.id,
-        },
-      });
-
-      if (!existingAccount) {
-        return jsonError(c, 404, "Account not found");
-      }
-
-      const { allowed, blocked } = filterLockedUpdate(
-        body as Record<string, unknown>,
-        existingAccount.locked_attributes,
+      const { type: _type, ...body } = c.req.valid("json");
+      return c.json(
+        await updateAccount(c.get("db"), c.get("user").id, c.req.valid("param").id, body),
+        200,
       );
-
-      if (blocked.length > 0) {
-        console.warn("[Account] blocked locked attribute update", {
-          accountId: id,
-          userId: user.id,
-          blockedFields: blocked,
-        });
-        return jsonError(
-          c,
-          409,
-          `Cannot update locked attributes: ${blocked.map(String).join(", ")}`,
-        );
-      }
-      const unlockedBody = allowed as typeof body;
-
-      let type: AccountTypeEnum = existingAccount.type;
-      if (unlockedBody.subtype && unlockedBody.subtype !== existingAccount.subtype) {
-        type = (subtypeToType[unlockedBody.subtype] || AccountTypeEnum.asset) as AccountTypeEnum;
-      }
-
-      let value: number;
-      if (unlockedBody.value !== undefined) {
-        value = parseFloat(unlockedBody.value.toString());
-      } else {
-        value = parseFloat(existingAccount.value.toString());
-      }
-      value = await valueAfterUpdate(db, existingAccount, unlockedBody, value);
-
-      if (type === AccountTypeEnum.liability && value > 0) {
-        value = -value;
-      }
-
-      const [updatedAccount] = await db
-        .update(account)
-        .set({
-          ...unlockedBody,
-          type: type as AccountTypeEnum,
-          value: value.toString(),
-          updated_at: new Date(),
-        })
-        .where(and(eq(account.id, id), eq(account.user_id, user.id)))
-        .returning();
-
-      if (!updatedAccount) {
-        return jsonError(c, 500, "Failed to update account");
-      }
-      await refreshParentValue(db, user.id, updatedAccount.parent);
-
-      waitUntil(
-        deliverUserWebhookEvents(db, user.id, "account.updated", { account: updatedAccount }),
-      );
-
-      return c.json(updatedAccount, 200);
     },
   )
   .delete(
@@ -323,42 +330,12 @@ export const accountRoutes = new Hono<AuthEnv>()
     documented({
       tags: ["Accounts"],
       summary: "Delete account",
-      description: "Delete an account and all its children",
-      responses: { 200: successSchema, 404: errorSchema },
+      description: "Delete an account you added yourself, and all its children",
+      responses: { 200: successSchema, 404: errorSchema, 409: errorSchema },
     }),
     validate("param", idParamSchema),
     async (c) => {
-      const { id } = c.req.valid("param");
-      const user = c.get("user");
-      const db = c.get("db");
-
-      const existingAccount = await db.query.account.findFirst({
-        where: {
-          id,
-          user_id: user.id,
-        },
-      });
-
-      if (!existingAccount) {
-        return jsonError(c, 404, "Account not found");
-      }
-
-      await cleanupAccountDocuments(db, user.id, id);
-
-      const deleted = await db
-        .delete(account)
-        .where(and(eq(account.id, id), eq(account.user_id, user.id)))
-        .returning({ id: account.id });
-
-      if (deleted.length === 0) {
-        return jsonError(c, 404, "Account not found");
-      }
-      await refreshParentValue(db, user.id, existingAccount.parent);
-
-      waitUntil(
-        deliverUserWebhookEvents(db, user.id, "account.deleted", { account: existingAccount }),
-      );
-
+      await deleteAccount(c.get("db"), c.get("user").id, c.req.valid("param").id);
       return c.json({ success: true }, 200);
     },
   );

@@ -2,21 +2,9 @@ import { z } from "zod";
 
 import { insertAccountSchema } from "../../db/schema/accounts";
 import type { Account as DbAccount, InsertAccount } from "../../db/schema/accounts";
-import { AccountSubtypeEnum, AccountTypeEnum } from "../../db/schema/enums";
 import type { InstitutionConnection } from "../../db/schema/institution-connections";
 import type { Institution } from "../../db/schema/institutions";
 import type { Provider } from "../../db/schema/providers";
-
-export const subtypeToType: Record<string, string> = {
-  [AccountSubtypeEnum.depository]: AccountTypeEnum.asset,
-  [AccountSubtypeEnum.brokerage]: AccountTypeEnum.asset,
-  [AccountSubtypeEnum.crypto]: AccountTypeEnum.asset,
-  [AccountSubtypeEnum.property]: AccountTypeEnum.asset,
-  [AccountSubtypeEnum.vehicle]: AccountTypeEnum.asset,
-  [AccountSubtypeEnum.creditcard]: AccountTypeEnum.liability,
-  [AccountSubtypeEnum.loan]: AccountTypeEnum.liability,
-  [AccountSubtypeEnum.stock]: AccountTypeEnum.asset,
-};
 
 export const createAccountSchema = insertAccountSchema.omit({
   id: true,
@@ -65,3 +53,9 @@ export const dateRangeQuerySchema = z.object({
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
 });
+
+export const valuationSchema = z.object({
+  date: z.iso.date(),
+  value: z.string().regex(/^-?\d{1,15}(\.\d{1,4})?$/, "Fill in an amount"),
+});
+export type Valuation = z.infer<typeof valuationSchema>;

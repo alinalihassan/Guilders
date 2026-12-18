@@ -1,7 +1,9 @@
+import { ProviderError } from "../provider-error";
 import type {
   Trading212Activity,
   Trading212Dividend,
   Trading212Movement,
+  Trading212Order,
   Trading212Position,
   Trading212Summary,
 } from "./types";
@@ -12,7 +14,7 @@ const PAGE_SIZE = 50;
 const MAX_PAGES = 15;
 const LONGEST_WAIT_MS = 10_000;
 
-export class Trading212Error extends Error {
+export class Trading212Error extends ProviderError {
   constructor(
     readonly status: number,
     message: string,
@@ -70,7 +72,7 @@ export function getPositions(credentials: string): Promise<Trading212Position[]>
 
 /** Newest first, back to the first page that holds nothing new. */
 async function getHistory<T>(
-  list: "dividends" | "transactions",
+  list: "dividends" | "transactions" | "orders",
   credentials: string,
   isKnown: (item: T) => boolean,
 ): Promise<T[]> {
@@ -91,6 +93,25 @@ async function getHistory<T>(
   return items;
 }
 
+async function optional<T>(request: Promise<T[]>): Promise<T[]> {
+  try {
+    return await request;
+  } catch (error) {
+    if (error instanceof Trading212Error && error.status === 403) return [];
+    throw error;
+  }
+}
+
+/** Purchases and sales, for a key that is allowed to read them. */
+export function getOrders(
+  credentials: string,
+  isKnown: (id: string) => boolean,
+): Promise<Trading212Order[]> {
+  return optional(
+    getHistory<Trading212Order>("orders", credentials, (item) => isKnown(orderId(item))),
+  );
+}
+
 /**
  * Dividends, interest and deposits. Reading these is an extra permission on the key, so a key
  * without it simply has none.
@@ -99,14 +120,6 @@ export async function getActivity(
   credentials: string,
   isKnown: (id: string) => boolean,
 ): Promise<Trading212Activity> {
-  const optional = async <T>(request: Promise<T[]>) => {
-    try {
-      return await request;
-    } catch (error) {
-      if (error instanceof Trading212Error && error.status === 403) return [];
-      throw error;
-    }
-  };
   const [dividends, movements] = await Promise.all([
     optional(
       getHistory<Trading212Dividend>("dividends", credentials, (item) => isKnown(dividendId(item))),
@@ -118,6 +131,11 @@ export async function getActivity(
     ),
   ]);
   return { dividends, movements };
+}
+
+/** An order can be filled in parts, and each part is a trade. */
+export function orderId({ order, fill }: Trading212Order): string {
+  return fill ? `fill:${fill.id}` : `order:${order.id}`;
 }
 
 export function dividendId(item: Trading212Dividend): string {

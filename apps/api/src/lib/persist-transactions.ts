@@ -5,7 +5,6 @@ import type { ProviderTransaction } from "../providers/types";
 import { applyRulesToTransactions } from "./apply-rules";
 import type { Database } from "./db";
 import { enrichSyncedAccountTransactions, toInsertTransaction } from "./enrich-transaction";
-import { enqueueAccountEnrichment } from "./enrich-transaction-ai";
 import { enrichUserTransactions } from "./enrichment/run";
 import { isFieldLocked, SYNCED_TRANSACTION_LOCKED_ATTRIBUTES } from "./locked-attributes";
 
@@ -48,6 +47,9 @@ export async function insertNewTransactions(
             locked_attributes: SYNCED_TRANSACTION_LOCKED_ATTRIBUTES,
           })),
         )
+        .onConflictDoNothing({
+          target: [transaction.account_id, transaction.provider_transaction_id],
+        })
         .returning({ id: transaction.id });
       added.push(...inserted.map((row) => row.id));
     }
@@ -104,12 +106,6 @@ export async function persistProviderTransactions(
   if (changed.length) {
     await applyRulesToTransactions(db, userId, changed);
     await enrichUserTransactions(db, userId);
-  }
-
-  try {
-    await enqueueAccountEnrichment(userId, accountId);
-  } catch (error) {
-    console.error("[sync] failed to enqueue AI enrichment", { userId, accountId, error });
   }
 
   return { newTransactions: added.length };

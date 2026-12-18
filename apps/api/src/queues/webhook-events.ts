@@ -8,19 +8,14 @@ import {
   cleanupInstitutionConnectionDocuments,
 } from "../lib/cleanup-documents";
 import { createDb } from "../lib/db";
-import {
-  enqueueAccountEnrichment,
-  enrichAccountMerchantsWithAi,
-} from "../lib/enrich-transaction-ai";
 import { pullSnapTradeConnectionHoldings, syncSnapTradeHoldings } from "../lib/snaptrade-holdings";
-import { syncConnectionData } from "../lib/sync-connection-data";
+import { syncConnection } from "../lib/sync-jobs";
 import { getProvider } from "../providers";
 import type {
   EnableBankingWebhookEvent,
   ProviderUserCleanupEvent,
   SnapTradeWebhookEvent,
   TellerWebhookEvent,
-  TransactionEnrichmentEvent,
   UserFilesCleanupEvent,
   WebhookEvent,
 } from "./types";
@@ -53,8 +48,8 @@ export async function handleWebhookQueue(
         case "user-files-cleanup":
           await processUserFilesCleanupEvent(event, env);
           break;
-        case "transaction-enrichment":
-          await processTransactionEnrichmentEvent(event);
+        case "connection-sync":
+          await syncConnection(event.payload);
           break;
         default:
           console.error("Unknown webhook source:", event);
@@ -285,7 +280,7 @@ async function processEnableBankingEvent(event: EnableBankingWebhookEvent) {
   if (event.eventType !== "CONNECTION_CREATED") return;
 
   const { userId, institutionConnectionId } = event.payload;
-  await syncConnectionData({
+  await syncConnection({
     providerName: "EnableBanking",
     userId,
     institutionConnectionId,
@@ -311,7 +306,7 @@ async function processTellerEvent(event: TellerWebhookEvent) {
 async function handleTellerEnrollmentCreated(
   payload: TellerWebhookEvent["payload"],
 ): Promise<void> {
-  await syncConnectionData({
+  await syncConnection({
     providerName: "Teller",
     userId: payload.userId,
     institutionConnectionId: payload.institutionConnectionId,
@@ -321,7 +316,7 @@ async function handleTellerEnrollmentCreated(
 async function handleTellerTransactionsUpdated(
   payload: TellerWebhookEvent["payload"],
 ): Promise<void> {
-  await syncConnectionData({
+  await syncConnection({
     providerName: "Teller",
     userId: payload.userId,
     institutionConnectionId: payload.institutionConnectionId,
@@ -342,22 +337,4 @@ async function handleTellerEnrollmentDisconnected(
   console.log("[Teller queue] enrollment marked as disconnected", {
     institutionConnectionId,
   });
-}
-
-async function processTransactionEnrichmentEvent(event: TransactionEnrichmentEvent): Promise<void> {
-  if (event.eventType !== "enrich-account") return;
-
-  const { userId, accountId } = event.payload;
-  const db = createDb();
-  const result = await enrichAccountMerchantsWithAi(db, userId, accountId);
-  console.log("[enrich] classified merchants", {
-    userId,
-    accountId,
-    classified: result.classified,
-    remaining: result.remaining,
-  });
-
-  if (result.remaining) {
-    await enqueueAccountEnrichment(userId, accountId);
-  }
 }

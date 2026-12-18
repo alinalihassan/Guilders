@@ -1,6 +1,7 @@
 import { institution } from "../../db/schema/institutions";
 import { saveInstitutionConnection, saveProviderConnection } from "../../lib/connections";
 import { createDb } from "../../lib/db";
+import { trackSync } from "../../lib/sync-jobs";
 import { Trading212Error } from "./client";
 import { fetchPortfolio, saveTrading212 } from "./sync";
 
@@ -58,6 +59,8 @@ export async function connectTrading212(params: {
     connectionId: connectionKey(params.userId),
   });
 
-  await saveTrading212(db, params.userId, connectionId, credentials, params.logoUrl, portfolio);
+  await trackSync(db, connectionId, () =>
+    saveTrading212(db, params.userId, connectionId, credentials, params.logoUrl, portfolio),
+  );
   return { accounts: 1, institutions: 1 };
 }

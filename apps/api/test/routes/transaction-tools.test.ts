@@ -388,7 +388,7 @@ describe("Transaction tools", () => {
     const denied = await send("/api/transaction/bulk/delete", "POST", { ids }, otherToken);
     expect(denied.status).toBe(404);
     const res = await send("/api/transaction/bulk/delete", "POST", { ids });
-    expect(await res.json()).toEqual({ deleted: ids.length });
+    expect(await res.json()).toEqual({ deleted: ids.length, skipped: 0 });
     expect((await search("&q=corner")).total).toBe(0);
     expect(await balance()).toBeCloseTo(
       start - items.reduce((sum, item) => sum + Number(item.amount), 0),

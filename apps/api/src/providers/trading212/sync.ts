@@ -1,8 +1,9 @@
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 
 import { account, type InsertAccount } from "../../db/schema/accounts";
 import { AccountSubtypeEnum, AccountTypeEnum } from "../../db/schema/enums";
 import { institutionConnection } from "../../db/schema/institution-connections";
+import { trade } from "../../db/schema/trades";
 import { transaction } from "../../db/schema/transactions";
 import { applyRulesToTransactions } from "../../lib/apply-rules";
 import { seedDefaultCategoriesForUser } from "../../lib/categories";
@@ -11,11 +12,13 @@ import { enrichUserTransactions } from "../../lib/enrichment/run";
 import { SYNCED_ACCOUNT_LOCKED_ATTRIBUTES } from "../../lib/locked-attributes";
 import { insertNewTransactions } from "../../lib/persist-transactions";
 import { openSecret } from "../../lib/secrets";
-import { getActivity, getPositions, getSummary, isRejectedKey } from "./client";
-import { activityRows, instrumentLogo, marketSymbol } from "./map";
+import { ProviderError } from "../provider-error";
+import { getActivity, getOrders, getPositions, getSummary, isRejectedKey } from "./client";
+import { activityRows, instrumentLogo, marketSymbol, tradeRows } from "./map";
 import type { Trading212Position, Trading212Summary } from "./types";
 
 const CASH = "cash";
+const TRADE_CHUNK = 500;
 
 export type Trading212Portfolio = { summary: Trading212Summary; positions: Trading212Position[] };
 
@@ -30,7 +33,7 @@ export async function fetchPortfolio(credentials: string): Promise<Trading212Por
 export async function syncTrading212Connection(
   userId: string,
   institutionConnectionId: number,
-): Promise<void> {
+): Promise<string | null> {
   const db = createDb();
   const connection = await db.query.institutionConnection.findFirst({
     where: { id: institutionConnectionId },
@@ -42,7 +45,7 @@ export async function syncTrading212Connection(
 
   try {
     const portfolio = await fetchPortfolio(credentials);
-    await saveTrading212(
+    const problem = await saveTrading212(
       db,
       userId,
       institutionConnectionId,
@@ -51,6 +54,7 @@ export async function syncTrading212Connection(
       portfolio,
     );
     if (connection.broken) await setBroken(db, institutionConnectionId, false);
+    return problem;
   } catch (error) {
     if (isRejectedKey(error)) await setBroken(db, institutionConnectionId, true);
     throw error;
@@ -69,7 +73,7 @@ export async function saveTrading212(
   credentials: string,
   logoUrl: string,
   { summary, positions }: Trading212Portfolio,
-): Promise<void> {
+): Promise<string | null> {
   const existing = await db.query.account.findMany({
     where: { institution_connection_id: institutionConnectionId, user_id: userId },
   });
@@ -154,12 +158,48 @@ export async function saveTrading212(
     );
   }
 
-  try {
-    await saveActivity(db, userId, parentId, currency, credentials);
-  } catch (error) {
-    // The balances are right without it, and the next sync picks it up.
-    console.warn("[Trading212 sync] history skipped", error instanceof Error ? error.message : "");
+  const lists = await Promise.allSettled([
+    saveActivity(db, userId, parentId, currency, credentials),
+    saveOrders(db, parentId, currency, credentials),
+  ]);
+  const failed = lists.find((list) => list.status === "rejected");
+  if (!failed) return null;
+  // The balances are right without it, and the next sync picks it up.
+  console.warn("[Trading212 sync] history skipped", failed.reason);
+  return failed.reason instanceof ProviderError
+    ? `Balances are up to date, but not the history. ${failed.reason.message}`
+    : "Balances are up to date, but the history couldn't be read. We'll try again later.";
+}
+
+/** Purchases and sales, each tied to what is left of it. */
+async function saveOrders(
+  db: Database,
+  accountId: number,
+  currency: string,
+  credentials: string,
+): Promise<void> {
+  const saved = await db
+    .select({ id: trade.provider_trade_id })
+    .from(trade)
+    .where(and(eq(trade.account_id, accountId), isNotNull(trade.provider_trade_id)));
+  const known = new Set(saved.map((row) => row.id));
+  const orders = await getOrders(credentials, (id) => known.has(id));
+  const rows = tradeRows(orders, accountId, currency);
+  for (let i = 0; i < rows.length; i += TRADE_CHUNK) {
+    await db
+      .insert(trade)
+      .values(rows.slice(i, i + TRADE_CHUNK))
+      .onConflictDoNothing({ target: [trade.account_id, trade.provider_trade_id] });
   }
+  // Something sold and bought again later is a new holding with an old history.
+  await db.execute(sql`
+    update ${trade} set holding_id = holding.id
+    from ${account} holding
+    where ${trade.account_id} = ${accountId}
+      and holding.parent = ${accountId}
+      and holding.provider_account_id = 'position:' || ${trade.symbol}
+      and ${trade.holding_id} is distinct from holding.id
+  `);
 }
 
 async function saveActivity(

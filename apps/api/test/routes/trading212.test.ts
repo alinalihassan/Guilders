@@ -1,11 +1,18 @@
+import { env } from "cloudflare:workers";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { syncConnectionDataCron } from "../../src/cron/sync-connection-data";
 import { currency } from "../../src/db/schema/currencies";
+import { institutionConnection } from "../../src/db/schema/institution-connections";
 import { provider } from "../../src/db/schema/providers";
+import type { Trade } from "../../src/db/schema/trades";
 import { createDb } from "../../src/lib/db";
+import type { Performance } from "../../src/lib/performance";
 import { openSecret } from "../../src/lib/secrets";
 import { syncConnectionData } from "../../src/lib/sync-connection-data";
+import { syncConnection } from "../../src/lib/sync-jobs";
 import { symbolFromTicker } from "../../src/providers/trading212/map";
+import type { InstitutionConnection } from "../../src/routes/institution-connection/types";
 import { authedFetch, resetTestDb, signUpTestUser, uniqueTestEmail } from "../helpers";
 
 const apple = { ticker: "AAPL_US_EQ", name: "Apple", isin: "US0378331005", currency: "USD" };
@@ -25,6 +32,23 @@ let summary = {
 };
 let positions = [position(apple, 2, 400, 300), position(fund, 5, 500, 400)];
 let dividends: object[] = [];
+let orders: object[] | null = null;
+let ordersStatus = 403;
+const order = (id: number, side: "BUY" | "SELL", quantity: number, net: number, more = {}) => ({
+  order: { id, side, ticker: "AAPL_US_EQ", instrument: apple },
+  fill: {
+    id,
+    filledAt: `2025-0${id}-01T10:00:00Z`,
+    quantity: side === "SELL" ? -quantity : quantity,
+    type: "TRADE",
+    walletImpact: {
+      currency: "EUR",
+      netValue: net,
+      taxes: [{ name: "TRANSACTION_FEE", currency: "EUR", quantity: -0.5 }],
+      ...more,
+    },
+  },
+});
 let status = 200;
 
 const realFetch = globalThis.fetch;
@@ -41,6 +65,9 @@ const broker = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.pathname.endsWith("/summary")) return Response.json(summary);
   if (url.pathname.endsWith("/positions")) return Response.json(positions);
   if (url.pathname.endsWith("/dividends")) return Response.json({ items: dividends });
+  if (url.pathname.endsWith("/orders")) {
+    return orders ? Response.json({ items: orders }) : new Response(null, { status: ordersStatus });
+  }
   // Deposits are a permission this key doesn't have.
   return new Response(null, { status: 403 });
 });
@@ -165,6 +192,97 @@ describe("Trading 212", () => {
     expect(
       await createDb().query.transaction.findMany({ where: { account_id: after[0]!.id } }),
     ).toHaveLength(1);
+  });
+
+  it("brings in purchases and sales once, and works out what they earned", async () => {
+    const connection = () => createDb().query.institutionConnection.findFirst();
+    const job = {
+      providerName: "Trading212" as const,
+      userId,
+      institutionConnectionId: (await connection())!.id,
+    };
+    orders = [
+      order(3, "SELL", 1, 180, { realisedProfitLoss: 30 }),
+      { order: { id: 9, side: "BUY", ticker: "AAPL_US_EQ" } },
+      order(2, "BUY", 4, 600),
+    ];
+    expect(await syncConnection(job)).toEqual({ status: "done" });
+    expect(await syncConnection(job)).toEqual({ status: "done" });
+
+    const parent = (await accounts()).find((row) => row.parent == null)!;
+    const trades = (await (
+      await authedFetch(`/api/account/${parent.id}/trade`, token)
+    ).json()) as Trade[];
+    expect(trades.map((item) => [Number(item.units), Number(item.amount)])).toEqual([
+      [-1, 180],
+      [4, 600],
+    ]);
+    const apples = (await accounts()).find((row) => row.name === "Apple")!;
+    expect(trades.every((item) => item.holding_id === apples.id)).toBe(true);
+    expect((await connection())!.last_synced_at).toBeInstanceOf(Date);
+
+    const earned = (await (
+      await authedFetch(`/api/account/${parent.id}/performance`, token)
+    ).json()) as Performance;
+    // 650 now for 450, 30 from the sale and 1.50 in dividends.
+    expect(earned).toMatchObject({
+      unrealized_gain: "200.0000",
+      realized_gain: "30.0000",
+      dividends: "1.5000",
+      fees: "1.0000",
+      total_gain: "231.5000",
+    });
+    expect(earned.annual_return).toBeGreaterThan(0);
+    const removed = await authedFetch(`/api/account/trade/${trades[0]!.id}`, token, {
+      method: "DELETE",
+    });
+    expect(removed.status).toBe(409);
+    orders = null;
+  });
+
+  it("shows how the last update went, also when half of it worked", async () => {
+    const connection = async () => {
+      const res = await authedFetch("/api/institution-connection", token);
+      return ((await res.json()) as InstitutionConnection[])[0]!;
+    };
+    const job = {
+      providerName: "Trading212" as const,
+      userId,
+      institutionConnectionId: (await connection()).id,
+    };
+    ordersStatus = 500;
+    expect((await syncConnection(job)).status).toBe("failed");
+    expect(await connection()).toMatchObject({
+      sync_status: "failed",
+      sync_error: expect.stringContaining("Balances are up to date"),
+    });
+    ordersStatus = 403;
+
+    const db = createDb();
+    const set = (fields: object) => db.update(institutionConnection).set(fields);
+    await set({ sync_status: "running", sync_changed_at: new Date() });
+    expect((await syncConnection(job)).status).toBe("skipped");
+    // That one never finished.
+    await set({ sync_changed_at: new Date(Date.now() - 60 * 60 * 1000) });
+    expect((await syncConnection(job)).status).toBe("done");
+    expect(await connection()).toMatchObject({ sync_status: "done", sync_error: null });
+
+    const sync = (as: string, id: number) =>
+      authedFetch(`/api/institution-connection/${id}/sync`, as, { method: "POST" });
+    expect((await sync(token, job.institutionConnectionId)).status).toBe(200);
+    expect((await connection()).sync_status).toBe("queued");
+    const other = await signUpTestUser(uniqueTestEmail("t212-other"));
+    expect((await sync(other.token, job.institutionConnectionId)).status).toBe(404);
+  });
+
+  it("gives every connection its own job", async () => {
+    const send = vi.spyOn(env.WEBHOOK_QUEUE, "sendBatch");
+    await syncConnectionDataCron();
+    expect(send).toHaveBeenCalledOnce();
+    expect([...send.mock.calls[0]![0]]).toMatchObject([
+      { body: { source: "connection-sync", payload: { providerName: "Trading212", userId } } },
+    ]);
+    send.mockRestore();
   });
 
   it("says when the key stopped working", async () => {

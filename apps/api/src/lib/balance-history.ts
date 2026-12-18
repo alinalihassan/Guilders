@@ -1,9 +1,12 @@
-import { and, eq, gte, inArray, lte, min } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, min, sql, sum as sumOf } from "drizzle-orm";
 
 import { account } from "../db/schema/accounts";
+import { accountBalance } from "../db/schema/balances";
 import { AccountSubtypeEnum } from "../db/schema/enums";
 import { rate } from "../db/schema/rates";
+import { trade } from "../db/schema/trades";
 import { transaction } from "../db/schema/transactions";
+import { CASH_SUBTYPES } from "./balances";
 import {
   addUtcDays,
   daysBetweenUtc,
@@ -43,6 +46,19 @@ type HistoryAccount = {
   ticker: string | null;
   units: string | null;
   parent: number | null;
+  institution_connection_id: number | null;
+};
+
+type HistoryTrade = { holding_id: number | null; date: string; units: number };
+
+/** Everything the history of some accounts is worked out from. */
+type Sources = {
+  accounts: HistoryAccount[];
+  transactions: Map<number, { amount: number; date: string }[]>;
+  anchors: Map<number, Anchor[]>;
+  trades: Map<number, HistoryTrade[]>;
+  rates: RateRow[];
+  prices: Map<string, DailyAverageSeries>;
 };
 
 type RateRow = { currency_code: string; date: string; rate: number };
@@ -64,25 +80,39 @@ export function resolveHistoryRange(
   return { from: start, to: end };
 }
 
+/** What an account was worth at the end of a day, as far as that was written down. */
+export type Anchor = { date: string; value: number; units: number | null };
+
+/**
+ * The balance on each day, worked out from the days it is known for: on from the last one before
+ * it, or back from the first one when there is nothing earlier.
+ */
 export function cashBalancesOnDays(
-  currentValue: number,
+  anchors: Anchor[],
   transactions: { amount: number; date: string }[],
   days: string[],
 ): number[] {
-  const byDay = new Map<string, number>();
-  for (const item of transactions) {
-    byDay.set(item.date, (byDay.get(item.date) ?? 0) + item.amount);
-  }
+  const sorted = transactions.toSorted((a, b) => a.date.localeCompare(b.date));
+  const addedUp: number[] = [0];
+  for (const item of sorted) addedUp.push(addedUp.at(-1)! + item.amount);
+  const until = (date: string) => addedUp[countUntil(sorted, date)]!;
 
-  let after = 0;
-  const afterByDay = new Map<string, number>();
-  for (let i = days.length - 1; i >= 0; i -= 1) {
-    const day = days[i]!;
-    afterByDay.set(day, after);
-    after += byDay.get(day) ?? 0;
-  }
+  return days.map((day) => {
+    const anchor = anchors[countUntil(anchors, day) - 1] ?? anchors[0]!;
+    return anchor.value + until(day) - until(anchor.date);
+  });
+}
 
-  return days.map((day) => currentValue - (afterByDay.get(day) ?? 0));
+/** How many items of a list in order of date are on this day or before it. */
+function countUntil(items: { date: string }[], date: string): number {
+  let low = 0;
+  let high = items.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (items[mid]!.date <= date) low = mid + 1;
+    else high = mid;
+  }
+  return low;
 }
 
 export function convertAmount(
@@ -116,17 +146,20 @@ export async function computeAccountHistory(
 
   const relevant = accountSubtree(target, accounts);
   const cashIds = cashAccountIds(relevant);
-  const earliest = from ? undefined : await loadEarliestTransactionDate(db, cashIds);
+  const earliest = from
+    ? undefined
+    : await loadEarliestDate(
+        db,
+        cashIds,
+        relevant.map((item) => item.id),
+      );
   const range = resolveHistoryRange(from, to, earlierOf(earliest, pricedSince(relevant)));
-  const [txs, rates, prices] = await Promise.all([
-    loadTransactions(db, cashIds, range.from),
-    loadRates(db, currenciesForAccounts(relevant), range.from, range.to),
-    loadPrices(relevant, range.from, range.to, priceProvider),
-  ]);
-  const series = seriesForAccount(target, accounts, txs, rates, prices, range.from, range.to);
+  const days = eachUtcDateInclusive(range.from, range.to);
+  const sources = await loadSources(db, relevant, range, undefined, priceProvider);
+  const series = seriesForAccount(target, sources, days);
 
   return series.map((balance, index) => ({
-    date: eachUtcDateInclusive(range.from, range.to)[index]!,
+    date: days[index]!,
     balance: balance.toFixed(4),
     currency: target.currency,
   }));
@@ -145,18 +178,20 @@ export async function computeNetWorthHistory(
   if (!topLevel.length) return [];
 
   const cashIds = cashAccountIds(accounts);
-  const earliest = from ? undefined : await loadEarliestTransactionDate(db, cashIds);
+  const earliest = from
+    ? undefined
+    : await loadEarliestDate(
+        db,
+        cashIds,
+        accounts.map((item) => item.id),
+      );
   const range = resolveHistoryRange(from, to, earliest);
   const days = eachUtcDateInclusive(range.from, range.to);
-  const [txs, rates, prices] = await Promise.all([
-    loadTransactions(db, cashIds, range.from),
-    loadRates(db, currenciesForAccounts(accounts, userCurrency), range.from, range.to),
-    loadPrices(accounts, range.from, range.to, priceProvider),
-  ]);
+  const sources = await loadSources(db, accounts, range, userCurrency, priceProvider);
 
   const perAccount = topLevel.map((item) => ({
     account: item,
-    values: seriesForAccount(item, accounts, txs, rates, prices, range.from, range.to),
+    values: seriesForAccount(item, sources, days),
   }));
 
   return days.map((date, index) => {
@@ -166,7 +201,7 @@ export async function computeNetWorthHistory(
         item.account.currency,
         userCurrency,
         date,
-        rates,
+        sources.rates,
       );
       return sum + converted;
     }, 0);
@@ -183,70 +218,76 @@ function earlierOf(left: string | undefined, right: string): string {
   return left && left < right ? left : right;
 }
 
-function seriesForAccount(
-  target: HistoryAccount,
-  accounts: HistoryAccount[],
-  txs: { account_id: number; amount: number; date: string }[],
-  rates: RateRow[],
-  prices: Map<string, DailyAverageSeries>,
-  from: string,
-  to: string,
-): number[] {
-  const days = eachUtcDateInclusive(from, to);
-  const children = accounts.filter((item) => item.parent === target.id);
+function seriesForAccount(target: HistoryAccount, sources: Sources, days: string[]): number[] {
+  const anchors = anchorsOf(target, sources);
+  const children = sources.accounts.filter((item) => item.parent === target.id);
+
   if (target.subtype === AccountSubtypeEnum.brokerage && children.length) {
-    const childSeries = children.map((child) =>
-      seriesForAccount(child, accounts, txs, rates, prices, from, to),
-    );
-    return days.map((date, index) =>
-      children.reduce((sum, child, childIndex) => {
+    const childSeries = children.map((child) => seriesForAccount(child, sources, days));
+    // Written down for the account as a whole it also counts what has been sold since.
+    const written = sources.anchors.get(target.id)?.length ? anchors : [];
+    return days.map((date, index) => {
+      const known = written[countUntil(written, date) - 1];
+      // Between two of those days the holdings say more, unless some were sold and are gone.
+      if (known && (known.date === date || target.institution_connection_id != null)) {
+        return known.value;
+      }
+      return children.reduce((sum, child, childIndex) => {
         const value = childSeries[childIndex]?.[index] ?? 0;
-        return sum + convertAmount(value, child.currency, target.currency, date, rates);
-      }, 0),
-    );
+        return sum + convertAmount(value, child.currency, target.currency, date, sources.rates);
+      }, 0);
+    });
   }
 
-  if (isPricedHolding(target)) {
-    return pricedHoldingSeries(target, prices, rates, days);
+  if (isPricedHolding(target)) return pricedHoldingSeries(target, anchors, sources, days);
+  if (CASH_SUBTYPES.includes(target.subtype)) {
+    return cashBalancesOnDays(anchors, sources.transactions.get(target.id) ?? [], days);
   }
+  // Worth the same until someone said otherwise.
+  return days.map((day) => (anchors[countUntil(anchors, day) - 1] ?? anchors[0]!).value);
+}
 
-  if (isCashLike(target.subtype)) {
-    return cashBalancesOnDays(
-      Number(target.value),
-      txs.filter((item) => item.account_id === target.id),
-      days,
-    );
-  }
-
-  return days.map(() => Number(target.value));
+/** The days that are written down, with today as it is right now. */
+function anchorsOf(target: HistoryAccount, sources: Sources): Anchor[] {
+  const today = todayUtcDate();
+  const before = (sources.anchors.get(target.id) ?? []).filter((item) => item.date < today);
+  return [
+    ...before,
+    { date: today, value: Number(target.value), units: target.units ? Number(target.units) : null },
+  ];
 }
 
 function pricedHoldingSeries(
   target: HistoryAccount,
-  prices: Map<string, DailyAverageSeries>,
-  rates: RateRow[],
+  anchors: Anchor[],
+  { prices, rates, trades }: Sources,
   days: string[],
 ): number[] {
-  const units = Number(target.units);
-  const ticker = target.ticker?.trim().toUpperCase();
-  const series = ticker ? prices.get(ticker) : undefined;
-  if (!Number.isFinite(units) || units === 0 || !series) {
-    return days.map(() => Number(target.value));
-  }
+  const series = prices.get(target.ticker!.trim().toUpperCase());
+  const all = trades.get(target.id) ?? [];
+  // A split isn't a trade, so a bank's trades can be about another number of shares.
+  const traded = all.reduce((sum, item) => sum + item.units, 0);
+  const fits = Math.abs(traded - Number(target.units)) < 1e-6 * Math.max(1, Number(target.units));
+  const own = target.institution_connection_id == null || fits ? all : [];
+  const counted = anchors.filter((item) => item.units != null);
 
-  return days.map((date) => {
-    const price = series.prices.get(date);
-    if (price == null) return Number(target.value);
-    return convertAmount(units * price, series.currency, target.currency, date, rates);
+  const unitsOn = (day: string): number => {
+    if (own.length) {
+      const later = own.reduce((sum, item) => (item.date > day ? sum + item.units : sum), 0);
+      return Math.max(0, Number(target.units) - later);
+    }
+    return (counted[countUntil(counted, day) - 1] ?? counted[0])?.units ?? Number(target.units);
+  };
+
+  return days.map((day) => {
+    const nearest = anchors[countUntil(anchors, day) - 1];
+    if (nearest?.date === day) return nearest.value;
+    const price = series?.prices.get(day);
+    if (series && price != null) {
+      return convertAmount(unitsOn(day) * price, series.currency, target.currency, day, rates);
+    }
+    return unitsOn(day) === 0 ? 0 : (nearest ?? anchors[0]!).value;
   });
-}
-
-function isCashLike(subtype: string): boolean {
-  return (
-    subtype === AccountSubtypeEnum.depository ||
-    subtype === AccountSubtypeEnum.creditcard ||
-    subtype === AccountSubtypeEnum.loan
-  );
 }
 
 function isPricedHolding(target: HistoryAccount): boolean {
@@ -255,7 +296,7 @@ function isPricedHolding(target: HistoryAccount): boolean {
       target.subtype === AccountSubtypeEnum.crypto ||
       target.subtype === AccountSubtypeEnum.property) &&
     !!target.ticker?.trim() &&
-    Number(target.units) > 0
+    target.units != null
   );
 }
 
@@ -270,49 +311,148 @@ async function loadUserAccounts(db: Database, userId: string): Promise<HistoryAc
       ticker: account.ticker,
       units: account.units,
       parent: account.parent,
+      institution_connection_id: account.institution_connection_id,
     })
     .from(account)
     .where(eq(account.user_id, userId));
 }
 
-async function loadEarliestTransactionDate(
+/** The first day there is anything to say about. */
+async function loadEarliestDate(
   db: Database,
+  cashIds: number[],
   accountIds: number[],
 ): Promise<string | undefined> {
-  if (!accountIds.length) return undefined;
-  const [row] = await db
-    .select({ date: min(transaction.timestamp) })
-    .from(transaction)
-    .where(inArray(transaction.account_id, accountIds));
-  return row?.date ? utcDateKey(row.date) : undefined;
+  const [payments, written] = await Promise.all([
+    cashIds.length
+      ? db
+          .select({ date: min(transaction.timestamp) })
+          .from(transaction)
+          .where(inArray(transaction.account_id, cashIds))
+      : [],
+    db
+      .select({ date: min(accountBalance.date) })
+      .from(accountBalance)
+      .where(inArray(accountBalance.account_id, accountIds)),
+  ]);
+  const dates = [payments[0]?.date && utcDateKey(payments[0].date), written[0]?.date];
+  return dates.filter((date): date is string => !!date).toSorted()[0];
+}
+
+async function loadSources(
+  db: Database,
+  accounts: HistoryAccount[],
+  range: { from: string; to: string },
+  extraCurrency: string | undefined,
+  priceProvider: PriceProvider | undefined,
+): Promise<Sources> {
+  const [anchors, trades, rates, prices] = await Promise.all([
+    loadAnchors(
+      db,
+      accounts.map((item) => item.id),
+      range.from,
+    ),
+    loadTrades(
+      db,
+      accounts.filter(isPricedHolding).map((item) => item.id),
+    ),
+    loadRates(db, currenciesForAccounts(accounts, extraCurrency), range.from, range.to),
+    loadPrices(accounts, range.from, range.to, priceProvider),
+  ]);
+  // Counting on from a day before the range needs the payments since that day too.
+  const since = [...anchors.values()].reduce(
+    (first, [anchor]) => earlierOf(anchor?.date, first),
+    range.from,
+  );
+  const transactions = await loadTransactions(db, cashAccountIds(accounts), since);
+  return { accounts, transactions, anchors, trades, rates, prices };
+}
+
+/** Everything written down from a day on, and the last thing before it. */
+async function loadAnchors(
+  db: Database,
+  accountIds: number[],
+  from: string,
+): Promise<Map<number, Anchor[]>> {
+  const rows = await db
+    .select()
+    .from(accountBalance)
+    .where(
+      and(
+        inArray(accountBalance.account_id, accountIds),
+        gte(
+          accountBalance.date,
+          sql`coalesce((
+            select max(earlier.date) from ${accountBalance} earlier
+            where earlier.account_id = ${accountBalance.account_id} and earlier.date <= ${from}
+          ), ${from}::date)`,
+        ),
+      ),
+    )
+    .orderBy(accountBalance.date);
+  return grouped(
+    rows,
+    (row) => row.account_id,
+    (row) => ({
+      date: row.date,
+      value: Number(row.value),
+      units: row.units == null ? null : Number(row.units),
+    }),
+  );
+}
+
+async function loadTrades(db: Database, holdingIds: number[]) {
+  if (!holdingIds.length) return new Map<number, HistoryTrade[]>();
+  const rows = await db.select().from(trade).where(inArray(trade.holding_id, holdingIds));
+  return grouped(
+    rows,
+    (row) => row.holding_id!,
+    (row) => ({
+      holding_id: row.holding_id,
+      date: utcDateKey(row.traded_at),
+      units: Number(row.units),
+    }),
+  );
 }
 
 async function loadTransactions(
   db: Database,
   accountIds: number[],
-  from?: string,
-): Promise<{ account_id: number; amount: number; date: string }[]> {
-  if (!accountIds.length) return [];
-  const filters = [inArray(transaction.account_id, accountIds)];
-  if (from) filters.push(gte(transaction.timestamp, parseUtcDate(from)));
-
+  from: string,
+): Promise<Map<number, { amount: number; date: string }[]>> {
+  if (!accountIds.length) return new Map();
+  const day = sql<string>`to_char(${transaction.timestamp} at time zone 'UTC', 'YYYY-MM-DD')`;
   const rows = await db
-    .select({
-      account_id: transaction.account_id,
-      amount: transaction.amount,
-      timestamp: transaction.timestamp,
-    })
+    .select({ account_id: transaction.account_id, date: day, amount: sumOf(transaction.amount) })
     .from(transaction)
-    .where(and(...filters));
-
-  return rows.map((row) => ({
-    account_id: row.account_id,
-    amount: Number(row.amount),
-    date: utcDateKey(row.timestamp),
-  }));
+    .where(
+      and(
+        inArray(transaction.account_id, accountIds),
+        gte(transaction.timestamp, parseUtcDate(from)),
+      ),
+    )
+    .groupBy(transaction.account_id, sql`2`);
+  return grouped(
+    rows,
+    (row) => row.account_id,
+    (row) => ({
+      date: row.date,
+      amount: Number(row.amount),
+    }),
+  );
 }
 
-async function loadRates(
+function grouped<T, R>(rows: T[], keyOf: (row: T) => number, map: (row: T) => R): Map<number, R[]> {
+  const result = new Map<number, R[]>();
+  for (const row of rows) {
+    const list = result.get(keyOf(row));
+    if (list) list.push(map(row));
+    else result.set(keyOf(row), [map(row)]);
+  }
+  return result;
+}
+
+export async function loadRates(
   db: Database,
   currencies: string[],
   from: string,
@@ -348,7 +488,7 @@ function accountSubtree(target: HistoryAccount, accounts: HistoryAccount[]): His
 }
 
 function cashAccountIds(accounts: HistoryAccount[]): number[] {
-  return accounts.filter((item) => isCashLike(item.subtype)).map((item) => item.id);
+  return accounts.filter((item) => CASH_SUBTYPES.includes(item.subtype)).map((item) => item.id);
 }
 
 function currenciesForAccounts(accounts: HistoryAccount[], extra?: string): string[] {

@@ -4,6 +4,7 @@ import { merchant } from "../db/schema/merchants";
 import { rule, ruleAccount, ruleTag } from "../db/schema/rules";
 import { tag, transactionTag } from "../db/schema/tags";
 import { transaction } from "../db/schema/transactions";
+import type { Queryable } from "./balances";
 import type { Database } from "./db";
 import { isFieldLocked } from "./locked-attributes";
 
@@ -418,7 +419,7 @@ export async function validateTagIds(
 }
 
 export async function setTransactionTags(
-  db: Database,
+  db: Queryable,
   transactionId: number,
   tagIds: number[],
 ): Promise<void> {

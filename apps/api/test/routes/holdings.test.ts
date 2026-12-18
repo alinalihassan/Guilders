@@ -1,11 +1,19 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { currency } from "../../src/db/schema/currencies";
+import type { Trade } from "../../src/db/schema/trades";
 import { createDb } from "../../src/lib/db";
 import { refreshHoldingPrices, refreshWallets } from "../../src/lib/holdings";
+import type { Performance } from "../../src/lib/performance";
 import { authedFetch, createTestUserWithAccount, resetTestDb, uniqueTestEmail } from "../helpers";
 
-type Account = { id: number; value: string; cost: string | null; parent: number | null };
+type Account = {
+  id: number;
+  value: string;
+  cost: string | null;
+  units: string | null;
+  parent: number | null;
+};
 
 const prices: Record<string, { price: number; currency: string; type: string; name: string }> = {
   AAPL: { price: 200, currency: "EUR", type: "EQUITY", name: "Apple Inc." },
@@ -180,6 +188,71 @@ describe("Holdings", () => {
     const { account } = await portfolio();
     expect(Number(account.value)).toBe(100);
     expect(account.cost).toBeNull();
+  });
+
+  it("keeps track of what is bought and sold", async () => {
+    // Still 300 from the refresh above.
+    const res = await send("/api/account", "POST", holding({ ticker: "AAPL", units: "0" }));
+    const { id } = (await res.json()) as Account;
+    const trade = (side: string, units: string, amount: string, day: string, as = token) =>
+      send(
+        `/api/account/${id}/trade`,
+        "POST",
+        { side, units, amount, traded_at: `${day}T12:00:00Z` },
+        as,
+      );
+    const now = async () => {
+      const found = (await portfolio()).children.find((item) => item.id === id)!;
+      return [found.units, found.cost, found.value].map(Number);
+    };
+    expect((await trade("buy", "10", "1000", "2024-01-10")).status).toBe(200);
+    expect(await now()).toEqual([10, 1000, 3000]);
+    const sale = (await (await trade("sell", "4", "700", "2025-06-10")).json()) as Trade;
+    expect(Number(sale.realized_gain)).toBe(300);
+    expect(await now()).toEqual([6, 600, 1800]);
+    expect(Number((await portfolio()).account.value)).toBe(1900);
+
+    expect((await trade("sell", "7", "1", "2025-06-11")).status).toBe(400);
+    expect((await trade("buy", "1", "1", "2999-01-01")).status).toBe(400);
+    expect((await trade("buy", "1", "1", "2025-01-01", otherToken)).status).toBe(404);
+
+    const earned = async (account: number) =>
+      (await (await send(`/api/account/${account}/performance`, "GET")).json()) as Performance;
+    expect(await earned(id)).toMatchObject({
+      unrealized_gain: "1200.0000",
+      realized_gain: "300.0000",
+      total_gain: "1500.0000",
+    });
+    expect((await earned(id)).annual_return).toBeGreaterThan(0.2);
+    expect(await earned(portfolioId)).toMatchObject({ realized_gain: "300.0000" });
+
+    // Six shares from the day of the sale, ten before it.
+    const history = await send(
+      `/api/account/${id}/balance-history?from=2025-06-09&to=2025-06-10`,
+      "GET",
+    );
+    expect(history.status).toBe(200);
+
+    const remove = (tradeId: number, as = token) =>
+      send(`/api/account/trade/${tradeId}`, "DELETE", undefined, as);
+    const bought = ((await (await send(`/api/account/${id}/trade`, "GET")).json()) as Trade[]).at(
+      -1,
+    )!;
+    expect((await remove(bought.id)).status).toBe(400);
+    expect((await remove(sale.id, otherToken)).status).toBe(404);
+    expect((await remove(sale.id)).status).toBe(200);
+    expect(await now()).toEqual([10, 1000, 3000]);
+
+    // What a holding earned stays when the holding itself goes.
+    await trade("sell", "10", "1500", "2025-07-01");
+    expect(await now()).toEqual([0, 0, 0]);
+    await send(`/api/account/${id}`, "DELETE");
+    const after = await earned(portfolioId);
+    expect(after.realized_gain).toBe("500.0000");
+    expect(after.positions.find((item) => item.symbol === "AAPL")).toMatchObject({
+      account_id: null,
+      units: "0.00000000",
+    });
   });
 
   it("lets a home follow Dutch house prices", async () => {

@@ -7,7 +7,7 @@ import { providerConnection } from "../../db/schema/provider-connections";
 import { cleanupInstitutionConnectionDocuments } from "../../lib/cleanup-documents";
 import { isProviderPaused, PAUSED_PROVIDER_MESSAGE } from "../../lib/features";
 import { documented, idParamSchema, jsonError, successSchema, validate } from "../../lib/http";
-import { syncAccountData } from "../../lib/sync-connection-data";
+import { syncConnection } from "../../lib/sync-jobs";
 import { requireAuth, type AuthEnv } from "../../middleware/auth";
 import { getProvider } from "../../providers";
 import { EnableBankingError } from "../../providers/enablebanking/client";
@@ -510,9 +510,17 @@ export const connectionsRoutes = new Hono<AuthEnv>()
     "/sync",
     documented({
       tags: ["Connections"],
-      summary: "Sync account data",
-      description: "Pull latest balance and transactions for a single account",
-      responses: { 200: successSchema, 400: errorSchema, 404: errorSchema, 500: errorSchema },
+      summary: "Update an account now",
+      description:
+        "Brings in the latest balances and transactions of the connection an account belongs to",
+      responses: {
+        200: successSchema,
+        400: errorSchema,
+        403: errorSchema,
+        404: errorSchema,
+        409: errorSchema,
+        500: errorSchema,
+      },
     }),
     validate("json", syncSchema),
     async (c) => {
@@ -527,20 +535,26 @@ export const connectionsRoutes = new Hono<AuthEnv>()
 
       const accountRecord = await db.query.account.findFirst({
         where: { id: accountId, user_id: user.id },
+        with: {
+          institutionConnection: { with: { providerConnection: { with: { provider: true } } } },
+        },
       });
-      if (!accountRecord?.institution_connection_id) {
-        return jsonError(c, 404, "Synced account not found");
-      }
+      const connection = accountRecord?.institutionConnection;
+      const providerName = connection?.providerConnection?.provider?.name as
+        | ProviderName
+        | undefined;
+      if (!connection || !providerName) return jsonError(c, 404, "Synced account not found");
+      if (isProviderPaused(providerName)) return jsonError(c, 403, PAUSED_PROVIDER_MESSAGE);
 
-      try {
-        await syncAccountData(accountId);
-        return c.json({ success: true }, 200);
-      } catch (error) {
-        return jsonError(
-          c,
-          500,
-          error instanceof Error ? error.message : "Failed to sync account data",
-        );
+      const outcome = await syncConnection({
+        providerName,
+        userId: user.id,
+        institutionConnectionId: connection.id,
+      });
+      if (outcome.status === "skipped") {
+        return jsonError(c, 409, "This account is already being updated");
       }
+      if (outcome.status === "failed") return jsonError(c, 500, outcome.message);
+      return c.json({ success: true }, 200);
     },
   );

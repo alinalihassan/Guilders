@@ -7,6 +7,7 @@ import {
   serial,
   text,
   timestamp,
+  uniqueIndex,
   varchar,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-orm/zod";
@@ -71,6 +72,8 @@ export const transaction = pgTable(
   },
   (table) => [
     index("transaction_account_timestamp_idx").on(table.account_id, table.timestamp),
+    // The same payment from the bank can't be in an account twice.
+    uniqueIndex("transaction_provider_unique").on(table.account_id, table.provider_transaction_id),
     index("transaction_category_idx").on(table.category_id),
     index("transaction_merchant_idx").on(table.merchant_id),
     index("transaction_currency_idx").on(table.currency),

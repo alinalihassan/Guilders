@@ -18,7 +18,7 @@ describe("balance history", () => {
   it("walks cash balances back from the current value", () => {
     const days = eachUtcDateInclusive("2026-03-01", "2026-03-03");
     const balances = cashBalancesOnDays(
-      2800,
+      [{ date: "2026-03-03", value: 2800, units: null }],
       [
         { amount: -200, date: "2026-03-01" },
         { amount: 50, date: "2026-03-03" },
@@ -26,6 +26,22 @@ describe("balance history", () => {
       days,
     );
     expect(balances).toEqual([2750, 2750, 2800]);
+  });
+
+  it("counts on from a day that was written down, and back before the first one", () => {
+    const balances = cashBalancesOnDays(
+      [
+        { date: "2026-03-02", value: 1000, units: null },
+        { date: "2026-03-04", value: 5000, units: null },
+      ],
+      [
+        { amount: -50, date: "2026-03-02" },
+        { amount: -20, date: "2026-03-03" },
+        { amount: -30, date: "2026-03-05" },
+      ],
+      eachUtcDateInclusive("2026-03-01", "2026-03-05"),
+    );
+    expect(balances).toEqual([1050, 1000, 980, 5000, 4970]);
   });
 
   it("converts through EUR-based rates and signs liabilities", () => {

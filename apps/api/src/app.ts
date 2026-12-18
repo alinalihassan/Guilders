@@ -6,22 +6,20 @@ import { HTTPException } from "hono/http-exception";
 
 import { validateEnv } from "./env";
 import { openApiDocumentation, scalarThemeCss } from "./lib/openapi";
+import { ServiceError } from "./lib/service-error";
+import { isOwnOrigin } from "./lib/site";
 import { api } from "./routes";
 import { oauthPagesRoutes } from "./routes/oauth-pages";
 import { oauthWellKnownRoutes } from "./routes/oauth-well-known";
 
 validateEnv();
 
+const ownPages = cors({ origin: (origin) => origin, credentials: true });
+/** Others can call the API with a key or token, but never with someone's login cookie. */
+const otherSites = cors({ origin: "*" });
+
 export const app = new Hono()
-  .use(
-    "*",
-    cors({
-      // Reflect request Origin so dashboard gets exact origin (required for cookies)
-      // and API-key clients from any origin are not blocked
-      origin: (origin) => origin,
-      credentials: true,
-    }),
-  )
+  .use("*", (c, next) => (isOwnOrigin(c.req.header("origin")) ? ownPages : otherSites)(c, next))
   .route("/", oauthPagesRoutes)
   .route("/", oauthWellKnownRoutes)
   .route("/api", api);
@@ -48,13 +46,10 @@ app.onError((err, c) => {
   if (err instanceof HTTPException) {
     return err.getResponse();
   }
+  if (err instanceof ServiceError) return c.json({ error: err.message }, err.status);
+  // A database error spells out the query and its values, so the details stay in the log.
   console.error("API Error:", err);
-  return c.json(
-    {
-      error: err instanceof Error ? err.message : "Internal server error",
-    },
-    500,
-  );
+  return c.json({ error: "Something went wrong. Try again later." }, 500);
 });
 
 export type App = typeof app;

@@ -1,0 +1,1152 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d1238aff-ef34-4973-8c7f-c4101cb3b2be",
+  "prevIds": [
+    "e5041119-8ee9-44f7-85a6-43aba538abcd"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "account_balance"
+      ],
+      "writes": [
+        "s|tbl|public.account_balance",
+        "n|tbl|public.account_balance",
+        "e|tbl|public.account_balance",
+        "n|rel|public.account_balance",
+        "n|type|public.account_balance",
+        "n|rel|public.account_balance_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "trade"
+      ],
+      "writes": [
+        "s|tbl|public.trade",
+        "n|tbl|public.trade",
+        "e|tbl|public.trade",
+        "n|rel|public.trade",
+        "n|type|public.trade",
+        "n|rel|public.trade_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "transfer"
+      ],
+      "writes": [
+        "s|tbl|public.transfer",
+        "n|tbl|public.transfer",
+        "e|tbl|public.transfer",
+        "n|rel|public.transfer",
+        "n|type|public.transfer",
+        "n|rel|public.transfer_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "institution_connection",
+        "sync_status"
+      ],
+      "writes": [
+        "s|col|public.institution_connection.sync_status",
+        "n|col|public.institution_connection.sync_status",
+        "e|col|public.institution_connection.sync_status"
+      ],
+      "reads": [
+        "n|tbl|public.institution_connection",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "institution_connection",
+        "sync_changed_at"
+      ],
+      "writes": [
+        "s|col|public.institution_connection.sync_changed_at",
+        "n|col|public.institution_connection.sync_changed_at",
+        "e|col|public.institution_connection.sync_changed_at"
+      ],
+      "reads": [
+        "n|tbl|public.institution_connection",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "institution_connection",
+        "sync_error"
+      ],
+      "writes": [
+        "s|col|public.institution_connection.sync_error",
+        "n|col|public.institution_connection.sync_error",
+        "e|col|public.institution_connection.sync_error"
+      ],
+      "reads": [
+        "n|tbl|public.institution_connection",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "institution_connection",
+        "last_synced_at"
+      ],
+      "writes": [
+        "s|col|public.institution_connection.last_synced_at",
+        "n|col|public.institution_connection.last_synced_at",
+        "e|col|public.institution_connection.last_synced_at"
+      ],
+      "reads": [
+        "n|tbl|public.institution_connection",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "trade",
+        "trade_account_idx"
+      ],
+      "writes": [
+        "s|idx|public.trade_account_idx",
+        "n|idx|public.trade_account_idx",
+        "e|idx|public.trade_account_idx",
+        "n|rel|public.trade_account_idx"
+      ],
+      "reads": [
+        "n|tbl|public.trade",
+        "n|sch|public",
+        "n|col|public.trade.account_id",
+        "n|col|public.trade.traded_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "trade",
+        "trade_holding_idx"
+      ],
+      "writes": [
+        "s|idx|public.trade_holding_idx",
+        "n|idx|public.trade_holding_idx",
+        "e|idx|public.trade_holding_idx",
+        "n|rel|public.trade_holding_idx"
+      ],
+      "reads": [
+        "n|tbl|public.trade",
+        "n|sch|public",
+        "n|col|public.trade.holding_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "trade",
+        "trade_provider_unique"
+      ],
+      "writes": [
+        "s|idx|public.trade_provider_unique",
+        "n|idx|public.trade_provider_unique",
+        "e|idx|public.trade_provider_unique",
+        "n|rel|public.trade_provider_unique"
+      ],
+      "reads": [
+        "n|tbl|public.trade",
+        "n|sch|public",
+        "n|col|public.trade.account_id",
+        "n|col|public.trade.provider_trade_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "transaction",
+        "transaction_provider_unique"
+      ],
+      "writes": [
+        "s|idx|public.transaction_provider_unique",
+        "n|idx|public.transaction_provider_unique",
+        "e|idx|public.transaction_provider_unique",
+        "n|rel|public.transaction_provider_unique"
+      ],
+      "reads": [
+        "n|tbl|public.transaction",
+        "n|sch|public",
+        "n|col|public.transaction.account_id",
+        "n|col|public.transaction.provider_transaction_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "transfer",
+        "transfer_inflow_unique"
+      ],
+      "writes": [
+        "s|idx|public.transfer_inflow_unique",
+        "n|idx|public.transfer_inflow_unique",
+        "e|idx|public.transfer_inflow_unique",
+        "n|rel|public.transfer_inflow_unique"
+      ],
+      "reads": [
+        "n|tbl|public.transfer",
+        "n|sch|public",
+        "n|col|public.transfer.inflow_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "account_balance"
+      ],
+      "writes": [
+        "s|fk|public.account_balance.account_balance_account_id_account_id_fkey",
+        "n|fk|public.account_balance.account_balance_account_id_account_id_fkey",
+        "e|fk|public.account_balance.account_balance_account_id_account_id_fkey",
+        "n|con|public.account_balance.account_balance_account_id_account_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.account_balance",
+        "n|sch|public",
+        "n|tbl|public.account",
+        "n|sch|public",
+        "n|col|public.account_balance.account_id",
+        "n|col|public.account.id",
+        "e|uniqueness|public.account.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "trade"
+      ],
+      "writes": [
+        "s|fk|public.trade.trade_account_id_account_id_fkey",
+        "n|fk|public.trade.trade_account_id_account_id_fkey",
+        "e|fk|public.trade.trade_account_id_account_id_fkey",
+        "n|con|public.trade.trade_account_id_account_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.trade",
+        "n|sch|public",
+        "n|tbl|public.account",
+        "n|sch|public",
+        "n|col|public.trade.account_id",
+        "n|col|public.account.id",
+        "e|uniqueness|public.account.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "trade"
+      ],
+      "writes": [
+        "s|fk|public.trade.trade_holding_id_account_id_fkey",
+        "n|fk|public.trade.trade_holding_id_account_id_fkey",
+        "e|fk|public.trade.trade_holding_id_account_id_fkey",
+        "n|con|public.trade.trade_holding_id_account_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.trade",
+        "n|sch|public",
+        "n|tbl|public.account",
+        "n|sch|public",
+        "n|col|public.trade.holding_id",
+        "n|col|public.account.id",
+        "e|uniqueness|public.account.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "trade"
+      ],
+      "writes": [
+        "s|fk|public.trade.trade_currency_currency_code_fkey",
+        "n|fk|public.trade.trade_currency_currency_code_fkey",
+        "e|fk|public.trade.trade_currency_currency_code_fkey",
+        "n|con|public.trade.trade_currency_currency_code_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.trade",
+        "n|sch|public",
+        "n|tbl|public.currency",
+        "n|sch|public",
+        "n|col|public.trade.currency",
+        "n|col|public.currency.code",
+        "e|uniqueness|public.currency.code"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "transfer"
+      ],
+      "writes": [
+        "s|fk|public.transfer.transfer_outflow_id_transaction_id_fkey",
+        "n|fk|public.transfer.transfer_outflow_id_transaction_id_fkey",
+        "e|fk|public.transfer.transfer_outflow_id_transaction_id_fkey",
+        "n|con|public.transfer.transfer_outflow_id_transaction_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.transfer",
+        "n|sch|public",
+        "n|tbl|public.transaction",
+        "n|sch|public",
+        "n|col|public.transfer.outflow_id",
+        "n|col|public.transaction.id",
+        "e|uniqueness|public.transaction.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "transfer"
+      ],
+      "writes": [
+        "s|fk|public.transfer.transfer_inflow_id_transaction_id_fkey",
+        "n|fk|public.transfer.transfer_inflow_id_transaction_id_fkey",
+        "e|fk|public.transfer.transfer_inflow_id_transaction_id_fkey",
+        "n|con|public.transfer.transfer_inflow_id_transaction_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.transfer",
+        "n|sch|public",
+        "n|tbl|public.transaction",
+        "n|sch|public",
+        "n|col|public.transfer.inflow_id",
+        "n|col|public.transaction.id",
+        "e|uniqueness|public.transaction.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "account_balance",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "trade",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "transfer",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "account_balance",
+        "name": "account_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "account_balance",
+        "name": "date",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "account_balance",
+        "name": "value",
+        "type": "numeric(19,4)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "account_balance",
+        "name": "units",
+        "type": "numeric(19,8)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "account_balance",
+        "name": "source",
+        "type": "varchar(20)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'recorded'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "account_balance",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "institution_connection",
+        "name": "sync_status",
+        "type": "varchar(20)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "institution_connection",
+        "name": "sync_changed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "institution_connection",
+        "name": "sync_error",
+        "type": "varchar(300)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "institution_connection",
+        "name": "last_synced_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "id",
+        "type": "serial",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "account_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "holding_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "symbol",
+        "type": "varchar(60)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "name",
+        "type": "varchar(100)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "traded_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "units",
+        "type": "numeric(19,8)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "amount",
+        "type": "numeric(19,4)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "fee",
+        "type": "numeric(19,4)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'0'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "realized_gain",
+        "type": "numeric(19,4)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "currency",
+        "type": "varchar(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "provider_trade_id",
+        "type": "varchar(255)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "transfer",
+        "name": "outflow_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "transfer",
+        "name": "inflow_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "transfer",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "trade_account_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "account_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "traded_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "trade_holding_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "holding_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "trade_provider_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "account_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "provider_trade_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "transaction",
+        "name": "transaction_provider_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "account_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "provider_transaction_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "transfer",
+        "name": "transfer_inflow_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "inflow_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "account_balance",
+        "name": "account_balance_account_id_account_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "account_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "account",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "trade_account_id_account_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "account_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "account",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "trade_holding_id_account_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "holding_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "account",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "trade_currency_currency_code_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "currency"
+        ],
+        "schemaTo": "public",
+        "tableTo": "currency",
+        "columnsTo": [
+          "code"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "transfer",
+        "name": "transfer_outflow_id_transaction_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "outflow_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "transaction",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "transfer",
+        "name": "transfer_inflow_id_transaction_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "inflow_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "transaction",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "account_balance",
+        "name": "account_balance_pkey",
+        "columns": [
+          "account_id",
+          "date"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "trade_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "transfer",
+        "name": "transfer_pkey",
+        "columns": [
+          "outflow_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "trade_units_not_zero",
+        "value": "\"units\" <> 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "trade_amount_not_negative",
+        "value": "\"amount\" >= 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "transfer",
+        "name": "transfer_two_sides",
+        "value": "\"outflow_id\" <> \"inflow_id\"",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

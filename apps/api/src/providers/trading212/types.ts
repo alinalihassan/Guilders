@@ -37,6 +37,29 @@ export type Trading212Movement = {
   type: "WITHDRAW" | "DEPOSIT" | "FEE" | "TRANSFER" | "INTEREST_ON_FREE_CASH" | "LENDING_INTEREST";
 };
 
+export type Trading212Order = {
+  order: {
+    id: number;
+    side: "BUY" | "SELL";
+    ticker: string;
+    instrument?: Trading212Instrument;
+  };
+  /** Missing on an order that never went through. */
+  fill?: {
+    id: number;
+    filledAt: string;
+    quantity: number;
+    /** "TRADE", or something a company did with its shares, such as "STOCK_SPLIT". */
+    type: string;
+    walletImpact?: {
+      currency: string;
+      netValue: number;
+      realisedProfitLoss?: number;
+      taxes?: { currency: string; quantity: number }[];
+    };
+  };
+};
+
 export type Trading212Activity = {
   dividends: Trading212Dividend[];
   movements: Trading212Movement[];

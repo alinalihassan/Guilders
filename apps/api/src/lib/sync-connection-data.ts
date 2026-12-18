@@ -4,153 +4,45 @@ import { account } from "../db/schema/accounts";
 import { AccountSubtypeEnum, AccountTypeEnum } from "../db/schema/enums";
 import { getProvider } from "../providers";
 import { syncEnableBankingConnection } from "../providers/enablebanking/sync";
-import * as lunchFlowClient from "../providers/lunchflow/client";
-import { signedBalance } from "../providers/signed-balance";
+import { ProviderError } from "../providers/provider-error";
 import { getSnapTradeClient } from "../providers/snaptrade/client";
-import * as tellerClient from "../providers/teller/client";
 import { syncTrading212Connection } from "../providers/trading212/sync";
 import type { ProviderName } from "../providers/types";
 import { createDb } from "./db";
 import { isProviderPaused, PAUSED_PROVIDER_MESSAGE } from "./features";
 import { SYNCED_ACCOUNT_LOCKED_ATTRIBUTES } from "./locked-attributes";
 import { persistProviderTransactions } from "./persist-transactions";
-import { openSecret } from "./secrets";
 
+const PAYMENTS_MISSING =
+  "Balances are up to date, but the payments of some accounts couldn't be read. We'll try again later.";
+
+/**
+ * Brings a connection up to date. Gives back a message for the user when only part of it worked.
+ * Use `syncConnection` instead, which also writes down how it went.
+ */
 export async function syncConnectionData(params: {
   providerName: ProviderName;
   userId: string;
   institutionConnectionId: number;
-}): Promise<void> {
+}): Promise<string | null> {
+  if (isProviderPaused(params.providerName)) throw new ProviderError(PAUSED_PROVIDER_MESSAGE);
   switch (params.providerName) {
     case "SnapTrade":
-      await syncSnapTradeConnection(params.userId, params.institutionConnectionId);
-      break;
+      return syncSnapTradeConnection(params.userId, params.institutionConnectionId);
     case "Trading212":
-      await syncTrading212Connection(params.userId, params.institutionConnectionId);
-      break;
+      return syncTrading212Connection(params.userId, params.institutionConnectionId);
     case "EnableBanking":
-      await syncEnableBankingConnection(params.userId, params.institutionConnectionId);
-      break;
+      return syncEnableBankingConnection(params.userId, params.institutionConnectionId);
     case "Teller":
     case "LunchFlow":
-      await syncPullBasedConnection(
+      return syncPullBasedConnection(
         params.providerName,
         params.userId,
         params.institutionConnectionId,
       );
-      break;
     default:
       throw new Error(`Unknown provider: ${params.providerName}`);
   }
-}
-
-/**
- * Sync a single account: refresh its balance and pull new transactions.
- * This is what the user triggers from the refresh button on an account page.
- */
-export async function syncAccountData(accountId: number): Promise<void> {
-  const db = createDb();
-
-  const accountRecord = await db.query.account.findFirst({
-    where: { id: accountId },
-    with: {
-      institutionConnection: {
-        with: {
-          providerConnection: {
-            with: { provider: true },
-          },
-        },
-      },
-    },
-  });
-  if (!accountRecord?.provider_account_id || !accountRecord.institutionConnection) {
-    throw new Error("Account or connection not found");
-  }
-
-  const providerName = accountRecord.institutionConnection.providerConnection?.provider?.name as
-    | ProviderName
-    | undefined;
-  if (!providerName) throw new Error("Provider not found");
-  if (isProviderPaused(providerName)) throw new Error(PAUSED_PROVIDER_MESSAGE);
-
-  const providerAccountId = accountRecord.provider_account_id;
-
-  switch (providerName) {
-    case "EnableBanking":
-      await syncEnableBankingConnection(
-        accountRecord.user_id,
-        accountRecord.institution_connection_id!,
-      );
-      return;
-    case "Teller": {
-      const secret = accountRecord.institutionConnection.providerConnection?.secret;
-      if (!secret) throw new Error("Teller access token not found");
-
-      try {
-        const balance = await tellerClient.getAccountBalances(secret, providerAccountId);
-        const value = balance.available ?? balance.ledger ?? null;
-        if (value !== null && value !== undefined) {
-          await db
-            .update(account)
-            .set({ value, updated_at: new Date() })
-            .where(eq(account.id, accountId));
-        }
-      } catch {
-        // Balance endpoint may not be available for all Teller accounts
-      }
-      break;
-    }
-    case "SnapTrade": {
-      const provConn = accountRecord.institutionConnection.providerConnection;
-      if (!provConn?.secret) throw new Error("SnapTrade secret not found");
-
-      await syncSnapTradeConnection(provConn.user_id, accountRecord.institution_connection_id!);
-      return;
-    }
-    case "Trading212":
-      await syncTrading212Connection(
-        accountRecord.user_id,
-        accountRecord.institution_connection_id!,
-      );
-      return;
-    case "LunchFlow": {
-      const stored = accountRecord.institutionConnection.providerConnection?.secret;
-      if (!stored) throw new Error("Lunch Flow API key not found");
-      const secret = await openSecret(stored);
-
-      try {
-        const balance = await lunchFlowClient.getAccountBalance(secret, providerAccountId);
-        if (balance) {
-          await db
-            .update(account)
-            .set({
-              value: signedBalance(accountRecord.type, balance.amount),
-              updated_at: new Date(),
-            })
-            .where(eq(account.id, accountId));
-        }
-      } catch {
-        // Balance endpoint may not be available for all Lunch Flow accounts
-      }
-      break;
-    }
-  }
-
-  const provider = getProvider(providerName);
-  const providerTxns = await provider.getTransactions({
-    id: accountId,
-    accountId: providerAccountId,
-  });
-  const { newTransactions } = await persistProviderTransactions(
-    db,
-    accountRecord.user_id,
-    accountId,
-    providerTxns,
-  );
-
-  console.log(`[${providerName} sync] account ${accountId} synced`, {
-    newTransactions,
-  });
 }
 
 /**
@@ -161,7 +53,7 @@ async function syncPullBasedConnection(
   providerName: ProviderName,
   userId: string,
   institutionConnectionId: number,
-): Promise<void> {
+): Promise<string | null> {
   const db = createDb();
   const provider = getProvider(providerName);
 
@@ -172,7 +64,7 @@ async function syncPullBasedConnection(
 
   if (!accounts.length) {
     console.log(`[${providerName} sync] no accounts found`, { userId, institutionConnectionId });
-    return;
+    return null;
   }
 
   const existingAccounts = await db
@@ -186,6 +78,7 @@ async function syncPullBasedConnection(
       .map((a) => [a.provider_account_id!, a.id]),
   );
 
+  let problem: string | null = null;
   for (const { balance_unknown, ...providerAcc } of accounts) {
     if (!providerAcc.provider_account_id) continue;
 
@@ -227,6 +120,7 @@ async function syncPullBasedConnection(
         providerAcc.provider_account_id,
         error,
       );
+      problem = PAYMENTS_MISSING;
     }
   }
 
@@ -235,6 +129,7 @@ async function syncPullBasedConnection(
     institutionConnectionId,
     accounts: accounts.length,
   });
+  return problem;
 }
 
 /**
@@ -244,7 +139,7 @@ async function syncPullBasedConnection(
 async function syncSnapTradeConnection(
   userId: string,
   institutionConnectionId: number,
-): Promise<void> {
+): Promise<string | null> {
   const db = createDb();
 
   const instConn = await db.query.institutionConnection.findFirst({
@@ -270,9 +165,10 @@ async function syncSnapTradeConnection(
   const snapTradeAccounts = instConn.accounts.filter((a) => a.provider_account_id && !a.parent);
   if (!snapTradeAccounts.length) {
     console.log("[SnapTrade sync] no accounts to sync", { userId, institutionConnectionId });
-    return;
+    return null;
   }
 
+  let problem: string | null = null;
   for (const existingAccount of snapTradeAccounts) {
     if (!existingAccount.provider_account_id) continue;
 
@@ -378,8 +274,10 @@ async function syncSnapTradeConnection(
         existingAccount.provider_account_id,
         error,
       );
+      problem = "Some of your accounts couldn't be read. We'll try again later.";
     }
   }
 
   console.log("[SnapTrade sync] complete", { userId, institutionConnectionId });
+  return problem;
 }

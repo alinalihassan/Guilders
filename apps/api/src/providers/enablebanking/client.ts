@@ -1,5 +1,6 @@
 import { createPrivateKey, sign, type KeyObject } from "node:crypto";
 
+import { ProviderError } from "../provider-error";
 import type {
   Application,
   ASPSP,
@@ -51,7 +52,7 @@ type RequestConfig = {
   fetchAll?: boolean;
 };
 
-export class EnableBankingError extends Error {
+export class EnableBankingError extends ProviderError {
   constructor(
     readonly status: number,
     /** Such as "EXPIRED_SESSION". Null when there was no readable answer. */

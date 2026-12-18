@@ -1,7 +1,7 @@
 import { institution } from "../../db/schema/institutions";
 import { saveInstitutionConnection, saveProviderConnection } from "../../lib/connections";
 import { createDb } from "../../lib/db";
-import { syncConnectionData } from "../../lib/sync-connection-data";
+import { syncConnection } from "../../lib/sync-jobs";
 import { LunchFlowApiError, listAccounts } from "./client";
 import {
   isActiveLunchFlowAccount,
@@ -71,18 +71,11 @@ export async function connectLunchFlow(params: {
   }
 
   for (const institutionConnectionId of institutionConnectionIds) {
-    try {
-      await syncConnectionData({
-        providerName: "LunchFlow",
-        userId: params.userId,
-        institutionConnectionId,
-      });
-    } catch (error) {
-      console.error("[LunchFlow] Failed to sync institution connection", {
-        institutionConnectionId,
-        error,
-      });
-    }
+    await syncConnection({
+      providerName: "LunchFlow",
+      userId: params.userId,
+      institutionConnectionId,
+    });
   }
 
   return {

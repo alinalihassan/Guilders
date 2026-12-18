@@ -3,7 +3,6 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import { account } from "../../db/schema/accounts";
-import { DocumentEntityTypeEnum } from "../../db/schema/enums";
 import { selectMerchantSchema } from "../../db/schema/merchants";
 import { selectTagSchema } from "../../db/schema/tags";
 import {
@@ -13,8 +12,8 @@ import {
   TRANSACTION_KINDS,
 } from "../../db/schema/transactions";
 import { applyRulesToTransactions } from "../../lib/apply-rules";
+import { changeBalance } from "../../lib/balances";
 import { parseUtcDate } from "../../lib/calendar-dates";
-import { cleanupEntityDocuments } from "../../lib/cleanup-documents";
 import type { Database } from "../../lib/db";
 import { enrichUserTransactions } from "../../lib/enrichment/run";
 import { documented, jsonError, validate } from "../../lib/http";
@@ -23,6 +22,8 @@ import {
   ownedTransactionIds,
   searchTransactions,
 } from "../../lib/transaction-query";
+import { deleteTransactions } from "../../lib/transactions";
+import { reconsider, unlinkTransfers } from "../../lib/transfers";
 import { requireAuth, type AuthEnv } from "../../middleware/auth";
 import { errorSchema } from "../../utils/error";
 
@@ -195,6 +196,11 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
         })
         .where(inArray(transaction.id, ids));
 
+      // What was the other side of a transfer may be ordinary income or spending after this.
+      if (body.kind && body.kind !== "transfer") {
+        await reconsider(db, user.id, await unlinkTransfers(db, ids));
+      }
+
       let similar = 0;
       if (body.apply_to_similar && body.category_id != null) {
         const edited = await db
@@ -283,6 +289,10 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
           restored += group.length;
         }
       });
+      // Links them again with the other side.
+      if (previous.some((item) => item.kind === "transfer")) {
+        await enrichUserTransactions(db, user.id);
+      }
       return c.json({ restored }, 200);
     },
   )
@@ -291,7 +301,9 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
     documented({
       tags: ["Transactions"],
       summary: "Delete several transactions",
-      responses: { 200: z.object({ deleted: z.number() }), 404: errorSchema },
+      description:
+        "Transactions that came from a bank are skipped, because they would be back with the next update",
+      responses: { 200: z.object({ deleted: z.number(), skipped: z.number() }), 404: errorSchema },
     }),
     validate("json", bulkDeleteSchema),
     async (c) => {
@@ -300,40 +312,12 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
       const db = c.get("db");
       const ids = await targetIds(db, user.id, body);
       if (!ids) return jsonError(c, 404, "One or more transactions were not found");
-      if (!ids.length) return c.json({ deleted: 0 }, 200);
+      if (!ids.length) return c.json({ deleted: 0, skipped: 0 }, 200);
 
-      const documents = await db.query.document.findMany({
-        where: {
-          user_id: user.id,
-          entity_type: DocumentEntityTypeEnum.transaction,
-          entity_id: { in: ids },
-        },
-        columns: { entity_id: true },
+      const { deleted, skipped } = await deleteTransactions(db, user.id, ids, {
+        updateBalance: body.update_balance,
       });
-      for (const id of new Set(documents.map((item) => item.entity_id))) {
-        await cleanupEntityDocuments(db, user.id, "transaction", id);
-      }
-      await db.transaction(async (tx) => {
-        const removed = await tx
-          .delete(transaction)
-          .where(inArray(transaction.id, ids))
-          .returning({ accountId: transaction.account_id, amount: transaction.amount });
-        if (!body.update_balance) return;
-        const totals = new Map<number, number>();
-        for (const row of removed) {
-          totals.set(row.accountId, (totals.get(row.accountId) ?? 0) + Number(row.amount));
-        }
-        for (const [accountId, total] of totals) {
-          await tx
-            .update(account)
-            .set({
-              value: sql`${account.value} - ${total.toFixed(4)}::numeric`,
-              updated_at: new Date(),
-            })
-            .where(eq(account.id, accountId));
-        }
-      });
-      return c.json({ deleted: ids.length }, 200);
+      return c.json({ deleted: deleted.length, skipped }, 200);
     },
   )
   .post(
@@ -404,15 +388,12 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
             .returning({ id: transaction.id });
           ids.push(...inserted.map((row) => row.id));
         }
-        if (body.update_balance && fresh.length) {
-          const change = fresh.reduce((sum, row) => sum + row.amount, 0);
-          await tx
-            .update(account)
-            .set({
-              value: sql`${account.value} + ${change.toFixed(4)}::numeric`,
-              updated_at: new Date(),
-            })
-            .where(eq(account.id, target.id));
+        if (body.update_balance && target.institution_connection_id == null) {
+          await changeBalance(
+            tx,
+            target.id,
+            fresh.map((row) => ({ date: row.date, amount: row.amount.toFixed(4) })),
+          );
         }
       });
 

@@ -83,12 +83,14 @@ export type UserFilesCleanupEvent = {
   };
 };
 
-export type TransactionEnrichmentEvent = {
-  source: "transaction-enrichment";
-  eventType: "enrich-account";
+/** One update of one connection. */
+export type ConnectionSyncEvent = {
+  source: "connection-sync";
+  eventType: "sync";
   payload: {
+    providerName: ProviderName;
     userId: string;
-    accountId: number;
+    institutionConnectionId: number;
   };
 };
 
@@ -100,4 +102,4 @@ export type WebhookEvent =
   | TellerWebhookEvent
   | ProviderUserCleanupEvent
   | UserFilesCleanupEvent
-  | TransactionEnrichmentEvent;
+  | ConnectionSyncEvent;
