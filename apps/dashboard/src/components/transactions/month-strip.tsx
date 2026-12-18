@@ -66,7 +66,6 @@ export function MonthStrip({
               key={item.month}
               type="button"
               aria-pressed={isChosen}
-              aria-label={`${formatMonth(item.month)}: ${money(valueOf(item), data.currency)}`}
               className="group focus-visible:ring-ring min-w-0 flex-1 cursor-pointer rounded-md outline-none focus-visible:ring-2"
               onPointerEnter={() => setActive(item.month)}
               onFocus={() => setActive(item.month)}
@@ -75,6 +74,9 @@ export function MonthStrip({
                 onSelect(isChosen ? { from: undefined, to: undefined } : monthSoFar(item.month))
               }
             >
+              <span className="sr-only">
+                {formatMonth(item.month)}: {money(valueOf(item), data.currency)}
+              </span>
               <span className="flex items-end" style={{ height: HEIGHT }}>
                 <span
                   className={cn(
@@ -87,6 +89,7 @@ export function MonthStrip({
                 />
               </span>
               <span
+                aria-hidden
                 className={cn(
                   "text-muted-foreground mt-1.5 block truncate text-center text-xs",
                   isChosen && "text-foreground font-medium",
