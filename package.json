@@ -49,7 +49,6 @@
     "@better-auth/mcp": "~1.7.4",
     "@better-auth/oauth-provider": "~1.7.4",
     "@better-auth/passkey": "~1.7.4",
-    "@better-auth/infra": "~0.4.9",
     "@better-auth/stripe": "~1.7.4",
     "ai": "^7.0.99",
     "@ai-sdk/react": "^4.0.102",

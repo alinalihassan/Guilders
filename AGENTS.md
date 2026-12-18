@@ -38,7 +38,7 @@ guilders/
 | ------------- | ------------------------------------------------------------------------------------------- |
 | API Framework | Hono 4 (Cloudflare Workers) + Zod 4 Standard Schema validation + Hono RPC                   |
 | Database      | PostgreSQL (Neon serverless) via Drizzle ORM                                                |
-| Auth          | Better Auth (session cookies, bearer, passkeys, API keys, OAuth) + dash plugin              |
+| Auth          | Better Auth (session cookies, bearer, passkeys, API keys, OAuth)                            |
 | AI            | Vercel AI SDK via Workers AI binding (`env.AI`) and AI Gateway id `guilders-ai-gateway`     |
 | MCP           | `@modelcontextprotocol/server` — OAuth-authenticated (2026-07-28)                           |
 | Dashboard     | TanStack Start + Vite, React 19, Tailwind CSS, shadcn/ui, Recharts, Zustand, TanStack Query |
@@ -77,20 +77,20 @@ Provider  (e.g. EnableBanking, SnapTrade)
 
 Schema files live in `apps/api/src/db/schema/`:
 
-| File              | Tables                                                                                                                         |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `auth.ts`         | user (incl. `lastActiveAt`, `country`, currency prefs), session, user_account, apikey, twoFactor, passkey, OAuth, subscription |
-| `accounts.ts`     | account                                                                                                                        |
-| `transactions.ts` | transaction (incl. `notes`)                                                                                                    |
-| `categories.ts`   | category                                                                                                                       |
-| `tags.ts`         | tag, transaction_tag                                                                                                           |
-| `rules.ts`        | rule, rule_account, rule_tag                                                                                                   |
-| `providers.ts`    | provider, institution, provider_connection, institution_connection                                                             |
-| `currencies.ts`   | currency, rate                                                                                                                 |
-| `countries.ts`    | country                                                                                                                        |
-| `documents.ts`    | documents                                                                                                                      |
-| `webhooks.ts`     | webhook                                                                                                                        |
-| `relations.ts`    | Drizzle relation definitions                                                                                                   |
+| File              | Tables                                                                                                         |
+| ----------------- | -------------------------------------------------------------------------------------------------------------- |
+| `auth.ts`         | user (incl. `country`, currency prefs), session, user_account, apikey, twoFactor, passkey, OAuth, subscription |
+| `accounts.ts`     | account                                                                                                        |
+| `transactions.ts` | transaction (incl. `notes`)                                                                                    |
+| `categories.ts`   | category                                                                                                       |
+| `tags.ts`         | tag, transaction_tag                                                                                           |
+| `rules.ts`        | rule, rule_account, rule_tag                                                                                   |
+| `providers.ts`    | provider, institution, provider_connection, institution_connection                                             |
+| `currencies.ts`   | currency, rate                                                                                                 |
+| `countries.ts`    | country                                                                                                        |
+| `documents.ts`    | documents                                                                                                      |
+| `webhooks.ts`     | webhook                                                                                                        |
+| `relations.ts`    | Drizzle relation definitions                                                                                   |
 
 ### Database, Docker, and migrations
 
@@ -115,7 +115,7 @@ These are also defined on `@guilders/api` (`apps/api/package.json`).
 **Never write or edit SQL migrations by hand.** The only allowed path is the Drizzle CLI:
 
 1. Change schema in `apps/api/src/db/schema/` (or run `bun run auth:generate` after Better Auth plugin/config changes).
-2. Review `auth.ts` after `auth:generate` — restore app-specific columns (`currency`, `timeFormat`, `stripeCustomerId`) and the `subscription` table if the CLI dropped them (it skips Stripe when Stripe env vars are unset).
+2. Review `auth.ts` after `auth:generate` — restore app-specific columns (`currency`, `timeFormat`, `stripeCustomerId`, unused `lastActiveAt`) and the `subscription` table if the CLI dropped them (it skips Stripe when Stripe env vars are unset).
 3. `bun run db:generate` — drizzle-kit writes `apps/api/drizzle/<timestamp>_<name>/migration.sql`.
 4. `bun run db:migrate` to apply locally. Production: `bun run db:migrate:prod` (loads `apps/api/.env.production`).
 
@@ -189,9 +189,7 @@ Handled by Better Auth (`apps/api/src/lib/auth.tsx`).
 
 **Supported methods:** email/password, passkeys (WebAuthn), API keys, two-factor authentication, OAuth.
 
-**Plugins:** `@better-auth/infra` `dash()` (hosted admin dashboard + activity tracking), `@better-auth/mcp`, `@better-auth/passkey`, `@better-auth/stripe`, `@better-auth/expo`.
-
-The dashboard auth client (`apps/dashboard/src/lib/auth-client.ts`) includes `dashClient()` from `@better-auth/infra/client`. Set `BETTER_AUTH_API_KEY` to connect `dash()` to Better Auth Infrastructure.
+**Plugins:** `@better-auth/mcp`, `@better-auth/passkey`, `@better-auth/stripe`, `@better-auth/expo`.
 
 The auth middleware at `apps/api/src/middleware/auth.ts` is a Hono `requireAuth` middleware that protects routes.
 
@@ -337,7 +335,7 @@ POST /api/transaction
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Database**      | `DATABASE_URL` (local Docker Postgres or Neon). Workers use the Neon HTTP driver when the host is `*.neon.tech`; local Docker uses `node-postgres`. |
 | **URLs**          | `BACKEND_URL`, `DASHBOARD_URL`                                                                                                                      |
-| **Secrets**       | `GUILDERS_SECRET` (provider state verification), `BETTER_AUTH_SECRET`, `BETTER_AUTH_API_KEY` (optional, Better Auth Infrastructure dash)            |
+| **Secrets**       | `GUILDERS_SECRET` (provider state verification), `BETTER_AUTH_SECRET`                                                                               |
 | **Payments**      | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRO_PRICE_ID`, `PRO_FEATURES_FREE_FOR_ALL` (optional; `true` unlocks Pro for all)             |
 | **Email**         | None (Workers `EMAIL` binding — Cloudflare Email Sending). From: `noreply@guilders.app`                                                             |
 | **Cloudflare**    | None in the Worker. `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` are GitHub Actions secrets for deploy. R2 is `USER_BUCKET`.                    |

@@ -10,7 +10,6 @@ const EnvSchema = z.object({
 
   // Auth & secrets
   BETTER_AUTH_SECRET: z.string(),
-  BETTER_AUTH_API_KEY: z.string().optional(),
 
   // Stripe
   STRIPE_PRO_PRICE_ID: z.string().optional(),

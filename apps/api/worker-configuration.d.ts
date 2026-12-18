@@ -17,7 +17,6 @@ declare namespace Cloudflare {
     DASHBOARD_URL: string;
     GUILDERS_SECRET: string;
     BETTER_AUTH_SECRET: string;
-    BETTER_AUTH_API_KEY: string;
     STRIPE_PRO_PRICE_ID: string;
     STRIPE_SECRET_KEY: string;
     STRIPE_WEBHOOK_SECRET: string;
@@ -46,7 +45,6 @@ declare namespace NodeJS {
       | "DASHBOARD_URL"
       | "GUILDERS_SECRET"
       | "BETTER_AUTH_SECRET"
-      | "BETTER_AUTH_API_KEY"
       | "STRIPE_PRO_PRICE_ID"
       | "STRIPE_SECRET_KEY"
       | "STRIPE_WEBHOOK_SECRET"
