@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { AuthCard } from "@/components/auth/auth-card";
@@ -26,6 +26,13 @@ function LoginForm({
   // React empties a form to its defaults after it is sent, also when that fails.
   const [sentEmail, setSentEmail] = useState("");
   const [sentPassword, setSentPassword] = useState("");
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const [refusals, setRefusals] = useState(0);
+
+  useEffect(() => {
+    // So the right password can be typed straight over the wrong one.
+    if (refusals) passwordRef.current?.select();
+  }, [refusals]);
 
   useEffect(() => {
     // Clear persisted UI state to prevent leaking between users if session expires
@@ -63,6 +70,8 @@ function LoginForm({
         toast.error("Failed to sign in", {
           description: error.message || "Please try again.",
         });
+        // Together with the form being emptied, which would undo it.
+        startTransition(() => setRefusals((count) => count + 1));
         return;
       }
 
@@ -259,6 +268,7 @@ function LoginForm({
                   name="password"
                   required
                   autoComplete="current-password webauthn"
+                  ref={passwordRef}
                   defaultValue={sentPassword}
                 />
               </div>

@@ -51,7 +51,11 @@ export function BudgetList({
                   <span className="flex items-baseline justify-between gap-3">
                     <span className="truncate">{category?.name}</span>
                     <span className="shrink-0">
-                      <Money value={Math.abs(left)} currency={currency} cents={false} />{" "}
+                      <Money
+                        value={Math.abs(left)}
+                        currency={currency}
+                        cents={left !== 0 && Math.abs(left) < 1}
+                      />{" "}
                       <span className={isOver ? "text-destructive" : "text-muted-foreground"}>
                         {isOver ? "over" : "left"}
                       </span>
