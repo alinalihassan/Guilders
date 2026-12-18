@@ -6,6 +6,7 @@ import { transaction } from "../../db/schema/transactions";
 import { createDb, type Database } from "../../lib/db";
 import { SYNCED_ACCOUNT_LOCKED_ATTRIBUTES } from "../../lib/locked-attributes";
 import { persistProviderTransactions } from "../../lib/persist-transactions";
+import { signedBalance } from "../signed-balance";
 import { EnableBankingClient, EnableBankingError } from "./client";
 import { clientFromSecret, NO_APP } from "./credentials";
 import { accountKind, accountName, pickBalance, transactionRows } from "./map";
@@ -77,6 +78,7 @@ async function syncAccounts(
     ]);
     const balance = pickBalance(balances);
     const name = accountName(details, params.bank.name);
+    const kind = accountKind(details.cash_account_type);
     const currency =
       details.currency && details.currency !== "XXX"
         ? details.currency
@@ -97,7 +99,7 @@ async function syncAccounts(
       name,
       currency,
       image: params.bank.logo_url,
-      ...(balance && { value: balance.balance_amount.amount }),
+      ...(balance && { value: signedBalance(kind.type, balance.balance_amount.amount) }),
       updated_at: new Date(),
     };
     let accountId = found?.id;
@@ -108,7 +110,7 @@ async function syncAccounts(
       const [created] = await db
         .insert(account)
         .values({
-          ...accountKind(details.cash_account_type),
+          ...kind,
           value: "0",
           ...fields,
           user_id: params.userId,

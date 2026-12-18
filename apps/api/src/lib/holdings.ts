@@ -126,7 +126,7 @@ export async function refreshParentValue(
 /** Looks up what is in the wallets people follow, the ones waiting longest first. */
 export async function refreshWallets(db: Database): Promise<void> {
   const wallets = await db
-    .select({ id: account.id, reference: account.provider_account_id, units: account.units })
+    .select()
     .from(account)
     .where(
       and(isNull(account.institution_connection_id), like(account.provider_account_id, "wallet:%")),
@@ -134,16 +134,20 @@ export async function refreshWallets(db: Database): Promise<void> {
     .orderBy(asc(account.updated_at))
     .limit(WALLETS_PER_RUN);
   for (const item of wallets) {
+    let units = item.units;
     try {
-      const wallet = await readWallet(walletAddress(item.reference)!);
-      if (!wallet || wallet.units === Number(item.units)) continue;
-      await db
-        .update(account)
-        .set({ units: wallet.units.toFixed(8), ...(wallet.units === 0 && { value: "0" }) })
-        .where(eq(account.id, item.id));
+      const wallet = await readWallet(walletAddress(item.provider_account_id)!);
+      if (wallet) units = wallet.units.toFixed(8);
     } catch (error) {
       console.warn("[wallets] skipped", error instanceof Error ? error.message : error);
     }
+    const value = Number(units) > 0 ? await pricedValue(db, { ...item, units }) : "0";
+    // Also when nothing changed, so the next run starts with the others.
+    await db
+      .update(account)
+      .set({ units, ...(value != null && { value }), updated_at: new Date() })
+      .where(eq(account.id, item.id));
+    await refreshParentValue(db, item.user_id, item.parent);
   }
 }
 

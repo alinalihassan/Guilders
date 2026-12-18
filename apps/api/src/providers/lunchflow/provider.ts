@@ -1,5 +1,6 @@
 import { createDb } from "../../lib/db";
 import { openSecret } from "../../lib/secrets";
+import { signedBalance } from "../signed-balance";
 import type {
   AccountParams,
   ConnectionParams,
@@ -102,7 +103,7 @@ export class LunchFlowProvider implements IProvider {
         name: truncateName(lunchFlowAccount.name, 100),
         type: mapped.type,
         subtype: mapped.subtype,
-        value,
+        value: signedBalance(mapped.type, value),
         currency,
         institution_connection_id: params.connectionId,
         provider_account_id: String(lunchFlowAccount.id),

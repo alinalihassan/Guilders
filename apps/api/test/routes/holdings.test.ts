@@ -241,10 +241,7 @@ describe("Holdings", () => {
       const found = await authedFetch(`/api/account/${id}`, token);
       return Number(((await found.json()) as { account: Account }).account.value);
     };
-    const refresh = async () => {
-      await refreshWallets(createDb());
-      await refreshHoldingPrices(createDb());
-    };
+    const refresh = () => refreshWallets(createDb());
     // Emptied, and filled again later.
     bitcoinInWallet = 0;
     await refresh();

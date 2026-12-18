@@ -139,8 +139,8 @@ export async function saveTrading212(
       cost: walletImpact.totalCost.toFixed(4),
       units: String(quantity),
       currency: (walletImpact.currency || currency).toUpperCase(),
-      // Looked up once; it doesn't change.
-      ticker: known ? known.ticker : await marketSymbol(instrument),
+      // Looked up until it is found; it doesn't change after that.
+      ticker: known?.ticker ?? (await marketSymbol(instrument)),
       image: instrumentLogo(instrument.isin),
     });
   }
