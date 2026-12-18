@@ -1,11 +1,7 @@
-import type { Currency } from "@guilders/api/types";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { z } from "zod";
 
+import { AccountFields, useNewAccount } from "@/components/accounts/account-fields";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,219 +11,65 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useDialog } from "@/hooks/useDialog";
-import { accountSubtypeLabels, accountSubtypes } from "@/lib/account-types";
 import { useAddAccount } from "@/lib/queries/useAccounts";
-import { useCurrencies } from "@/lib/queries/useCurrencies";
 import { useUser } from "@/lib/queries/useUser";
 
-const formSchema = z.object({
-  accountType: z.enum(accountSubtypes),
-  accountName: z.string().min(1, "Account name is required."),
-  value: z
-    .string()
-    .min(1, "Value is required.")
-    .regex(/^\d+(\.\d{1,2})?$/, "Invalid number format."),
-  currency: z.string(),
-});
-
-type FormSchema = z.infer<typeof formSchema>;
-const CURRENCY_PRIORITY = ["EUR", "GBP", "USD"];
-
 export function AddAccountDialog() {
-  const { isOpen, close } = useDialog("addManualAccount");
-  const [isLoading, setIsLoading] = useState(false);
+  const { isOpen, close } = useDialog("addAccount");
+  const { open: openImport } = useDialog("import");
   const { data: user } = useUser();
-  const { mutate: addAccount } = useAddAccount();
-  const {
-    data: currencies,
-    isLoading: isCurrenciesLoading,
-    error: currenciesError,
-  } = useCurrencies();
+  const { mutate: addAccount, isPending } = useAddAccount();
+  const form = useNewAccount(user?.currency ?? "EUR");
 
-  if (currenciesError) {
-    toast.error("Error loading currencies", {
-      description: "Unable to load currency options. Please try again later.",
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const account = form.submit();
+    if (!account) return;
+    addAccount(account, {
+      onSuccess: (created) => {
+        close();
+        if (created.subtype !== "depository" && created.subtype !== "creditcard") return;
+        toast.success(`${created.name} added`, {
+          id: "account-added",
+          action: {
+            label: "Import a statement",
+            onClick: () => openImport({ accountId: created.id }),
+          },
+        });
+      },
     });
-  }
-
-  const form = useForm<FormSchema>({
-    resolver: zodResolver(formSchema),
-    defaultValues: {
-      accountType: undefined,
-      accountName: "",
-      value: "",
-      currency: user?.currency ?? "",
-    },
-  });
-
-  useEffect(() => {
-    if (user?.currency) {
-      form.setValue("currency", user.currency);
-    }
-  }, [user?.currency, form]);
-
-  useEffect(() => {
-    if (!isOpen) {
-      form.reset();
-    }
-  }, [isOpen, form]);
-
-  const handleSubmit = form.handleSubmit(async (data) => {
-    setIsLoading(true);
-
-    try {
-      await addAccount({
-        type:
-          data.accountType === "creditcard" || data.accountType === "loan" ? "liability" : "asset",
-        name: data.accountName,
-        subtype: data.accountType,
-        value: data.value,
-        currency: data.currency,
-      });
-
-      close();
-    } catch (error) {
-      console.error("Error adding account:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  });
-
-  const sortedCurrencies = useMemo(() => {
-    if (!currencies) return [];
-
-    const orderedCurrencies = CURRENCY_PRIORITY.map((code) =>
-      currencies.find((c: Currency) => c.code === code),
-    ).filter((c): c is NonNullable<typeof c> => c !== undefined);
-
-    const remainingCurrencies = currencies
-      .filter((c: Currency) => !CURRENCY_PRIORITY.includes(c.code))
-      .toSorted((a: Currency, b: Currency) => a.code.localeCompare(b.code));
-
-    return [...orderedCurrencies, ...remainingCurrencies];
-  }, [currencies]);
+  };
 
   return (
-    <Dialog open={isOpen} onOpenChange={close}>
-      <DialogContent className="sm:max-w-[400px]">
+    <Dialog open={isOpen} onOpenChange={(open) => !open && close()}>
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Add Account</DialogTitle>
+          <DialogTitle>Add account</DialogTitle>
           <DialogDescription>
-            Enter the details of the new account you want to add.
+            You keep its balance up to date yourself, or by importing statements. Already use Lunch
+            Flow?{" "}
+            <Link
+              to="/settings/connections"
+              onClick={close}
+              className="text-primary font-medium underline-offset-4 hover:underline"
+            >
+              Connect it instead
+            </Link>
+            .
           </DialogDescription>
         </DialogHeader>
-        <Form {...form}>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <FormField
-              control={form.control}
-              name="accountType"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Type</FormLabel>
-                  <Select onValueChange={field.onChange} defaultValue={field.value}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select account type" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {accountSubtypes.map((type) => (
-                        <SelectItem key={type} value={type}>
-                          {accountSubtypeLabels[type]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="accountName"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Name</FormLabel>
-                  <FormControl>
-                    <Input placeholder="Enter account name" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="value"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Value</FormLabel>
-                  <div className="flex gap-2">
-                    <FormControl>
-                      <Input type="text" placeholder="Enter value" {...field} />
-                    </FormControl>
-                    <FormField
-                      control={form.control}
-                      name="currency"
-                      render={({ field: currencyField }) => (
-                        <Select
-                          onValueChange={currencyField.onChange}
-                          defaultValue={currencyField.value}
-                          disabled={isCurrenciesLoading || !currencies}
-                        >
-                          <FormControl>
-                            <SelectTrigger className="w-[100px]">
-                              <SelectValue
-                                placeholder={isCurrenciesLoading ? "Loading..." : "Currency"}
-                                defaultValue={user?.currency ?? ""}
-                              />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {sortedCurrencies.map((currency) => (
-                              <SelectItem key={currency.code} value={currency.code}>
-                                {currency.code}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      )}
-                    />
-                  </div>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <DialogFooter>
-              <Button type="submit" disabled={isLoading} className="w-full">
-                {isLoading ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Adding...
-                  </>
-                ) : (
-                  "Add Account"
-                )}
-              </Button>
-            </DialogFooter>
-          </form>
-        </Form>
+        <form onSubmit={handleSubmit} noValidate className="grid gap-6">
+          <AccountFields form={form} />
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={close}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={isPending}>
+              {isPending ? "Adding…" : "Add account"}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

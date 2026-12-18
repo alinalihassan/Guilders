@@ -13,6 +13,8 @@ import { applyRulesToTransactions } from "./apply-rules";
 import { createDb, type Database } from "./db";
 import { enrichSyncedAccountTransactions, toInsertTransaction } from "./enrich-transaction";
 import { enqueueAccountEnrichment } from "./enrich-transaction-ai";
+import { enrichUserTransactions } from "./enrichment/run";
+import { isProviderPaused, PAUSED_PROVIDER_MESSAGE } from "./features";
 import {
   SYNCED_ACCOUNT_LOCKED_ATTRIBUTES,
   SYNCED_TRANSACTION_LOCKED_ATTRIBUTES,
@@ -69,6 +71,7 @@ export async function syncAccountData(accountId: number): Promise<void> {
     | ProviderName
     | undefined;
   if (!providerName) throw new Error("Provider not found");
+  if (isProviderPaused(providerName)) throw new Error(PAUSED_PROVIDER_MESSAGE);
 
   const providerAccountId = accountRecord.provider_account_id;
 
@@ -449,6 +452,8 @@ async function persistProviderTransactions(
       );
     }
   }
+
+  if (newTxns.length) await enrichUserTransactions(db, userId);
 
   try {
     await enqueueAccountEnrichment(userId, accountId);

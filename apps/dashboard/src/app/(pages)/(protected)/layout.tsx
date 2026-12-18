@@ -1,17 +1,12 @@
 import { createFileRoute, Outlet, redirect, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
-import { AdvisorSidebar } from "@/components/advisor/advisor-sidebar";
 import { Dialogs } from "@/components/dialogs/dialogs";
-import { AppSidebar } from "@/components/nav/app-sidebar";
-import { AppTopBar } from "@/components/nav/app-top-bar";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { MainScrollProvider } from "@/lib/scroll-context";
+import { MobileNav } from "@/components/shell/mobile-nav";
+import { Sidebar } from "@/components/shell/sidebar";
+import { TopBar } from "@/components/shell/top-bar";
 import { getSession } from "@/lib/session.functions";
 import { useStore } from "@/lib/store";
-import { cn } from "@/lib/utils";
-
-const ADVISOR_SIDEBAR_WIDTH = 400;
 
 export const Route = createFileRoute("/(pages)/(protected)")({
   beforeLoad: async ({ location }) => {
@@ -27,69 +22,31 @@ export const Route = createFileRoute("/(pages)/(protected)")({
 });
 
 function ProtectedLayout() {
-  const advisorOpen = useStore((state) => state.advisorOpen);
-  const [isScrolled, setIsScrolled] = useState(false);
-  const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null);
-  const mainRef = useRef<HTMLElement>(null);
-  const resolvedPathname = useRouterState({ select: (s) => s.resolvedLocation.pathname });
-  const isSettings = resolvedPathname.startsWith("/settings");
-
-  const handleMainScroll = (e: React.UIEvent<HTMLElement>) => {
-    setIsScrolled((e.target as HTMLElement).scrollTop > 0);
-  };
+  const scroller = useRef<HTMLDivElement>(null);
+  const pathname = useRouterState({
+    select: (state) => (state.resolvedLocation ?? state.location).pathname,
+  });
 
   useEffect(() => {
-    const el = mainRef.current;
-    setIsScrolled(el ? el.scrollTop > 0 : false);
-  }, [resolvedPathname]);
+    useStore.persist.rehydrate();
+  }, []);
+  useEffect(() => {
+    scroller.current?.scrollTo(0, 0);
+  }, [pathname]);
 
   return (
-    <SidebarProvider defaultOpen={false}>
-      <AppSidebar />
-      <SidebarInset
-        className={cn(
-          "flex max-h-[calc(100dvh-1rem)] flex-row overflow-hidden",
-          advisorOpen && "gap-3",
-        )}
-      >
-        <div className="border-border bg-card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border shadow-sm">
-          <AppTopBar scrolled={isScrolled && !isSettings} />
-          {isSettings ? (
+    <div className="flex h-dvh overflow-hidden">
+      <Sidebar />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
+          <TopBar />
+          <main className="mx-auto w-full max-w-6xl px-4 pb-16 md:px-8">
             <Outlet />
-          ) : (
-            <MainScrollProvider isScrolled={isScrolled} scrollElement={scrollElement}>
-              <main
-                ref={(element) => {
-                  mainRef.current = element;
-                  setScrollElement((current) => (current === element ? current : element));
-                }}
-                className="flex flex-1 flex-col overflow-auto px-4 md:px-6"
-                onScroll={handleMainScroll}
-              >
-                <Outlet />
-              </main>
-            </MainScrollProvider>
-          )}
+          </main>
         </div>
-        <aside
-          className={cn(
-            "flex min-h-0 shrink-0 flex-col overflow-hidden transition-[width] duration-300 ease-out",
-            advisorOpen ? "w-[400px]" : "w-0",
-            !advisorOpen && "pointer-events-none",
-          )}
-          aria-hidden={!advisorOpen}
-        >
-          {advisorOpen && (
-            <div
-              className="border-border bg-card flex h-full min-h-0 min-w-[400px] flex-col overflow-hidden rounded-xl border shadow-sm"
-              style={{ width: ADVISOR_SIDEBAR_WIDTH }}
-            >
-              <AdvisorSidebar />
-            </div>
-          )}
-        </aside>
-      </SidebarInset>
+        <MobileNav />
+      </div>
       <Dialogs />
-    </SidebarProvider>
+    </div>
   );
 }

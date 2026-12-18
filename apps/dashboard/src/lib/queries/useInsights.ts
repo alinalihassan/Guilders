@@ -1,0 +1,65 @@
+import type { CashFlow, Recurring } from "@guilders/api/types";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+
+import { api, rpcJson, toastApiError } from "../api";
+import type { DateRange } from "../date-range";
+
+const recurringKey = ["insights", "recurring"] as const;
+
+export function useCashFlow(range: DateRange | undefined) {
+  return useQuery({
+    queryKey: ["insights", "cash-flow", range],
+    queryFn: async () => rpcJson<CashFlow>(await api.insights["cash-flow"].$get({ query: range! })),
+    enabled: !!range,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useReviewCount() {
+  return useQuery({
+    queryKey: ["insights", "review-count"],
+    queryFn: async () =>
+      (await rpcJson<{ count: number }>(await api.insights["review-count"].$get())).count,
+  });
+}
+
+export function useRecurring() {
+  return useQuery({
+    queryKey: recurringKey,
+    queryFn: async () => rpcJson<Recurring[]>(await api.insights.recurring.$get()),
+  });
+}
+
+export function useDecideRecurring() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (decision: { key: string; status: "confirmed" | "dismissed" }) =>
+      rpcJson(await api.insights.recurring.$put({ json: decision })),
+    onMutate: ({ key, status }) => {
+      const previous = queryClient.getQueryData<Recurring[]>(recurringKey);
+      queryClient.setQueryData<Recurring[]>(recurringKey, (items) =>
+        status === "dismissed"
+          ? items?.filter((item) => item.key !== key)
+          : items?.map((item) => (item.key === key ? { ...item, status } : item)),
+      );
+      return previous;
+    },
+    onError: (error, _decision, previous) => {
+      queryClient.setQueryData(recurringKey, previous);
+      toastApiError("That wasn't saved", error);
+    },
+    onSuccess: (_result, { key, status }) => {
+      if (status !== "dismissed") return;
+      toast("Removed from recurring", {
+        action: {
+          label: "Undo",
+          onClick: async () => {
+            await api.insights.recurring.$put({ json: { key, status: "confirmed" } });
+            queryClient.invalidateQueries({ queryKey: recurringKey });
+          },
+        },
+      });
+    },
+  });
+}

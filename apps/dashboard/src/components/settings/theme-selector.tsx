@@ -24,7 +24,7 @@ export function ThemeSelector() {
 
   return (
     <fieldset className="space-y-4">
-      <legend className="text-foreground text-sm leading-none font-medium">Theme Preference</legend>
+      <legend className="text-foreground text-sm leading-none font-medium">Theme</legend>
       <RadioGroup
         className="flex gap-3"
         value={value}

@@ -17,10 +17,11 @@ export function MerchantLogo({ name, logoUrl, className, imageClassName }: Merch
     return (
       <img
         src={logoUrl}
-        alt={name}
+        alt=""
+        loading="lazy"
         onError={() => setFailed(true)}
         className={cn(
-          "bg-muted flex size-8 items-center justify-center rounded-full border object-cover",
+          "size-8 shrink-0 rounded-full border bg-white object-cover",
           className,
           imageClassName,
         )}
@@ -29,13 +30,14 @@ export function MerchantLogo({ name, logoUrl, className, imageClassName }: Merch
   }
 
   return (
-    <div
+    <span
+      aria-hidden
       className={cn(
-        "bg-muted text-muted-foreground flex size-8 items-center justify-center rounded-full border font-medium",
+        "bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-full font-medium",
         className,
       )}
     >
       {initial}
-    </div>
+    </span>
   );
 }

@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import { category, selectCategorySchema } from "../../db/schema/categories";
+import { categoryParentProblem, deleteCategory } from "../../lib/edit-categories";
 import { documented, idParamSchema, jsonError, successSchema, validate } from "../../lib/http";
 import { deliverUserWebhookEvents } from "../../lib/user-webhooks";
 import { isValidIconName } from "../../lib/valid-icon-name";
@@ -147,8 +148,10 @@ export const categoryRoutes = new Hono<AuthEnv>()
         return jsonError(c, 400, "Category name is required");
       }
 
-      if (body.parent_id && body.parent_id === id) {
-        return jsonError(c, 400, "Category cannot be its own parent");
+      if (body.parent_id) {
+        const problem = await categoryParentProblem(db, user.id, id, body.parent_id);
+        if (problem === "missing") return jsonError(c, 404, "Parent category not found");
+        if (problem) return jsonError(c, 400, "A category can't be placed inside itself");
       }
 
       const iconInput = body.icon === "" ? null : body.icon;
@@ -206,30 +209,7 @@ export const categoryRoutes = new Hono<AuthEnv>()
         return jsonError(c, 404, "Category not found");
       }
 
-      const inUseTransaction = await db.query.transaction.findFirst({
-        where: {
-          category_id: id,
-          account: {
-            user_id: user.id,
-          },
-        },
-      });
-
-      if (inUseTransaction) {
-        return jsonError(c, 400, "Category is in use by existing transactions");
-      }
-
-      await db.transaction(async (tx) => {
-        await tx
-          .update(category)
-          .set({
-            parent_id: null,
-            updated_at: new Date(),
-          })
-          .where(and(eq(category.user_id, user.id), eq(category.parent_id, id)));
-
-        await tx.delete(category).where(and(eq(category.id, id), eq(category.user_id, user.id)));
-      });
+      await deleteCategory(db, user.id, existingCategory);
 
       waitUntil(
         deliverUserWebhookEvents(db, user.id, "category.deleted", { category: existingCategory }),

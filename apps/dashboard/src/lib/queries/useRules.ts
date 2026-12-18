@@ -13,6 +13,7 @@ export type RulePreviewResponse = {
     id: number;
     description: string;
     amount: string | number;
+    currency: string;
     merchant_name: string | null;
     category_id: number | null;
   }[];

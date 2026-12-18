@@ -133,7 +133,7 @@ export function AccountForm() {
       router.navigate({ to: "/" });
     } catch {
       toast.error("Error deleting account", {
-        description: "Something went wrong. Please contact us for support.",
+        description: "Please try again.",
       });
       setIsDeletingAccount(false);
     }
@@ -209,13 +209,10 @@ export function AccountForm() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-          <SettingsSubsection
-            title="Profile"
-            description="Account settings: email, country, default currency and time format."
-          >
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+          <SettingsSubsection title="Profile">
             {profileError ? (
               <p className="text-destructive text-sm">
                 {userError
@@ -237,9 +234,6 @@ export function AccountForm() {
                         <Input placeholder="Your email" {...field} />
                       )}
                     </FormControl>
-                    <FormDescription>
-                      This is the email that will be used to login to your account.
-                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -283,9 +277,6 @@ export function AccountForm() {
                           </SelectContent>
                         </Select>
                       )}
-                      <FormDescription>
-                        Used to suggest banks when connecting accounts.
-                      </FormDescription>
                       <FormMessage />
                     </FormItem>
                   );
@@ -319,7 +310,7 @@ export function AccountForm() {
                         </Select>
                       )}
                       <FormDescription>
-                        This is the currency that will be used for your account.
+                        Totals are shown in this currency. Accounts keep their own.
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -349,7 +340,6 @@ export function AccountForm() {
                           </SelectContent>
                         </Select>
                       )}
-                      <FormDescription>How times are shown across the dashboard.</FormDescription>
                       <FormMessage />
                     </FormItem>
                   );
@@ -364,20 +354,20 @@ export function AccountForm() {
                   form.formState.isSubmitting
                 }
               >
-                {form.formState.isSubmitting ? "Updating..." : "Update account"}
+                {form.formState.isSubmitting ? "Saving" : "Save"}
               </Button>
             </div>
           </SettingsSubsection>
 
-          <SettingsSubsection title="Appearance" description="Choose how the dashboard looks.">
+          <SettingsSubsection title="Appearance">
             <ThemeSelector />
           </SettingsSubsection>
         </form>
       </Form>
 
       <SettingsSubsection
-        title="Data"
-        description="Export all of your data as a ZIP. Useful for backups or moving your data elsewhere."
+        title="Your data"
+        description="Download everything you have in Guilders, including attached files, as a ZIP."
       >
         <Button
           type="button"
@@ -387,12 +377,12 @@ export function AccountForm() {
         >
           {isExporting ? (
             <>
-              <Loader2 className="mr-2 size-4 animate-spin" />
+              <Loader2 className="size-4 animate-spin" />
               Preparing export…
             </>
           ) : (
             <>
-              <Download className="mr-2 size-4" />
+              <Download className="size-4" />
               Download my data
             </>
           )}
@@ -400,26 +390,19 @@ export function AccountForm() {
       </SettingsSubsection>
 
       <SettingsSubsection
-        title="Danger Zone"
-        description="Once you delete your account, there is no going back. Please be certain."
-        variant="danger"
+        title="Delete account"
+        description="Removes your login, accounts and transactions for good. Download your data first if you want to keep it."
       >
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button variant="destructive">Delete Account</Button>
+            <Button variant="destructive">Delete my account</Button>
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+              <AlertDialogTitle>Delete your account?</AlertDialogTitle>
               <AlertDialogDescription>
-                This action cannot be undone. This will:
+                Everything is deleted straight away and can't be brought back.
               </AlertDialogDescription>
-              <ul className="text-muted-foreground mt-2 list-inside list-disc text-sm">
-                <li>Permanently delete your account</li>
-                <li>Remove all your connections to financial institutions</li>
-                <li>Delete all your stored data</li>
-                <li>Cancel any active subscriptions</li>
-              </ul>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel disabled={isDeletingAccount}>Cancel</AlertDialogCancel>
@@ -433,11 +416,11 @@ export function AccountForm() {
               >
                 {isDeletingAccount ? (
                   <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Deleting...
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Deleting
                   </>
                 ) : (
-                  "Delete Account"
+                  "Delete my account"
                 )}
               </AlertDialogAction>
             </AlertDialogFooter>

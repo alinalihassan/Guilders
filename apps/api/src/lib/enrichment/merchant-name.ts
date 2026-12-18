@@ -1,0 +1,32 @@
+/** Words that describe the payment, not who it was with. */
+const PAYMENT_WORDS =
+  /\b(sepa|ideal|incasso|betaalautomaat|bea|pos|card payment|kaartbetaling|via|payment to|payment from|salaris|salary|wages?|payroll|loon|huur|factuur|invoice|retour|refund|terugbetaling)\b/gi;
+const WEB = /\b(https?:\/\/|www\.)/gi;
+
+/**
+ * A name for whoever is behind a bank description, without shop numbers and references, so
+ * "PRIMERA 3312" and "Primera 8841" are the same shop. Short capitals, such as HEMA, stay.
+ * Null when the text reads like a note instead of a name.
+ */
+export function merchantNameFrom(text: string): string | null {
+  const name = text
+    .replace(WEB, "")
+    .replace(/\*+/g, " ")
+    .replace(PAYMENT_WORDS, " ")
+    // Shop numbers, order numbers and references: any word that holds two or more digits.
+    .replace(/(^|\s)[^\s]*\d[^\s]*\d[^\s]*(?=\s|$)/g, " ")
+    .replace(/(^|\s)[#*/:,.-]+(?=\s|$)/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s,.:-]+|[\s,.:-]+$/g, "");
+  const letters = name.replace(/[^\p{L}]/gu, "");
+  if (letters.length < 3 || name.length > 60 || name.split(" ").length > 6) return null;
+  return isShouting(name) ? titleCase(name) : name;
+}
+
+function isShouting(name: string): boolean {
+  return name.length > 4 && name === name.toUpperCase();
+}
+
+function titleCase(name: string): string {
+  return name.toLowerCase().replace(/(^|[\s&-])(\p{L})/gu, (match) => match.toUpperCase());
+}

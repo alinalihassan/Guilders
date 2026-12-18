@@ -113,6 +113,8 @@ export const createTransactionTool: McpToolDefinition<CreateTransactionInput> = 
             timestamp: new Date(timestamp),
             description,
             category_id: category_id ?? null,
+            category_source: category_id ? "user" : null,
+            reviewed_at: category_id ? new Date() : null,
             merchant_id: merchant_id ?? null,
           })
           .returning();

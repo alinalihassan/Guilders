@@ -240,12 +240,11 @@ function isCashLike(subtype: string): boolean {
   );
 }
 
-function isPricedHolding(account: HistoryAccount): boolean {
+function isPricedHolding(target: HistoryAccount): boolean {
   return (
-    (account.subtype === AccountSubtypeEnum.stock ||
-      account.subtype === AccountSubtypeEnum.crypto) &&
-    !!account.ticker?.trim() &&
-    Number(account.units) > 0
+    (target.subtype === AccountSubtypeEnum.stock || target.subtype === AccountSubtypeEnum.crypto) &&
+    !!target.ticker?.trim() &&
+    Number(target.units) > 0
   );
 }
 

@@ -1,23 +1,18 @@
 import type { Rule, RuleInsert } from "@guilders/api/types";
-import { ArrowRight, Loader2, Pencil, Play, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowRight, Loader2, Pencil, Plus, Search, Trash2, Workflow } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { AccountSelector } from "@/components/common/account-selector";
 import { CategoryBadge } from "@/components/common/category-badge";
 import { CategorySelector } from "@/components/common/category-selector";
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { EmptyState, ErrorState } from "@/components/common/empty-state";
+import { Money } from "@/components/common/money";
+import { Panel } from "@/components/common/panel";
+import { Segmented } from "@/components/common/segmented";
 import { TagSelector } from "@/components/common/tag-selector";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { SettingsPage } from "@/components/settings/settings-page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -49,7 +44,6 @@ import {
   useUpdateRule,
 } from "@/lib/queries/useRules";
 import { useTags } from "@/lib/queries/useTags";
-import { cn } from "@/lib/utils";
 import { buildCategoryLookup } from "@/lib/utils/category-tree";
 
 type RuleFormState = {
@@ -126,51 +120,36 @@ function formToPayload(form: RuleFormState): RuleInsert {
   };
 }
 
-function summarizeRule(rule: Rule, categoryName?: string, tagNames?: string[]): string {
-  const whenParts: string[] = [];
+function summarizeRule(rule: Rule, categoryName?: string, tagNames: string[] = []) {
+  const when: string[] = [];
   if (rule.payee_enabled && rule.payee_value) {
-    whenParts.push(
-      `payee ${rule.payee_match === "exact" ? "is" : "contains"} “${rule.payee_value}”`,
-    );
+    when.push(`the name ${rule.payee_match === "exact" ? "is" : "contains"} “${rule.payee_value}”`);
   }
   if (rule.amount_enabled) {
     const kind =
       rule.amount_kind === "spending"
-        ? "spending"
+        ? "money out is"
         : rule.amount_kind === "income"
-          ? "income"
-          : "amount";
-    if (rule.amount_compare === "between") {
-      whenParts.push(`${kind} between ${rule.amount_value}–${rule.amount_value_max}`);
-    } else if (rule.amount_compare === "lt") {
-      whenParts.push(`${kind} < ${rule.amount_value}`);
-    } else if (rule.amount_compare === "gt") {
-      whenParts.push(`${kind} > ${rule.amount_value}`);
-    } else {
-      whenParts.push(kind);
-    }
+          ? "money in is"
+          : "the amount is";
+    when.push(
+      rule.amount_compare === "between"
+        ? `${kind} between ${rule.amount_value} and ${rule.amount_value_max}`
+        : `${kind} ${rule.amount_compare === "lt" ? "under" : "over"} ${rule.amount_value}`,
+    );
   }
-  if (rule.account_ids.length > 0) {
-    whenParts.push("specific account");
-  }
+  if (rule.account_ids.length > 0) when.push("it's in a chosen account");
 
-  const thenParts: string[] = [];
-  if (categoryName) thenParts.push(`category ${categoryName}`);
-  if (rule.rename_merchant) thenParts.push(`rename to “${rule.rename_merchant}”`);
-  if (tagNames && tagNames.length > 0) thenParts.push(`tags ${tagNames.join(", ")}`);
+  const then: string[] = [];
+  if (categoryName) then.push(`file under ${categoryName}`);
+  if (rule.rename_merchant) then.push(`rename to “${rule.rename_merchant}”`);
+  if (tagNames.length) then.push(`tag ${tagNames.join(", ")}`);
 
-  const when = whenParts.length > 0 ? whenParts.join(", ") : "any transaction";
-  const then = thenParts.length > 0 ? thenParts.join(", ") : "no actions";
-  return `When ${when} → ${then}`;
-}
-
-function formatMoney(value: string | number, currency = "EUR") {
-  const amount = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(amount)) return String(value);
-  return new Intl.NumberFormat(undefined, {
-    style: "currency",
-    currency,
-  }).format(Math.abs(amount));
+  const sentence = then.join(", ") || "do nothing";
+  return {
+    condition: when.length ? `When ${when.join(" and ")}` : "For every transaction",
+    action: sentence.charAt(0).toUpperCase() + sentence.slice(1),
+  };
 }
 
 function ChangePair({
@@ -195,7 +174,7 @@ function ChangePair({
 }
 
 export function RulesForm() {
-  const { data: rules, isLoading, isError, refetch, isFetching } = useRules();
+  const { data: rules, isLoading, isError, refetch } = useRules();
   const {
     data: categories,
     isError: categoriesError,
@@ -267,147 +246,105 @@ export function RulesForm() {
   const isSaving = isAdding || isUpdating;
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-muted-foreground text-sm">
-          Rules run on new transactions in order. Apply a rule to update matching existing ones.
-        </p>
+    <SettingsPage
+      title="Rules"
+      description="Sort new transactions your way. Rules run in order: the first one to set a category or name wins, and tags add up."
+      action={
         <Button onClick={openCreate} size="sm">
-          <Plus className="mr-2 h-4 w-4" />
-          Add Rule
+          <Plus />
+          New rule
         </Button>
-      </div>
-
-      <div className="space-y-2">
-        {isLoading ? (
-          Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-16 w-full rounded-lg" />
-          ))
-        ) : isError ? (
-          <div className="text-muted-foreground flex flex-col items-center gap-3 py-8 text-center text-sm">
-            <p>Couldn’t load rules. The API may be rate-limited — try again in a moment.</p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => refetch()}
-              disabled={isFetching}
-            >
-              {isFetching ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Retrying...
-                </>
-              ) : (
-                "Retry"
-              )}
-            </Button>
-          </div>
-        ) : rules?.length === 0 ? (
-          <div className="text-muted-foreground py-8 text-center text-sm">
-            No rules yet. Create one to automate categorization.
-          </div>
-        ) : (
-          rules?.map((rule) => {
-            const categoryName =
-              rule.set_category_id != null
-                ? categoryLookup.get(rule.set_category_id)?.name
-                : undefined;
-            const tagNames = rule.tag_ids.map((id) => tagLookup[id]).filter(Boolean) as string[];
-            return (
-              <div
-                key={rule.id}
-                className="border-border/60 flex items-start gap-3 rounded-lg border px-3 py-3"
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {categoryName && <Badge variant="outline">{categoryName}</Badge>}
-                    {tagNames.map((name) => (
-                      <Badge key={name} variant="outline" className="font-normal">
-                        {name}
-                      </Badge>
-                    ))}
+      }
+    >
+      {isLoading ? (
+        <Skeleton className="h-40 rounded-xl" />
+      ) : isError ? (
+        <ErrorState what="your rules" onRetry={() => void refetch()} />
+      ) : !rules?.length ? (
+        <EmptyState
+          icon={Workflow}
+          title="No rules yet"
+          description="Most transactions are sorted without one. Add a rule for the exceptions, such as “everything from my landlord is Rent”."
+        >
+          <Button variant="outline" onClick={openCreate}>
+            <Plus />
+            New rule
+          </Button>
+        </EmptyState>
+      ) : (
+        <Panel className="py-1">
+          <ul className="divide-y">
+            {rules.map((rule) => {
+              const categoryName =
+                rule.set_category_id != null
+                  ? categoryLookup.get(rule.set_category_id)?.name
+                  : undefined;
+              const tagNames = rule.tag_ids.map((id) => tagLookup[id]).filter(Boolean) as string[];
+              const { condition, action } = summarizeRule(rule, categoryName, tagNames);
+              return (
+                <li
+                  key={rule.id}
+                  className="flex flex-col gap-x-4 gap-y-2 py-4 sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0 flex-1 text-sm">
+                    <p className="font-medium">{action}</p>
+                    <p className="text-muted-foreground mt-0.5">{condition}</p>
                   </div>
-                  <p className="text-sm">{summarizeRule(rule, categoryName, tagNames)}</p>
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    title="Apply to existing"
-                    disabled={isApplying}
-                    onClick={() => applyRule(rule.id)}
-                  >
-                    {isApplying ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Play className="h-4 w-4" />
-                    )}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    onClick={() => openEdit(rule)}
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </Button>
-                  <AlertDialog>
-                    <AlertDialogTrigger asChild>
+                  <div className="-ml-3 flex shrink-0 items-center gap-1 sm:ml-0">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={isApplying}
+                      onClick={() => applyRule(rule.id)}
+                    >
+                      Apply to past ones
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-9"
+                      aria-label="Edit rule"
+                      onClick={() => openEdit(rule)}
+                    >
+                      <Pencil />
+                    </Button>
+                    <ConfirmDialog
+                      title="Delete this rule?"
+                      description="Transactions it already changed stay as they are."
+                      action="Delete rule"
+                      onConfirm={() => removeRule(rule.id)}
+                    >
                       <Button
-                        type="button"
                         variant="ghost"
                         size="icon"
-                        className="text-muted-foreground hover:text-destructive h-8 w-8"
+                        className="size-9"
+                        aria-label="Delete rule"
                         disabled={isRemoving}
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 />
                       </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>Delete Rule</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          Delete this rule? Existing transactions won’t be changed.
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction
-                          onClick={() => removeRule(rule.id)}
-                          className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                        >
-                          Delete
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
+                    </ConfirmDialog>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
-            <DialogTitle>{editingRule ? "Edit Rule" : "New Rule"}</DialogTitle>
+            <DialogTitle>{editingRule ? "Edit rule" : "New rule"}</DialogTitle>
             <DialogDescription>
-              Rules run in order on every synced transaction: the first rule to set a category or
-              name wins, tags add up.
+              Choose what to look for, and what should happen when it matches.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-5 py-1">
             <div className="grid gap-4 md:grid-cols-2">
               <section className="space-y-3">
-                <h4 className="text-muted-foreground text-[11px] font-medium tracking-[0.16em] uppercase">
-                  When
-                </h4>
+                <h4 className="text-sm font-semibold">When</h4>
 
                 <div className="space-y-3 rounded-lg border p-3">
                   <div className="flex items-center gap-2">
@@ -416,49 +353,27 @@ export function RulesForm() {
                       checked={form.payee_enabled}
                       onCheckedChange={(checked) => patchForm("payee_enabled", checked === true)}
                     />
-                    <Label htmlFor="payee-enabled">Payee</Label>
+                    <Label htmlFor="payee-enabled">Name</Label>
                   </div>
                   {form.payee_enabled && (
                     <div className="space-y-2">
-                      <div
-                        role="radiogroup"
-                        aria-label="Payee match"
-                        className="bg-muted/70 flex items-center rounded-full p-0.5"
-                      >
-                        {(
-                          [
-                            ["contains", "Contains"],
-                            ["exact", "Is exactly"],
-                          ] as const
-                        ).map(([value, label]) => {
-                          const selected = form.payee_match === value;
-                          return (
-                            <button
-                              key={value}
-                              type="button"
-                              role="radio"
-                              aria-checked={selected}
-                              className={cn(
-                                "flex-1 rounded-full px-3 py-1.5 text-xs font-medium tracking-wide transition-colors",
-                                selected
-                                  ? "bg-foreground text-background"
-                                  : "text-muted-foreground hover:text-foreground",
-                              )}
-                              onClick={() => patchForm("payee_match", value)}
-                            >
-                              {label}
-                            </button>
-                          );
-                        })}
-                      </div>
+                      <Segmented
+                        label="How the name should match"
+                        value={form.payee_match}
+                        onChange={(value) => patchForm("payee_match", value)}
+                        options={[
+                          { value: "contains", label: "Contains" },
+                          { value: "exact", label: "Is exactly" },
+                        ]}
+                      />
                       <Input
                         value={form.payee_value}
                         onChange={(e) => patchForm("payee_value", e.target.value)}
                         placeholder="Merchant or description"
                       />
                       <p className="text-muted-foreground text-xs">
-                        Matched against the bank&apos;s original name and the current name, ignoring
-                        case.
+                        Looks at the merchant and the bank&apos;s own description. Capitals
+                        don&apos;t matter.
                       </p>
                     </div>
                   )}
@@ -544,19 +459,13 @@ export function RulesForm() {
                         onChange={(accountId) => patchForm("account_ids", [accountId])}
                         placeholder="Select account"
                       />
-                      <p className="text-muted-foreground text-xs">
-                        When enabled, the rule only matches this one account. Leave unchecked to
-                        match all accounts.
-                      </p>
                     </div>
                   )}
                 </div>
               </section>
 
               <section className="space-y-3">
-                <h4 className="text-muted-foreground text-[11px] font-medium tracking-[0.16em] uppercase">
-                  Then
-                </h4>
+                <h4 className="text-sm font-semibold">Then</h4>
 
                 {(categoriesError || tagsError) && (
                   <div className="text-muted-foreground rounded-lg border border-dashed px-3 py-2 text-xs">
@@ -586,7 +495,7 @@ export function RulesForm() {
                   <CategorySelector
                     value={form.set_category_id}
                     onChange={(value) => patchForm("set_category_id", value)}
-                    placeholder="Optional category"
+                    placeholder="Keep as is"
                     allowClear
                   />
                 </div>
@@ -624,7 +533,7 @@ export function RulesForm() {
                         if (!enabled) patchForm("rename_merchant", "");
                       }}
                     />
-                    <Label htmlFor="rename-enabled">Rename payee</Label>
+                    <Label htmlFor="rename-enabled">Rename</Label>
                   </div>
                   {form.rename_enabled && (
                     <Input
@@ -654,7 +563,7 @@ export function RulesForm() {
                       Applying...
                     </>
                   ) : (
-                    "Apply to existing"
+                    "Apply to past ones"
                   )}
                 </Button>
               )}
@@ -665,9 +574,9 @@ export function RulesForm() {
                     Saving...
                   </>
                 ) : editingRule ? (
-                  "Save Rule"
+                  "Save rule"
                 ) : (
-                  "Create Rule"
+                  "Add rule"
                 )}
               </Button>
             </div>
@@ -675,12 +584,9 @@ export function RulesForm() {
             <section className="space-y-3 border-t pt-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="space-y-1">
-                  <h4 className="text-muted-foreground text-[11px] font-medium tracking-[0.16em] uppercase">
-                    Preview
-                  </h4>
+                  <h4 className="text-sm font-semibold">Preview</h4>
                   <p className="text-muted-foreground text-sm">
-                    Checks your existing transactions. Rules only change new synced transactions;
-                    nothing is changed here.
+                    See which past transactions match. Nothing changes yet.
                   </p>
                 </div>
                 <Button
@@ -696,7 +602,7 @@ export function RulesForm() {
                   ) : (
                     <Search className="mr-2 h-4 w-4" />
                   )}
-                  Preview matches
+                  Show matches
                 </Button>
               </div>
 
@@ -721,7 +627,6 @@ export function RulesForm() {
                             ? form.rename_merchant.trim()
                             : null;
                         const nextCategory = selectedCategory;
-                        const amount = Number(sample.amount);
 
                         return (
                           <div
@@ -730,19 +635,12 @@ export function RulesForm() {
                           >
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-sm font-medium">{currentName}</p>
-                              <p
-                                className={cn(
-                                  "font-mono text-xs tabular-nums",
-                                  amount > 0
-                                    ? "text-emerald-600 dark:text-emerald-400"
-                                    : amount < 0
-                                      ? "text-red-600 dark:text-red-400"
-                                      : "text-muted-foreground",
-                                )}
-                              >
-                                {amount < 0 ? "−" : amount > 0 ? "+" : ""}
-                                {formatMoney(sample.amount)}
-                              </p>
+                              <Money
+                                value={sample.amount}
+                                currency={sample.currency}
+                                signed
+                                className="text-xs"
+                              />
                             </div>
                             <div className="flex min-w-0 flex-1 flex-col items-stretch gap-1 sm:items-end">
                               {renameTo && <ChangePair from={currentName} to={renameTo} />}
@@ -788,6 +686,6 @@ export function RulesForm() {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </SettingsPage>
   );
 }

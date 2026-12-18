@@ -20,7 +20,7 @@ export function periodPastLabel(period: Period): string {
     case "YTD":
       return "year to date";
     case "ALL":
-      return "all time";
+      return "whole period";
   }
 }
 

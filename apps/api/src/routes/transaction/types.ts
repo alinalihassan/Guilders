@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { selectTagSchema } from "../../db/schema/tags";
 import type { Tag } from "../../db/schema/tags";
-import { insertTransactionSchema } from "../../db/schema/transactions";
+import { insertTransactionSchema, TRANSACTION_KINDS } from "../../db/schema/transactions";
 import type { InsertTransaction, Transaction as DbTransaction } from "../../db/schema/transactions";
 
 export const transactionQuerySchema = z.object({
@@ -15,9 +15,12 @@ export const createTransactionSchema = insertTransactionSchema
     created_at: true,
     updated_at: true,
     locked_attributes: true,
+    category_source: true,
+    reviewed_at: true,
   })
   .extend({
     notes: z.string().optional(),
+    kind: z.enum(TRANSACTION_KINDS).optional(),
     tag_ids: z.array(z.number().int()).optional(),
   });
 
@@ -34,7 +37,7 @@ export type Transaction = DbTransaction & {
 
 export type TransactionInsert = Omit<
   InsertTransaction,
-  "id" | "created_at" | "updated_at" | "locked_attributes"
+  "id" | "created_at" | "updated_at" | "locked_attributes" | "category_source" | "reviewed_at"
 > & {
   tag_ids?: number[];
 };

@@ -186,5 +186,62 @@ describe("MCP endpoint", () => {
       expect(toolNames).toContain("get_accounts");
       expect(toolNames).toContain("get_transactions");
     });
+
+    it("keeps a category set by an assistant and reports it in search and cash flow", async () => {
+      const token = await signMcpAccessToken(userId);
+      const call = async (name: string, args: object) => {
+        const res = await handleMcp(
+          mcpRequest(
+            {
+              jsonrpc: "2.0",
+              method: "tools/call",
+              params: { name, arguments: args, _meta: mcpMeta },
+              id: 3,
+            },
+            { Authorization: `Bearer ${token}`, "Mcp-Name": name },
+          ),
+        );
+        const body = (await parseMcpResponse(res)) as {
+          result: { isError?: boolean; content: { text: string }[] };
+        };
+        expect(body.result.isError, JSON.stringify(body)).toBeFalsy();
+        return JSON.parse(body.result.content[0]!.text);
+      };
+
+      const { accounts } = await call("get_accounts", {});
+      const { category } = await call("create_category", {
+        name: "Pottery",
+        classification: "expense",
+      });
+      const { transaction } = await call("create_transaction", {
+        account_id: accounts[0].id,
+        amount: -40,
+        currency: accounts[0].currency,
+        timestamp: "2026-11-10T00:00:00.000Z",
+        description: "Clay and glaze",
+      });
+      const updated = await call("update_transaction", {
+        id: transaction.id,
+        category_id: category.id,
+      });
+      expect(updated.transaction).toMatchObject({
+        category_id: category.id,
+        category_source: "user",
+      });
+      expect(updated.transaction.reviewed_at).not.toBeNull();
+
+      const search = await call("search_transactions", { q: "clay" });
+      expect(search.total).toBe(1);
+      expect(search.items[0]).toMatchObject({ category_id: category.id });
+
+      const flow = await call("get_cash_flow", { from: "2026-11-01", to: "2026-11-30" });
+      expect(flow.spending_categories).toContainEqual(
+        expect.objectContaining({ id: category.id, count: 1 }),
+      );
+
+      await call("delete_category", { id: category.id });
+      const after = await call("search_transactions", { q: "clay", needs_category: true });
+      expect(after.total).toBe(1);
+    });
   });
 });

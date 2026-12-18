@@ -17,6 +17,18 @@ import { category } from "./categories";
 import { currency } from "./currencies";
 import { merchant } from "./merchants";
 
+/**
+ * - `standard`: spending when the amount is negative, income when it is positive
+ * - `transfer`: money moved between the user's own accounts; counts as neither
+ * - `refund`: money returned to the user; lowers spending in its category
+ */
+export const TRANSACTION_KINDS = ["standard", "transfer", "refund"] as const;
+export type TransactionKind = (typeof TRANSACTION_KINDS)[number];
+
+/** What decided the category. `user` and `rule` are never overwritten automatically. */
+export const CATEGORY_SOURCES = ["user", "rule", "history", "known", "ai"] as const;
+export type CategorySource = (typeof CATEGORY_SOURCES)[number];
+
 export const transaction = pgTable(
   "transaction",
   {
@@ -31,6 +43,10 @@ export const transaction = pgTable(
       onDelete: "set null",
       onUpdate: "cascade",
     }),
+    category_source: varchar("category_source", { length: 20 }).$type<CategorySource>(),
+    kind: varchar("kind", { length: 20 }).$type<TransactionKind>().notNull().default("standard"),
+    /** Set once the user has checked or corrected this transaction. */
+    reviewed_at: timestamp("reviewed_at"),
     merchant_id: integer("merchant_id").references(() => merchant.id, {
       onDelete: "set null",
       onUpdate: "cascade",
@@ -54,8 +70,7 @@ export const transaction = pgTable(
     updated_at: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => [
-    index("transaction_id_idx").on(table.id),
-    index("transaction_account_idx").on(table.account_id),
+    index("transaction_account_timestamp_idx").on(table.account_id, table.timestamp),
     index("transaction_category_idx").on(table.category_id),
     index("transaction_merchant_idx").on(table.merchant_id),
     index("transaction_currency_idx").on(table.currency),

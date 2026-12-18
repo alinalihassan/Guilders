@@ -5,6 +5,7 @@ import { z } from "zod";
 import { institutionConnection } from "../../db/schema/institution-connections";
 import { providerConnection } from "../../db/schema/provider-connections";
 import { cleanupInstitutionConnectionDocuments } from "../../lib/cleanup-documents";
+import { isProviderPaused, PAUSED_PROVIDER_MESSAGE } from "../../lib/features";
 import { documented, jsonError, successSchema, validate } from "../../lib/http";
 import { syncAccountData } from "../../lib/sync-connection-data";
 import { requireAuth, type AuthEnv } from "../../middleware/auth";
@@ -56,6 +57,9 @@ export const connectionsRoutes = new Hono<AuthEnv>()
         where: { id: providerId },
       });
       if (!providerRecord) return jsonError(c, 404, "Provider not found");
+      if (isProviderPaused(providerRecord.name)) {
+        return jsonError(c, 403, PAUSED_PROVIDER_MESSAGE);
+      }
 
       const institutionRecord = await db.query.institution.findFirst({
         where: { id: institutionId },
@@ -119,6 +123,9 @@ export const connectionsRoutes = new Hono<AuthEnv>()
         where: { id: providerId },
       });
       if (!providerRecord) return jsonError(c, 404, "Provider not found");
+      if (isProviderPaused(providerRecord.name)) {
+        return jsonError(c, 403, PAUSED_PROVIDER_MESSAGE);
+      }
 
       const institutionRecord = await db.query.institution.findFirst({
         where: { id: institutionId },
@@ -189,6 +196,9 @@ export const connectionsRoutes = new Hono<AuthEnv>()
         where: { id: providerId },
       });
       if (!providerRecord) return jsonError(c, 404, "Provider not found");
+      if (isProviderPaused(providerRecord.name)) {
+        return jsonError(c, 403, PAUSED_PROVIDER_MESSAGE);
+      }
 
       const providerConn = await db.query.providerConnection.findFirst({
         where: {

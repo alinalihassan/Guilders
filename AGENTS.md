@@ -2,7 +2,7 @@
 
 ## Overview
 
-Guilders is an open-source, self-hostable personal finance platform. It aggregates manual and synced financial accounts into a single dashboard, offers an AI financial advisor, and exposes a developer-friendly API with MCP support so external tools and AI agents can read and write financial data on the user's behalf.
+Guilders is an open-source, self-hostable personal finance platform. It brings manual accounts and imported bank statements into a single dashboard, works out merchants, categories, transfers and recurring bills, and exposes a developer-friendly API with MCP support so external tools and AI agents can read and write financial data on the user's behalf.
 
 **Live instances:**
 
@@ -12,6 +12,8 @@ Guilders is an open-source, self-hostable personal finance platform. It aggregat
 | Dashboard | https://dashboard.guilders.app |
 | Website   | https://guilders.app           |
 | Docs      | https://docs.guilders.app      |
+
+**Paused (no company behind the project):** EnableBanking, SnapTrade and Teller connections, the built-in AI chat and Stripe billing. `apps/api/src/lib/features.ts` is the switch; their routes answer 403 and scheduled syncs skip them. Code and data stay. The dashboard chat UI was removed and lives in git history. LunchFlow (the user's own key), CSV import and MCP work.
 
 ## Monorepo Structure
 
@@ -34,20 +36,20 @@ guilders/
 
 ## Tech Stack
 
-| Layer         | Technology                                                                                  |
-| ------------- | ------------------------------------------------------------------------------------------- |
-| API Framework | Hono 4 (Cloudflare Workers) + Zod 4 Standard Schema validation + Hono RPC                   |
-| Database      | PostgreSQL (Neon serverless) via Drizzle ORM                                                |
-| Auth          | Better Auth (session cookies, bearer, passkeys, API keys, OAuth) + dash plugin              |
-| AI            | Vercel AI SDK via Workers AI binding (`env.AI`) and AI Gateway id `guilders-ai-gateway`     |
-| MCP           | `@modelcontextprotocol/server` — OAuth-authenticated (2026-07-28)                           |
-| Dashboard     | TanStack Start + Vite, React 19, Tailwind CSS, shadcn/ui, Recharts, Zustand, TanStack Query |
-| Mobile        | Expo 55, React Native 0.83, Expo Router                                                     |
-| Docs          | Fumadocs 16 (Next.js), OpenAPI integration                                                  |
-| Email         | Cloudflare Email Sending + React Email                                                      |
-| Payments      | Stripe (via Better Auth Stripe plugin)                                                      |
-| Storage       | Cloudflare R2 (public + per-user buckets)                                                   |
-| Providers     | EnableBanking (open banking), SnapTrade (brokerages), Teller, LunchFlow (BYO API key)       |
+| Layer         | Technology                                                                                                 |
+| ------------- | ---------------------------------------------------------------------------------------------------------- |
+| API Framework | Hono 4 (Cloudflare Workers) + Zod 4 Standard Schema validation + Hono RPC                                  |
+| Database      | PostgreSQL (Neon serverless) via Drizzle ORM                                                               |
+| Auth          | Better Auth (session cookies, bearer, passkeys, API keys, OAuth) + dash plugin                             |
+| AI            | Vercel AI SDK via Workers AI binding (`env.AI`) and AI Gateway id `guilders-ai-gateway`                    |
+| MCP           | `@modelcontextprotocol/server` — OAuth-authenticated (2026-07-28)                                          |
+| Dashboard     | TanStack Start + Vite, React 19, Tailwind CSS, shadcn/ui, hand-written SVG charts, Zustand, TanStack Query |
+| Mobile        | Expo 55, React Native 0.83, Expo Router                                                                    |
+| Docs          | Fumadocs 16 (Next.js), OpenAPI integration                                                                 |
+| Email         | Cloudflare Email Sending + React Email                                                                     |
+| Payments      | Stripe (via Better Auth Stripe plugin)                                                                     |
+| Storage       | Cloudflare R2 (public + per-user buckets)                                                                  |
+| Providers     | EnableBanking (open banking), SnapTrade (brokerages), Teller, LunchFlow (BYO API key)                      |
 
 ## Data Model
 
@@ -59,7 +61,7 @@ guilders/
 - **Subtypes:** `depository`, `brokerage`, `crypto`, `property`, `vehicle`, `creditcard`, `loan`, `stock`
 - **Manual accounts** have no `institution_connection_id`; **synced accounts** are linked to one.
 
-**Transactions** belong to accounts. They carry an amount, currency, date, description, and optional category.
+**Transactions** belong to accounts. They carry an amount, currency, date, description, and optional category. `kind` is `standard`, `transfer` or `refund`; `category_source` says what decided the category; `reviewed_at` marks the ones the user checked.
 
 **Categories** are user-scoped and hierarchical (via `parent_id`). Each has a name, color, icon, and classification (`expense` / `income`).
 
@@ -81,10 +83,11 @@ Schema files live in `apps/api/src/db/schema/`:
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `auth.ts`         | user (incl. `lastActiveAt`, `country`, currency prefs), session, user_account, apikey, twoFactor, passkey, OAuth, subscription |
 | `accounts.ts`     | account                                                                                                                        |
-| `transactions.ts` | transaction (incl. `notes`)                                                                                                    |
+| `transactions.ts` | transaction (incl. `notes`, `kind`, `category_source`, `reviewed_at`)                                                          |
 | `categories.ts`   | category                                                                                                                       |
 | `tags.ts`         | tag, transaction_tag                                                                                                           |
 | `rules.ts`        | rule, rule_account, rule_tag                                                                                                   |
+| `recurring.ts`    | recurring_decision (user kept or dismissed a detected recurring payment)                                                       |
 | `providers.ts`    | provider, institution, provider_connection, institution_connection                                                             |
 | `currencies.ts`   | currency, rate                                                                                                                 |
 | `countries.ts`    | country                                                                                                                        |
@@ -129,28 +132,35 @@ All routes live under `/api` (see `apps/api/src/routes/`).
 
 ### Financial Data
 
-| Method   | Path                           | Purpose                       |
-| -------- | ------------------------------ | ----------------------------- |
-| `GET`    | `/api/account`                 | List all user accounts        |
-| `POST`   | `/api/account`                 | Create manual account         |
-| `GET`    | `/api/account/:id`             | Get account by ID             |
-| `PUT`    | `/api/account/:id`             | Update account                |
-| `DELETE` | `/api/account/:id`             | Delete account                |
-| `GET`    | `/api/transaction`             | List transactions (date desc) |
-| `POST`   | `/api/transaction`             | Create transaction            |
-| `GET`    | `/api/account/:id/transaction` | Transactions for one account  |
-| `GET`    | `/api/category`                | List categories               |
-| `POST`   | `/api/category`                | Create category               |
-| `GET`    | `/api/tag`                     | List tags                     |
-| `POST`   | `/api/tag`                     | Create tag                    |
-| `DELETE` | `/api/tag/:id`                 | Delete tag                    |
-| `GET`    | `/api/rule`                    | List transaction rules        |
-| `POST`   | `/api/rule`                    | Create rule                   |
-| `PUT`    | `/api/rule/:id`                | Update rule                   |
-| `DELETE` | `/api/rule/:id`                | Delete rule                   |
-| `POST`   | `/api/rule/preview`            | Preview rule matches          |
-| `POST`   | `/api/rule/:id/apply`          | Apply rule to existing txns   |
-| `GET`    | `/api/geo`                     | Detect country from CF edge   |
+| Method   | Path                           | Purpose                                |
+| -------- | ------------------------------ | -------------------------------------- |
+| `GET`    | `/api/account`                 | List all user accounts                 |
+| `POST`   | `/api/account`                 | Create manual account                  |
+| `GET`    | `/api/account/:id`             | Get account by ID                      |
+| `PUT`    | `/api/account/:id`             | Update account                         |
+| `DELETE` | `/api/account/:id`             | Delete account                         |
+| `GET`    | `/api/transaction`             | List transactions (date desc)          |
+| `POST`   | `/api/transaction`             | Create transaction                     |
+| `GET`    | `/api/transaction/search`      | Filtered page plus totals              |
+| `PATCH`  | `/api/transaction/bulk`        | Edit several transactions              |
+| `POST`   | `/api/transaction/import`      | Import statement rows, skip duplicates |
+| `POST`   | `/api/transaction/enrich`      | Re-run enrichment                      |
+| `GET`    | `/api/insights/cash-flow`      | Income and spending for a period       |
+| `GET`    | `/api/insights/recurring`      | Detected bills, subscriptions, income  |
+| `GET`    | `/api/insights/review-count`   | Transactions needing a category        |
+| `GET`    | `/api/account/:id/transaction` | Transactions for one account           |
+| `GET`    | `/api/category`                | List categories                        |
+| `POST`   | `/api/category`                | Create category                        |
+| `GET`    | `/api/tag`                     | List tags                              |
+| `POST`   | `/api/tag`                     | Create tag                             |
+| `DELETE` | `/api/tag/:id`                 | Delete tag                             |
+| `GET`    | `/api/rule`                    | List transaction rules                 |
+| `POST`   | `/api/rule`                    | Create rule                            |
+| `PUT`    | `/api/rule/:id`                | Update rule                            |
+| `DELETE` | `/api/rule/:id`                | Delete rule                            |
+| `POST`   | `/api/rule/preview`            | Preview rule matches                   |
+| `POST`   | `/api/rule/:id/apply`          | Apply rule to existing txns            |
+| `GET`    | `/api/geo`                     | Detect country from CF edge            |
 
 ### Connections & Providers
 
@@ -197,16 +207,25 @@ The auth middleware at `apps/api/src/middleware/auth.ts` is a Hono `requireAuth`
 
 ## AI Features
 
+Chat is paused (see Overview), so the endpoint answers 403 and the dashboard has no chat UI. MCP is the way to use an assistant.
+
 - **Chat endpoint** (`apps/api/src/routes/chat/`): streams responses via Vercel AI SDK through the Workers `AI` binding (`gateway: { id: "guilders-ai-gateway" }`). No AI Gateway token.
 - **Financial context** (`apps/api/src/routes/chat/utils.ts`): injects accounts, transactions, and categories into the system prompt.
-- **Dashboard advisor** (sidebar in the TanStack Start protected layout): React chat UI via `@ai-sdk/react` in `apps/dashboard/src/components/advisor/`.
 - **Mobile chat** (`apps/mobile/src/app/(app)/chat/`): streaming chat with markdown rendering.
+
+## Transaction enrichment
+
+`apps/api/src/lib/enrichment/` runs after every import and sync. No AI and no outside service. `run.ts` drives it: `parse-description.ts` reads bank text, `known-merchants.ts` holds merchants and keywords, `merchant-name.ts` derives names, `classify.ts` finds transfers and refunds, `recurring.ts` finds repeating payments.
+
+- Category order: the user's own choice, rules, earlier choices for the merchant, known merchants, keywords.
+- Never change a reviewed transaction. Running it twice must change nothing the second time (tested).
+- Totals come from `lib/transaction-query.ts`. Transfers are never income or spending, and refunds lower spending. Don't add up amounts in the client.
 
 ## MCP Server
 
 Endpoint: `/mcp` (OAuth-authenticated via Better Auth as OAuth provider).
 
-**Tools:** `get_accounts`, `get_transactions`, `get_categories`, `get_tags`, `get_rules`, `get_merchants`, `get_documents`, `get_document_file`, `get_balance_history`, `get_exchange_rates`, `get_institutions`, plus create/update/delete for accounts, transactions, categories, merchants, tags, and rules (`apply_rule`, `preview_rule`).
+**Tools:** `get_accounts`, `get_transactions`, `search_transactions`, `get_cash_flow`, `get_recurring`, `get_categories`, `get_tags`, `get_rules`, `get_merchants`, `get_documents`, `get_document_file`, `get_balance_history`, `get_exchange_rates`, `get_institutions`, plus create/update/delete for accounts, transactions, categories, merchants, tags, and rules (`apply_rule`, `preview_rule`).
 
 Implementation: `apps/api/src/mcp/`
 
@@ -245,7 +264,7 @@ Queue: `guilders-webhook-events` (Cloudflare Queues, max batch 10, 5 retries, DL
 4. **Use the Better Auth client** for all requests; it handles authentication automatically.
 5. **Currency handling** — accounts have their own currency; consider conversion for net-worth totals.
 6. **Hono RPC** — the dashboard uses `hc<App>()` from `hono/client` for end-to-end type-safe API calls (`api.account.$get()`, `api.account[":id"].$get({ param })`).
-7. **React 19 compiler** — the dashboard uses `babel-plugin-react-compiler`; avoid manual `useMemo`/`useCallback` where the compiler handles it.
+7. **React 19 compiler** — the dashboard turns it on with `viteReact({ compiler: true })`; avoid manual `useMemo`/`useCallback` where the compiler handles it.
 8. **Formatting** — ALWAYS run `bun format` after making any code changes to ensure the codebase remains consistently formatted.
 9. **Schema changes** — only via Drizzle CLI (`bun run db:generate`). Never hand-write migration SQL. After Better Auth plugin changes, run `bun run auth:generate` first, then `db:generate`.
 

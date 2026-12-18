@@ -18,6 +18,9 @@ export type { Provider, Providers } from "./routes/provider/types";
 export type { Webhook, WebhookCreateResponse } from "./routes/webhook/types";
 export type { Rate, Rates } from "./routes/rate/types";
 export type { Transaction, TransactionInsert } from "./routes/transaction/types";
+export type { ListedTransaction, TransactionSearchResult } from "./routes/transaction/tools";
+export type { CashFlow, Recurring } from "./routes/insights";
+export type { TransactionKind } from "./db/schema/transactions";
 export type { Tag, Tags, TagInsert } from "./routes/tag/types";
 export type { Rule, RuleInsert } from "./routes/rule/types";
 export type AccountSubtype = import("./routes/account/types").Account["subtype"];
@@ -27,7 +30,7 @@ export type User = {
   currency: string;
   timeFormat?: "12" | "24";
   country?: string | null;
-  subscription: {
+  subscription?: {
     status: string | null;
     current_period_end: string | null;
     trial_end: string | null;

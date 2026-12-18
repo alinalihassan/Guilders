@@ -1,9 +1,14 @@
-import type { Transaction, TransactionInsert } from "@guilders/api/types";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type {
+  Transaction,
+  TransactionInsert,
+  TransactionKind,
+  TransactionSearchResult,
+} from "@guilders/api/types";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { api, rpcJson } from "../api";
-import { queryKey as accountQueryKey } from "./useAccounts";
+import { api, rpcJson, toastApiError } from "../api";
+import { invalidateMoney } from "./invalidate";
 
 export const queryKey = ["transactions"] as const;
 
@@ -17,25 +22,65 @@ function toTransactionJson(transaction: TransactionInsert) {
   };
 }
 
-export function useTransactions(accountId?: number) {
+export type TransactionFilters = {
+  from?: string;
+  to?: string;
+  q?: string;
+  account?: number;
+  category?: number;
+  merchant?: number;
+  type?: "spending" | "income" | "transfer" | "refund";
+  review?: boolean;
+};
+
+export function useTransactionSearch(
+  filters: TransactionFilters,
+  { limit = 50, offset = 0, enabled = true } = {},
+) {
+  const query = Object.fromEntries(
+    Object.entries({ ...filters, review: filters.review || undefined, limit, offset })
+      .filter(([, value]) => value != null && value !== "")
+      .map(([key, value]) => [key, String(value)]),
+  );
   return useQuery({
-    queryKey: accountId ? [...queryKey, accountId] : queryKey,
-    queryFn: async (): Promise<Transaction[]> =>
-      rpcJson<Transaction[]>(
-        await api.transaction.$get({
-          query: accountId ? { accountId: String(accountId) } : {},
-        }),
-      ),
+    queryKey: [...queryKey, "search", query],
+    queryFn: async () =>
+      rpcJson<TransactionSearchResult>(await api.transaction.search.$get({ query })),
+    placeholderData: keepPreviousData,
+    enabled,
   });
 }
 
-export function useTransaction(transactionId: number) {
-  return useQuery({
-    queryKey: [...queryKey, transactionId],
-    queryFn: async (): Promise<Transaction> =>
-      rpcJson<Transaction>(
-        await api.transaction[":id"].$get({ param: { id: String(transactionId) } }),
+export type BulkUpdate = {
+  ids: number[];
+  category_id?: number | null;
+  merchant_id?: number | null;
+  kind?: TransactionKind;
+  apply_to_similar?: boolean;
+};
+
+export function useBulkUpdateTransactions() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (update: BulkUpdate) =>
+      rpcJson<{ updated: number; similar: number }>(
+        await api.transaction.bulk.$patch({ json: update }),
       ),
+    onError: (error) => toastApiError("Those changes weren't saved", error),
+    onSuccess: () => invalidateMoney(queryClient),
+  });
+}
+
+export type ImportRow = { date: string; amount: number; description: string };
+
+export function useImportTransactions() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { account_id: number; update_balance: boolean; rows: ImportRow[] }) =>
+      rpcJson<{ imported: number; skipped: number }>(
+        await api.transaction.import.$post({ json: input }),
+      ),
+    onSuccess: () => invalidateMoney(queryClient),
   });
 }
 
@@ -54,15 +99,9 @@ export function useAddTransaction() {
         description: "Please try again later",
       });
     },
-    onSuccess: (newTransaction) => {
-      queryClient.setQueryData<Transaction[]>(queryKey, (old = []) => [...old, newTransaction]);
-      queryClient.invalidateQueries({
-        queryKey: [...accountQueryKey, newTransaction.account_id],
-      });
-      queryClient.invalidateQueries({
-        queryKey: accountQueryKey,
-      });
-      toast.success("Transaction added successfully");
+    onSuccess: () => {
+      invalidateMoney(queryClient);
+      toast.success("Transaction added");
     },
   });
 }
@@ -84,18 +123,8 @@ export function useUpdateTransaction() {
           description: "Please try again later",
         });
       },
-      onSuccess: (updatedTransaction) => {
-        queryClient.setQueryData<Transaction[]>(queryKey, (old = []) =>
-          old.map((transaction) =>
-            transaction.id === updatedTransaction.id ? updatedTransaction : transaction,
-          ),
-        );
-        queryClient.invalidateQueries({
-          queryKey: [...accountQueryKey, updatedTransaction.account_id],
-        });
-        queryClient.invalidateQueries({
-          queryKey: accountQueryKey,
-        });
+      onSuccess: () => {
+        invalidateMoney(queryClient);
         toast.success("Transaction updated");
       },
     },
@@ -117,16 +146,8 @@ export function useRemoveTransaction() {
         description: "Please try again later",
       });
     },
-    onSuccess: (transactionId, transaction) => {
-      queryClient.setQueryData<Transaction[]>(queryKey, (old = []) =>
-        old.filter((t) => t.id !== transactionId),
-      );
-      queryClient.invalidateQueries({
-        queryKey: [...accountQueryKey, transaction.account_id],
-      });
-      queryClient.invalidateQueries({
-        queryKey: accountQueryKey,
-      });
+    onSuccess: () => {
+      invalidateMoney(queryClient);
       toast.success("Transaction deleted");
     },
   });

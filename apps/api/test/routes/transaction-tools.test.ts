@@ -1,0 +1,225 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { authedFetch, createTestUserWithAccount, resetTestDb, uniqueTestEmail } from "../helpers";
+
+type Item = {
+  id: number;
+  amount: string;
+  description: string;
+  kind: string;
+  category_id: number | null;
+  reviewed_at: string | null;
+  merchant: { id: number; name: string } | null;
+};
+type Search = { items: Item[]; total: number; spending: number; income: number };
+
+const ROWS = [
+  { date: "2026-01-02", amount: -20, description: "Albert Heijn 1523" },
+  { date: "2026-01-03", amount: -20, description: "Albert Heijn 1523" },
+  { date: "2026-01-03", amount: -20, description: "Albert Heijn 1523" },
+  { date: "2026-01-05", amount: -60, description: "bol.com" },
+  { date: "2026-01-09", amount: 35, description: "Retour bol.com" },
+  { date: "2026-01-10", amount: -10, description: "Corner Place 11" },
+  { date: "2026-01-12", amount: -12, description: "Corner Place 11" },
+  { date: "2026-01-20", amount: -300, description: "Overboeking naar spaarrekening" },
+  { date: "2026-01-25", amount: 3000, description: "Salaris Acme" },
+];
+
+describe("Transaction tools", () => {
+  let token: string;
+  let accountId: number;
+  let otherToken: string;
+  let categories: { id: number; name: string; parent_id: number | null }[];
+
+  const send = (path: string, method: string, body: unknown, as = token) =>
+    authedFetch(path, as, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const search = async (query = "") =>
+    (await (
+      await authedFetch(`/api/transaction/search?limit=200${query}`, token)
+    ).json()) as Search;
+  const categoryId = (name: string) => categories.find((item) => item.name === name)!.id;
+
+  beforeAll(async () => {
+    const mine = await createTestUserWithAccount({
+      email: uniqueTestEmail("tools"),
+      account: { name: "Everyday" },
+    });
+    ({ token, accountId } = mine);
+    const other = await createTestUserWithAccount({
+      email: uniqueTestEmail("other"),
+      account: { name: "Not yours" },
+    });
+    otherToken = other.token;
+    categories = (await (await authedFetch("/api/category", token)).json()) as typeof categories;
+  });
+
+  afterAll(resetTestDb);
+
+  it("imports a statement and skips rows it already has", async () => {
+    const first = await send("/api/transaction/import", "POST", {
+      account_id: accountId,
+      rows: ROWS,
+    });
+    expect(await first.json()).toEqual({ imported: 9, skipped: 0 });
+
+    const again = await send("/api/transaction/import", "POST", {
+      account_id: accountId,
+      rows: [...ROWS, { date: "2026-01-28", amount: -5, description: "Something new" }],
+    });
+    expect(await again.json()).toEqual({ imported: 1, skipped: 9 });
+  });
+
+  it("won't import into someone else's account", async () => {
+    const res = await send(
+      "/api/transaction/import",
+      "POST",
+      { account_id: accountId, rows: ROWS },
+      otherToken,
+    );
+    expect(res.status).toBe(404);
+  });
+
+  it("gives imported rows merchants, kinds and categories", async () => {
+    const { items } = await search();
+    const find = (text: string) => items.find((item) => item.description.startsWith(text))!;
+    expect(find("Albert")).toMatchObject({
+      merchant: { name: "Albert Heijn" },
+      category_id: categoryId("Groceries"),
+    });
+    expect(find("Retour")).toMatchObject({
+      kind: "refund",
+      merchant: { name: "bol.com" },
+      category_id: categoryId("Shopping"),
+    });
+    expect(find("Overboeking").kind).toBe("transfer");
+    expect(find("Salaris").category_id).toBe(categoryId("Salary"));
+    expect(find("Corner").merchant?.name).toBe("Corner Place");
+    expect(find("Something").merchant).toBeNull();
+  });
+
+  it("totals leave out transfers and subtract refunds", async () => {
+    const result = await search();
+    expect(result).toMatchObject({ total: 10, income: 3000, spending: 112 });
+
+    const flow = (await (
+      await authedFetch("/api/insights/cash-flow?from=2026-01-01&to=2026-01-31", token)
+    ).json()) as { income: number; spending: number };
+    expect(flow).toMatchObject({ income: 3000, spending: 112 });
+  });
+
+  it("searches names and amounts, and treats % as text", async () => {
+    expect((await search("&q=albert")).total).toBe(3);
+    expect((await search("&q=3000")).total).toBe(1);
+    expect((await search("&q=%25")).total).toBe(0);
+  });
+
+  it("doesn't change anything on a second run", async () => {
+    await send("/api/transaction/enrich", "POST", {});
+    const res = await send("/api/transaction/enrich", "POST", {});
+    expect(await res.json()).toMatchObject({ updated: 0, recategorized: 0 });
+  });
+
+  it("applies a category to similar transactions and remembers it", async () => {
+    const corner = (await search("&q=corner")).items;
+    const category_id = categoryId("Hobbies");
+    const res = await send("/api/transaction/bulk", "PATCH", {
+      ids: [corner[0]!.id],
+      category_id,
+      apply_to_similar: true,
+    });
+    expect(await res.json()).toEqual({ updated: 1, similar: 1 });
+
+    await send("/api/transaction/import", "POST", {
+      account_id: accountId,
+      rows: [{ date: "2026-02-01", amount: -14, description: "Corner Place 11" }],
+    });
+    const after = (await search("&q=corner")).items;
+    expect(after.map((item) => item.category_id)).toEqual([category_id, category_id, category_id]);
+  });
+
+  it("rejects bulk edits that touch someone else's data", async () => {
+    const [item] = (await search()).items;
+    const theirs = await send(
+      "/api/transaction/bulk",
+      "PATCH",
+      { ids: [item!.id], kind: "transfer" },
+      otherToken,
+    );
+    expect(theirs.status).toBe(404);
+
+    const otherCategories = (await (await authedFetch("/api/category", otherToken)).json()) as {
+      id: number;
+    }[];
+    const res = await send("/api/transaction/bulk", "PATCH", {
+      ids: [item!.id],
+      category_id: otherCategories[0]!.id,
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("never overrides a reviewed transaction", async () => {
+    const [item] = (await search("&q=albert")).items;
+    await send("/api/transaction/bulk", "PATCH", {
+      ids: [item!.id],
+      category_id: categoryId("Pets"),
+    });
+    await send("/api/transaction/enrich", "POST", {});
+    const again = (await search("&q=albert")).items.find((row) => row.id === item!.id)!;
+    expect(again.category_id).toBe(categoryId("Pets"));
+  });
+
+  it("sends a deleted category's transactions to its parent, or back to review", async () => {
+    const make = async (name: string, parent_id?: number) =>
+      (
+        (await (
+          await send("/api/category", "POST", { name, parent_id, classification: "expense" })
+        ).json()) as { id: number }
+      ).id;
+    const parent = await make("Outer");
+    const child = await make("Inner", parent);
+    const id = (await search("&q=something")).items[0]!.id;
+    await send("/api/transaction/bulk", "PATCH", { ids: [id], category_id: child });
+
+    expect((await authedFetch(`/api/category/${child}`, token, { method: "DELETE" })).status).toBe(
+      200,
+    );
+    expect((await search("&q=something")).items[0]!.category_id).toBe(parent);
+    expect((await authedFetch(`/api/category/${parent}`, token, { method: "DELETE" })).status).toBe(
+      200,
+    );
+    expect((await search("&q=something")).items[0]).toMatchObject({
+      category_id: null,
+      reviewed_at: null,
+    });
+  });
+
+  it("won't put a category inside itself or inside someone else's", async () => {
+    const pets = categoryId("Pets");
+    const child = (await (
+      await send("/api/category", "POST", {
+        name: "Vet",
+        parent_id: pets,
+        classification: "expense",
+      })
+    ).json()) as { id: number };
+    const loop = await send(`/api/category/${pets}`, "PUT", { name: "Pets", parent_id: child.id });
+    expect(loop.status).toBe(400);
+
+    const theirs = (await (await authedFetch("/api/category", otherToken)).json()) as {
+      id: number;
+    }[];
+    const foreign = await send(`/api/category/${pets}`, "PUT", {
+      name: "Pets",
+      parent_id: theirs[0]!.id,
+    });
+    expect(foreign.status).toBe(404);
+  });
+
+  it("keeps chat and billing paused", async () => {
+    expect((await send("/api/chat", "POST", { messages: [] })).status).toBe(403);
+  });
+});

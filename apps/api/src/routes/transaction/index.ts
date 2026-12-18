@@ -1,5 +1,5 @@
 import { waitUntil } from "cloudflare:workers";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -130,13 +130,10 @@ export const transactionRoutes = new Hono<AuthEnv>()
         return jsonError(c, 404, "One or more tags were not found");
       }
 
-      const currentValue = parseFloat(accountResult.value.toString());
-      const newValue = currentValue + amount;
-
       const newTransaction = await db.transaction(async (tx) => {
         await tx
           .update(account)
-          .set({ value: newValue.toString(), updated_at: new Date() })
+          .set({ value: sql`${account.value} + ${amount}::numeric`, updated_at: new Date() })
           .where(eq(account.id, body.account_id));
 
         const [transactionResult] = await tx
@@ -149,6 +146,9 @@ export const transactionRoutes = new Hono<AuthEnv>()
             description: body.description,
             notes: body.notes ?? "",
             category_id: body.category_id,
+            category_source: body.category_id != null ? "user" : null,
+            kind: body.kind,
+            reviewed_at: body.category_id != null ? new Date() : null,
             merchant_id: body.merchant_id,
             provider_transaction_id: body.provider_transaction_id || null,
             documents: body.documents || null,
@@ -339,14 +339,21 @@ export const transactionRoutes = new Hono<AuthEnv>()
 
       const oldTransactionAmount = parseFloat(existingTransaction.amount.toString());
       const newTransactionAmount = parseFloat(effectiveAmount.toString());
-      const amountDiff = newTransactionAmount - oldTransactionAmount;
-      const currentAccountValue = parseFloat(targetAccount.value.toString());
-      const newAccountValue = currentAccountValue + amountDiff;
 
       const updatedTransaction = await db.transaction(async (tx) => {
         await tx
           .update(account)
-          .set({ value: newAccountValue.toString(), updated_at: new Date() })
+          .set({
+            value: sql`${account.value} - ${oldTransactionAmount}::numeric`,
+            updated_at: new Date(),
+          })
+          .where(eq(account.id, existingTransaction.account_id));
+        await tx
+          .update(account)
+          .set({
+            value: sql`${account.value} + ${newTransactionAmount}::numeric`,
+            updated_at: new Date(),
+          })
           .where(eq(account.id, effectiveAccountId));
 
         const [updatedTransactionResult] = await tx
@@ -359,7 +366,13 @@ export const transactionRoutes = new Hono<AuthEnv>()
             description: effectiveDescription,
             notes: effectiveNotes,
             category_id: effectiveCategoryId,
+            category_source:
+              effectiveCategoryId === existingTransaction.category_id
+                ? existingTransaction.category_source
+                : "user",
+            kind: unlockedBody.kind ?? existingTransaction.kind,
             merchant_id: effectiveMerchantId,
+            reviewed_at: new Date(),
             provider_transaction_id: effectiveProviderTransactionId,
             documents: effectiveDocuments,
             updated_at: new Date(),
@@ -430,15 +443,12 @@ export const transactionRoutes = new Hono<AuthEnv>()
       }
 
       const amount = parseFloat(existingTransaction.amount.toString());
-      const currentValue = parseFloat(accountResult.value.toString());
-      const newValue = currentValue - amount;
-
       await cleanupEntityDocuments(db, user.id, "transaction", id);
 
       await db.transaction(async (tx) => {
         await tx
           .update(account)
-          .set({ value: newValue.toString(), updated_at: new Date() })
+          .set({ value: sql`${account.value} - ${amount}::numeric`, updated_at: new Date() })
           .where(eq(account.id, existingTransaction.account_id));
 
         await tx.delete(transaction).where(eq(transaction.id, id));

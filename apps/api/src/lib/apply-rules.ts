@@ -182,6 +182,7 @@ export async function applyRulesToTransaction(
   const skipLocked = options?.skipLocked ?? true;
   const patch: {
     category_id?: number | null;
+    category_source?: "rule";
     merchant_id?: number | null;
     updated_at: Date;
   } = { updated_at: new Date() };
@@ -194,6 +195,7 @@ export async function applyRulesToTransaction(
     (!skipLocked || !isFieldLocked(input.locked_attributes, "category_id"))
   ) {
     patch.category_id = result.categoryId;
+    patch.category_source = "rule";
     changed = true;
   }
 
@@ -294,7 +296,7 @@ export async function previewRuleMatches(
   userId: string,
   ruleRow: RuleWithRelations,
   limit = 10,
-): Promise<{ count: number; samples: RuleMatchInput[] }> {
+): Promise<{ count: number; samples: (RuleMatchInput & { currency: string })[] }> {
   const accountFilter =
     ruleRow.ruleAccounts.length > 0
       ? { account_id: { in: ruleRow.ruleAccounts.map((row) => row.account_id) } }
@@ -307,10 +309,9 @@ export async function previewRuleMatches(
     },
     with: { merchant: true },
     orderBy: (t, { desc }) => desc(t.timestamp),
-    limit: 500,
   });
 
-  const samples: RuleMatchInput[] = [];
+  const samples: (RuleMatchInput & { currency: string })[] = [];
   let count = 0;
   for (const row of rows) {
     const input: RuleMatchInput = {
@@ -325,7 +326,7 @@ export async function previewRuleMatches(
     };
     if (!ruleMatches(ruleRow, input)) continue;
     count += 1;
-    if (samples.length < limit) samples.push(input);
+    if (samples.length < limit) samples.push({ ...input, currency: row.currency });
   }
 
   return { count, samples };

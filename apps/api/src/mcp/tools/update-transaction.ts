@@ -20,7 +20,8 @@ type UpdateTransactionInput = {
 
 export const updateTransactionTool: McpToolDefinition<UpdateTransactionInput> = {
   name: "update_transaction",
-  description: "Update a transaction and adjust the associated account balance",
+  description:
+    "Update a transaction and adjust the associated account balance. A category set here counts as the user's own choice and isn't changed by automatic categorization.",
   requiredScope: "write",
   inputSchema: {
     id: z.number().int(),
@@ -192,6 +193,11 @@ export const updateTransactionTool: McpToolDefinition<UpdateTransactionInput> = 
             description: effectiveDescription,
             category_id: effectiveCategoryId,
             merchant_id: effectiveMerchantId,
+            // Counts as the user's own choice, so enrichment leaves it alone.
+            ...("category_id" in allowed && {
+              category_source: effectiveCategoryId != null ? "user" : null,
+              reviewed_at: effectiveCategoryId != null ? new Date() : null,
+            }),
             updated_at: new Date(),
           })
           .where(eq(transaction.id, id))

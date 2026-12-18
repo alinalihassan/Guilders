@@ -1,11 +1,11 @@
 import type { UpdateAccount } from "@guilders/api/types";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
+import { Loader2, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
 
+import { AccountIcon } from "@/components/accounts/account-icon";
 import {
   Accordion,
   AccordionContent,
@@ -45,16 +45,10 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { useDialog } from "@/hooks/useDialog";
 import { type AccountSubtype, accountSubtypeLabels, accountSubtypes } from "@/lib/account-types";
 import { useRemoveAccount, useUpdateAccount } from "@/lib/queries/useAccounts";
-import { useReconnectConnection } from "@/lib/queries/useConnections";
 import { useCurrencies } from "@/lib/queries/useCurrencies";
 import { useFiles } from "@/lib/queries/useFiles";
-import { useInstitutionConnection } from "@/lib/queries/useInstitutionConnection";
-import { useInstitutionByAccountId } from "@/lib/queries/useInstitutions";
-import { useProviderConnections } from "@/lib/queries/useProviderConnections";
-import { CLOSE_DELAY_MS } from "@/lib/store/dialogStore";
 
 import { FileUploader } from "../common/file-uploader";
-import { AccountIcon } from "../dashboard/accounts/account-icon";
 
 const detailsSchema = z.object({
   accountType: z.enum(accountSubtypes),
@@ -62,7 +56,7 @@ const detailsSchema = z.object({
   value: z
     .string()
     .min(1, "Value is required.")
-    .regex(/^\d+(\.\d{1,2})?$/, "Invalid number format."),
+    .regex(/^-?\d+(\.\d{1,4})?$/, "Enter a number, such as 1250.50."),
   currency: z.string(),
 });
 
@@ -86,19 +80,9 @@ type FormSchema = z.infer<typeof formSchema>;
 
 export function EditAccountDialog() {
   const { isOpen, data, close } = useDialog("editAccount");
-  const { open: openProviderDialog } = useDialog("provider");
-  const { data: connections } = useProviderConnections();
-  const institution = useInstitutionByAccountId(data?.account?.id);
-  const { data: institutionConnection } = useInstitutionConnection(
-    data?.account?.institution_connection_id ?? 0,
-  );
-  const connection = connections?.find(
-    (c) => c.id === institutionConnection?.provider_connection_id,
-  );
   const { data: currencies } = useCurrencies();
 
   const { mutate: updateAccount, isPending: isUpdating } = useUpdateAccount();
-  const { mutateAsync: reconnectConnection, isPending: isReconnecting } = useReconnectConnection();
   const { mutate: deleteAccount, isPending: isDeleting } = useRemoveAccount();
 
   const { documents, isLoadingDocuments, uploadFile, deleteFile, getFileUrl, isUploading } =
@@ -145,43 +129,6 @@ export function EditAccountDialog() {
 
   const isSyncedAccount = !!account.institution_connection_id;
 
-  const handleFixConnection = async () => {
-    if (!institution || !connection) {
-      toast.error("Failed to fix connection", {
-        description: "Unable to fix connection. Please try again later.",
-      });
-      return;
-    }
-
-    const { redirectURI, type: redirectType } = await reconnectConnection({
-      providerId: connection.provider_id.toString(),
-      institutionId: institution.id.toString(),
-      accountId: account.id.toString(),
-    });
-
-    if (redirectURI) {
-      close();
-      setTimeout(
-        () =>
-          openProviderDialog({
-            redirectUri: redirectURI,
-            operation: "reconnect",
-            redirectType,
-          }),
-        CLOSE_DELAY_MS,
-      );
-    } else {
-      close();
-      setTimeout(
-        () =>
-          toast.error("Failed to fix connection", {
-            description: "Unable to fix connection. Please try again later.",
-          }),
-        CLOSE_DELAY_MS,
-      );
-    }
-  };
-
   const handleSubmit = form.handleSubmit(async (formData: FormSchema) => {
     const updatedAccount: UpdateAccount = {
       subtype: formData.accountType as UpdateAccount["subtype"],
@@ -225,17 +172,11 @@ export function EditAccountDialog() {
 
           {account && (
             <div className="flex items-center space-x-4 border-b pb-6">
-              <AccountIcon
-                account={account}
-                width={40}
-                height={40}
-                hasImageError={false}
-                onImageError={() => {}}
-              />
+              <AccountIcon account={account} className="size-10" />
               <div>
                 <h2 className="text-lg font-semibold">{account.name}</h2>
                 <p className="text-muted-foreground text-sm">
-                  {account.institution_connection_id ? "Connected Account" : "Manual Account"}
+                  {account.institution_connection_id ? "Synced account" : "Kept up to date by you"}
                 </p>
               </div>
             </div>
@@ -244,33 +185,6 @@ export function EditAccountDialog() {
           {isSyncedAccount && (
             <div className="bg-muted text-muted-foreground mt-4 rounded-md p-4 text-sm">
               This account is managed by an external connection. Some fields cannot be edited.
-            </div>
-          )}
-
-          {account.institutionConnection?.broken && (
-            <div className="mt-4 flex flex-col gap-2">
-              <div className="flex items-center gap-2 rounded-md bg-yellow-500/10 p-4 text-sm text-yellow-500">
-                <div className="flex items-center gap-2">
-                  <AlertTriangle className="h-5 w-5" />
-                  <span>This account&apos;s connection needs to be fixed.</span>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="hover:text-foreground ml-auto border-yellow-500 text-yellow-500 hover:bg-yellow-500/10"
-                  onClick={handleFixConnection}
-                  disabled={isReconnecting}
-                >
-                  {isReconnecting ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Fixing...
-                    </>
-                  ) : (
-                    "Fix Connection"
-                  )}
-                </Button>
-              </div>
             </div>
           )}
 

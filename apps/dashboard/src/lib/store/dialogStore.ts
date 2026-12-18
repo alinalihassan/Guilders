@@ -1,4 +1,4 @@
-import type { Account, Institution, Transaction } from "@guilders/api/types";
+import type { Account, Transaction } from "@guilders/api/types";
 
 import type { StateSlice } from ".";
 
@@ -11,22 +11,6 @@ export type DialogState =
       type: "addAccount";
     }
   | {
-      type: "addManualAccount";
-    }
-  | {
-      type: "connectBank";
-    }
-  | {
-      type: "addLinkedAccount";
-      institution: Institution | null;
-    }
-  | {
-      type: "provider";
-      redirectUri: string;
-      operation: "connect" | "reconnect";
-      redirectType: "redirect" | "popup";
-    }
-  | {
       type: "editAccount";
       account: Account | null;
     }
@@ -36,6 +20,10 @@ export type DialogState =
     }
   | {
       type: "addTransaction";
+      accountId?: number;
+    }
+  | {
+      type: "import";
       accountId?: number;
     }
   | {

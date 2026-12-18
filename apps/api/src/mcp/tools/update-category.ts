@@ -3,6 +3,7 @@ import * as z from "zod/v4";
 
 import { category } from "../../db/schema/categories";
 import { createDb } from "../../lib/db";
+import { categoryParentProblem } from "../../lib/edit-categories";
 import { makeTextPayload, type McpToolDefinition } from "./types";
 
 type UpdateCategoryInput = {
@@ -45,22 +46,13 @@ export const updateCategoryTool: McpToolDefinition<UpdateCategoryInput> = {
       }
 
       if (updates.parent_id !== undefined && updates.parent_id !== null) {
-        if (updates.parent_id === id) {
-          return {
-            isError: true,
-            content: [{ type: "text", text: "Category cannot be its own parent." }],
-          };
-        }
-        const parent = await db.query.category.findFirst({
-          where: { id: updates.parent_id, user_id: userId },
-        });
-        if (!parent) {
-          return {
-            isError: true,
-            content: [
-              { type: "text", text: "Parent category not found or does not belong to user." },
-            ],
-          };
+        const problem = await categoryParentProblem(db, userId, id, updates.parent_id);
+        if (problem) {
+          const text =
+            problem === "loop"
+              ? "A category can't be placed inside itself."
+              : "Parent category not found or does not belong to user.";
+          return { isError: true, content: [{ type: "text", text }] };
         }
       }
 

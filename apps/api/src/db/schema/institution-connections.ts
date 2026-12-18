@@ -34,7 +34,6 @@ export const institutionConnection = pgTable(
       }),
   },
   (table) => [
-    index("institution_connection_id_idx").on(table.id),
     index("institution_connection_institution_idx").on(table.institution_id),
     index("institution_connection_provider_idx").on(table.provider_connection_id),
     uniqueIndex("institution_connection_connection_id_idx").on(table.connection_id),

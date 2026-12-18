@@ -55,3 +55,7 @@ coverage/
 **/*.tgz
 **/*.log
 **/*.bun
+
+# Local reference projects (not part of Guilders)
+/sure/
+/wondermoney/

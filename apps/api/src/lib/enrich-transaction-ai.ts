@@ -1,6 +1,6 @@
 import { Output, generateText } from "ai";
 import { env } from "cloudflare:workers";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 
 import { category } from "../db/schema/categories";
@@ -162,6 +162,9 @@ async function loadPendingGroups(
       description: transaction.description,
       amount: transaction.amount,
       categoryId: transaction.category_id,
+      categorySource: transaction.category_source,
+      kind: transaction.kind,
+      reviewedAt: transaction.reviewed_at,
       categoryName: category.name,
       lockedAttributes: transaction.locked_attributes,
       timestamp: transaction.timestamp,
@@ -169,15 +172,20 @@ async function loadPendingGroups(
     .from(transaction)
     .leftJoin(merchant, eq(transaction.merchant_id, merchant.id))
     .leftJoin(category, eq(transaction.category_id, category.id))
-    .where(and(eq(transaction.account_id, accountId)));
+    .where(and(eq(transaction.account_id, accountId), ne(transaction.kind, "transfer")));
 
   const groups = new Map<string, TransactionGroup>();
   const pendingKeys = new Set<string>();
 
   for (const row of rows) {
-    const amount = Number(row.amount);
+    // A refund belongs in the spending category it came from.
+    const amount = row.kind === "refund" ? -Math.abs(Number(row.amount)) : Number(row.amount);
     const merchantId = row.merchantId ?? null;
-    const categoryLocked = isFieldLocked(row.lockedAttributes, "category_id");
+    const categoryLocked =
+      row.reviewedAt != null ||
+      row.categorySource === "rule" ||
+      row.categorySource === "history" ||
+      isFieldLocked(row.lockedAttributes, "category_id");
     const kind = transactionKind(row.description, amount);
     const key = transactionGroupKey({
       merchantId,
@@ -204,7 +212,10 @@ async function loadPendingGroups(
     groups.set(key, group);
 
     const unseenMerchant = merchantId != null && row.websiteUrl == null;
-    const uncategorized = row.categoryId == null || isOtherCategoryName(row.categoryName);
+    // Once the model has settled on "Other", asking it again on every sync only costs money.
+    const uncategorized =
+      row.categoryId == null ||
+      (isOtherCategoryName(row.categoryName) && row.categorySource !== "ai");
     if (unseenMerchant || (uncategorized && !categoryLocked)) {
       pendingKeys.add(key);
     }
@@ -212,7 +223,7 @@ async function loadPendingGroups(
 
   return [...groups.values()]
     .filter((group) => pendingKeys.has(group.key))
-    .sort((left, right) => right.latestTimestamp - left.latestTimestamp);
+    .toSorted((left, right) => right.latestTimestamp - left.latestTimestamp);
 }
 
 async function classifyAndApplyBatch(
@@ -248,7 +259,7 @@ async function classifyAndApplyBatch(
     if (categoryId != null && group.transactionIds.length) {
       await db
         .update(transaction)
-        .set({ category_id: categoryId, updated_at: now })
+        .set({ category_id: categoryId, category_source: "ai", updated_at: now })
         .where(
           and(
             eq(transaction.account_id, input.accountId),

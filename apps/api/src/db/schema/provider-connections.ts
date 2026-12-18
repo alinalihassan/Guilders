@@ -33,7 +33,6 @@ export const providerConnection = pgTable(
       }),
   },
   (table) => [
-    index("provider_connection_id_idx").on(table.id),
     index("provider_connection_user_idx").on(table.user_id),
     index("provider_connection_provider_idx").on(table.provider_id),
     uniqueIndex("provider_connection_provider_user_idx").on(table.provider_id, table.user_id),

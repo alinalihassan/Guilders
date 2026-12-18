@@ -75,8 +75,8 @@ function OAuthSignInForm() {
   };
 
   return (
-    <div className="w-full max-w-sm">
-      <Card className="bg-card border shadow-md">
+    <div className="w-full max-w-sm px-5 py-16">
+      <Card className="rounded-xl shadow-none">
         <CardHeader className="space-y-3 pb-3">
           <div className="flex flex-col items-center">
             <img src="/assets/logo/logo_filled_rounded.svg" alt="" width={64} height={64} />
@@ -194,8 +194,8 @@ function OAuthSignInPage() {
 
 function OAuthSignInSkeleton() {
   return (
-    <div className="w-full max-w-sm">
-      <Card className="bg-card animate-pulse border shadow-md">
+    <div className="w-full max-w-sm px-5 py-16">
+      <Card className="bg-card animate-pulse rounded-xl shadow-none">
         <CardHeader className="pb-3">
           <img
             src="/assets/logo/logo_filled_rounded.svg"
@@ -219,6 +219,7 @@ function OAuthSignInSkeleton() {
 }
 
 export const Route = createFileRoute("/(pages)/(auth-pages)/oauth/sign-in/")({
+  head: () => ({ meta: [{ title: "Sign in · Guilders" }] }),
   component: OAuthSignIn,
 });
 

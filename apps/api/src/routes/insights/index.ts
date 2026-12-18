@@ -1,0 +1,117 @@
+import { Hono } from "hono";
+import { z } from "zod";
+
+import { recurringDecision } from "../../db/schema/recurring";
+import { daysBetweenUtc } from "../../lib/calendar-dates";
+import { documented, jsonError, successSchema, validate } from "../../lib/http";
+import { countNeedsReview, getCashFlow, getRecurring } from "../../lib/transaction-query";
+import { requireAuth, type AuthEnv } from "../../middleware/auth";
+import { errorSchema } from "../../utils/error";
+
+const bucketSchema = z.object({
+  id: z.number().nullable(),
+  amount: z.number(),
+  previous: z.number(),
+  count: z.number(),
+});
+
+const cashFlowSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  currency: z.string(),
+  income: z.number(),
+  spending: z.number(),
+  previous_income: z.number(),
+  previous_spending: z.number(),
+  months: z.array(z.object({ month: z.string(), income: z.number(), spending: z.number() })),
+  spending_categories: z.array(bucketSchema),
+  income_categories: z.array(bucketSchema),
+  merchants: z.array(bucketSchema),
+});
+
+const recurringSchema = z.object({
+  key: z.string(),
+  merchant_id: z.number(),
+  category_id: z.number().nullable(),
+  currency: z.string(),
+  cadence: z.enum(["weekly", "monthly", "quarterly", "yearly"]),
+  amount: z.number(),
+  last_amount: z.number(),
+  monthly_amount: z.number(),
+  monthly_converted: z.number(),
+  occurrences: z.number(),
+  last_date: z.string(),
+  next_date: z.string(),
+  status: z.enum(["detected", "confirmed"]),
+});
+
+export type CashFlow = z.infer<typeof cashFlowSchema>;
+export type Recurring = z.infer<typeof recurringSchema>;
+
+export const insightsRoutes = new Hono<AuthEnv>()
+  .use(requireAuth)
+  .get(
+    "/cash-flow",
+    documented({
+      tags: ["Insights"],
+      summary: "Get income and spending",
+      description:
+        "Income and spending by month, category and merchant, compared with the period before it. Ranges that start on the 1st are compared month for month. Transfers are left out and refunds lower spending.",
+      responses: { 200: cashFlowSchema, 400: errorSchema },
+    }),
+    validate("query", z.object({ from: z.iso.date(), to: z.iso.date() })),
+    async (c) => {
+      const { from, to } = c.req.valid("query");
+      if (from > to) return jsonError(c, 400, "'from' must not be after 'to'");
+      if (daysBetweenUtc(from, to) > 366 * 10) return jsonError(c, 400, "Date range is too long");
+      const user = c.get("user");
+      return c.json(await getCashFlow(c.get("db"), user.id, user.currency ?? "EUR", from, to), 200);
+    },
+  )
+  .get(
+    "/review-count",
+    documented({
+      tags: ["Insights"],
+      summary: "Count transactions that need a category",
+      responses: { 200: z.object({ count: z.number() }) },
+    }),
+    async (c) => c.json({ count: await countNeedsReview(c.get("db"), c.get("user").id) }, 200),
+  )
+  .get(
+    "/recurring",
+    documented({
+      tags: ["Insights"],
+      summary: "Get recurring payments",
+      description: "Bills, subscriptions and income that repeat on a schedule",
+      responses: { 200: z.array(recurringSchema) },
+    }),
+    async (c) => {
+      const user = c.get("user");
+      return c.json(await getRecurring(c.get("db"), user.id, user.currency ?? "EUR"), 200);
+    },
+  )
+  .put(
+    "/recurring",
+    documented({
+      tags: ["Insights"],
+      summary: "Confirm or dismiss a recurring payment",
+      responses: { 200: successSchema },
+    }),
+    validate(
+      "json",
+      z.object({ key: z.string().min(1).max(255), status: z.enum(["confirmed", "dismissed"]) }),
+    ),
+    async (c) => {
+      const { key, status } = c.req.valid("json");
+      const updated_at = new Date();
+      await c
+        .get("db")
+        .insert(recurringDecision)
+        .values({ user_id: c.get("user").id, key, status, updated_at })
+        .onConflictDoUpdate({
+          target: [recurringDecision.user_id, recurringDecision.key],
+          set: { status, updated_at },
+        });
+      return c.json({ success: true }, 200);
+    },
+  );

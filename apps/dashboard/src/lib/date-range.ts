@@ -1,0 +1,96 @@
+/** Calendar days as YYYY-MM-DD, the way the API wants them. */
+export type Day = string;
+export type DateRange = { from: Day; to: Day };
+
+export type RangePreset =
+  | "this-month"
+  | "last-month"
+  | "3-months"
+  | "12-months"
+  | "this-year"
+  | "last-year";
+
+export const RANGE_PRESETS: { value: RangePreset; label: string }[] = [
+  { value: "this-month", label: "This month" },
+  { value: "last-month", label: "Last month" },
+  { value: "3-months", label: "Last 3 months" },
+  { value: "12-months", label: "Last 12 months" },
+  { value: "this-year", label: "This year" },
+  { value: "last-year", label: "Last year" },
+];
+
+export function toDay(date: Date): Day {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/** Noon local time, so the day never slips when it is formatted. */
+export function fromDay(day: Day): Date {
+  return new Date(`${day.slice(0, 10)}T12:00:00`);
+}
+
+export function today(): Day {
+  return toDay(new Date());
+}
+
+export function monthRange(month: string): DateRange {
+  const [year, number] = month.split("-").map(Number) as [number, number];
+  return { from: `${month.slice(0, 7)}-01`, to: toDay(new Date(year, number, 0, 12)) };
+}
+
+export function presetRange(preset: RangePreset, now = new Date()): DateRange {
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const to = toDay(now);
+  switch (preset) {
+    case "this-month":
+      return { from: toDay(new Date(year, month, 1, 12)), to };
+    case "last-month":
+      return {
+        from: toDay(new Date(year, month - 1, 1, 12)),
+        to: toDay(new Date(year, month, 0, 12)),
+      };
+    case "3-months":
+      return { from: toDay(new Date(year, month - 2, 1, 12)), to };
+    case "12-months":
+      return { from: toDay(new Date(year, month - 11, 1, 12)), to };
+    case "this-year":
+      return { from: `${year}-01-01`, to };
+    case "last-year":
+      return { from: `${year - 1}-01-01`, to: `${year - 1}-12-31` };
+  }
+}
+
+export function formatDay(day: Day, options?: { year?: boolean; weekday?: boolean }): string {
+  const date = fromDay(day);
+  const showYear = options?.year ?? date.getFullYear() !== new Date().getFullYear();
+  return date.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    ...(showYear ? { year: "numeric" } : {}),
+    ...(options?.weekday ? { weekday: "short" } : {}),
+  });
+}
+
+export function formatMonth(month: string, style: "long" | "short" = "long"): string {
+  const date = fromDay(`${month.slice(0, 7)}-01`);
+  const showYear = date.getFullYear() !== new Date().getFullYear();
+  return date.toLocaleDateString("en-GB", {
+    month: style,
+    ...(style === "long" && showYear ? { year: "numeric" } : {}),
+  });
+}
+
+export function rangeLabel(range: Partial<DateRange>, now = new Date()): string {
+  if (!range.from && !range.to) return "All time";
+  if (!range.from) return `Until ${formatDay(range.to!)}`;
+  if (!range.to) return `Since ${formatDay(range.from)}`;
+  const preset = RANGE_PRESETS.find(({ value }) => {
+    const candidate = presetRange(value, now);
+    return candidate.from === range.from && candidate.to === range.to;
+  });
+  if (preset) return preset.label;
+  const month = monthRange(range.from.slice(0, 7));
+  if (month.from === range.from && month.to === range.to) return formatMonth(range.from);
+  return `${formatDay(range.from)} – ${formatDay(range.to)}`;
+}

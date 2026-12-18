@@ -26,6 +26,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -33,6 +34,13 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -59,11 +67,10 @@ const formSchema = z.object({
   amount: z
     .string()
     .min(1, "Amount is required.")
-    .regex(/^-?\d+(\.\d{1,2})?$/, "Invalid number format."),
+    .regex(/^-?\d+(\.\d{1,4})?$/, "Enter a number, such as -12.50."),
   description: z.string().min(1, "Description is required."),
-  categoryId: z.number({
-    error: "Category is required.",
-  }),
+  categoryId: z.number().optional(),
+  kind: z.enum(["standard", "transfer", "refund"]),
   merchantId: z.number().optional(),
   notes: z.string().optional(),
   tagIds: z.array(z.number()),
@@ -96,6 +103,7 @@ export function EditTransactionDialog() {
         amount: data?.transaction?.amount != null ? Number(data.transaction.amount).toString() : "",
         description: data?.transaction?.description ?? "",
         categoryId: data?.transaction?.category_id ?? undefined,
+        kind: data?.transaction?.kind ?? "standard",
         merchantId: data?.transaction?.merchant_id ?? undefined,
         notes: data?.transaction?.notes ?? "",
         tagIds: data?.transaction?.tags?.map((tag) => tag.id) ?? [],
@@ -114,6 +122,7 @@ export function EditTransactionDialog() {
         amount: Number(data.transaction.amount).toString(),
         description: data.transaction.description,
         categoryId: data.transaction.category_id ?? undefined,
+        kind: data.transaction.kind,
         merchantId: data.transaction.merchant_id ?? undefined,
         notes: data.transaction.notes ?? "",
         tagIds: data.transaction.tags?.map((tag) => tag.id) ?? [],
@@ -155,7 +164,8 @@ export function EditTransactionDialog() {
       account_id: formData.accountId,
       amount: formData.amount,
       description: formData.description,
-      category_id: formData.categoryId,
+      category_id: formData.categoryId ?? null,
+      kind: formData.kind,
       merchant_id: formData.merchantId,
       notes: formData.notes ?? "",
       tag_ids: formData.tagIds ?? [],
@@ -331,7 +341,7 @@ export function EditTransactionDialog() {
                       const num = parseFloat(amountStr);
                       const classification =
                         amountStr !== "" && !Number.isNaN(num)
-                          ? num > 0
+                          ? num > 0 && form.watch("kind") === "standard"
                             ? ("income" as const)
                             : ("expense" as const)
                           : undefined;
@@ -342,7 +352,8 @@ export function EditTransactionDialog() {
                             <CategorySelector
                               value={field.value}
                               onChange={field.onChange}
-                              placeholder="Select or add category"
+                              placeholder="No category"
+                              allowClear
                               classification={classification}
                             />
                           </FormControl>
@@ -352,6 +363,36 @@ export function EditTransactionDialog() {
                     }}
                   />
                 </div>
+
+                <FormField
+                  control={form.control}
+                  name="kind"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Counts as</FormLabel>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="standard">Income or spending</SelectItem>
+                          <SelectItem value="refund">Money back for a purchase</SelectItem>
+                          <SelectItem value="transfer">Transfer between my accounts</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormDescription>
+                        {field.value === "transfer"
+                          ? "Left out of income and spending."
+                          : field.value === "refund"
+                            ? "Lowers what you spent in this category."
+                            : "Included in your totals."}
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
 
                 {showRememberCategory && (
                   <FormField
@@ -539,10 +580,10 @@ export function EditTransactionDialog() {
                   {isUpdating ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Saving...
+                      Saving…
                     </>
                   ) : (
-                    "Save Changes"
+                    "Save"
                   )}
                 </Button>
               </div>

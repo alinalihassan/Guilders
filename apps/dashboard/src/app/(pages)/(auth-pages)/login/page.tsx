@@ -1,7 +1,8 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { AuthCard } from "@/components/auth/auth-card";
 import { FormMessage, type Message } from "@/components/common/form-message";
 import { PasswordInput } from "@/components/common/password-input";
 import { SubmitButton } from "@/components/common/submit-button";
@@ -9,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
-import { useAuthStore } from "@/lib/store/authStore";
 
 function LoginForm({
   search,
@@ -17,20 +17,12 @@ function LoginForm({
   search: { redirect?: string; message?: string; error?: string; success?: string };
 }) {
   const router = useRouter();
-  const {
-    isLoading,
-    setIsLoading,
-    isSigningInWithPasskey,
-    setIsSigningInWithPasskey,
-    requiresTwoFactor,
-    setRequiresTwoFactor,
-    twoFactorMethod,
-    setTwoFactorMethod,
-    twoFactorCode,
-    setTwoFactorCode,
-    isVerifyingTwoFactor,
-    setIsVerifyingTwoFactor,
-  } = useAuthStore();
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSigningInWithPasskey, setIsSigningInWithPasskey] = useState(false);
+  const [requiresTwoFactor, setRequiresTwoFactor] = useState(false);
+  const [twoFactorMethod, setTwoFactorMethod] = useState<"totp" | "backup">("totp");
+  const [twoFactorCode, setTwoFactorCode] = useState("");
+  const [isVerifyingTwoFactor, setIsVerifyingTwoFactor] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
@@ -39,11 +31,13 @@ function LoginForm({
     localStorage.removeItem("guilders-dashboard-ui");
   }, []);
 
-  const message: Message = {
-    message: search?.message ?? "",
-    error: search?.error ?? "",
-    success: search?.success ?? "",
-  };
+  const message: Message | null = search.error
+    ? { error: search.error }
+    : search.success
+      ? { success: search.success }
+      : search.message
+        ? { message: search.message }
+        : null;
 
   const handleSubmit = async (formData: FormData) => {
     try {
@@ -153,192 +147,171 @@ function LoginForm({
   };
 
   return (
-    <div className="w-full max-w-sm">
-      <div className="bg-card text-card-foreground rounded-lg border px-6 py-6 shadow-sm">
-        <div className="mb-4 flex flex-col items-center">
-          <img src="/assets/logo/logo_filled_rounded.svg" alt="" width={64} height={64} />
-        </div>
-
-        <h1 className="text-center text-2xl font-bold">Sign In</h1>
-        <p className="text-muted-foreground text-center">Please sign in to continue</p>
-
-        <form className="mt-4 flex flex-col gap-4" action={handleSubmit}>
-          <div className="grid gap-4">
-            {requiresTwoFactor ? (
-              <div className="contents" key="two-factor-step">
-                <div className="grid w-full items-center gap-1.5">
-                  <Label htmlFor="twoFactorCode">
-                    {twoFactorMethod === "totp" ? "Authenticator code" : "Backup code"}
-                  </Label>
-                  <Input
-                    id="twoFactorCode"
-                    name="twoFactorCode"
-                    placeholder={twoFactorMethod === "totp" ? "123456" : "Enter backup code"}
-                    inputMode={twoFactorMethod === "totp" ? "numeric" : "text"}
-                    autoComplete={twoFactorMethod === "totp" ? "one-time-code" : "off"}
-                    value={twoFactorCode}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        void handleVerifyTwoFactor();
-                      }
-                    }}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      setTwoFactorCode(
-                        twoFactorMethod === "totp" ? value.replace(/\D/g, "").slice(0, 6) : value,
-                      );
-                    }}
-                    required
-                  />
-                </div>
-                <div className="flex justify-end">
-                  <Button
-                    type="button"
-                    variant="link"
-                    className="h-auto p-0 text-xs"
-                    disabled={isVerifyingTwoFactor}
-                    onClick={() => {
-                      setTwoFactorMethod(twoFactorMethod === "totp" ? "backup" : "totp");
-                      setTwoFactorCode("");
-                    }}
-                  >
-                    {twoFactorMethod === "totp"
-                      ? "Use a backup code instead"
-                      : "Use authenticator code instead"}
-                  </Button>
-                </div>
+    <AuthCard
+      title={requiresTwoFactor ? "Check it's you" : "Welcome back"}
+      description={
+        requiresTwoFactor
+          ? twoFactorMethod === "totp"
+            ? "Enter the 6-digit code from your authenticator app."
+            : "Enter one of the backup codes you saved."
+          : undefined
+      }
+    >
+      <form className="flex flex-col gap-6" action={handleSubmit}>
+        <div className="grid gap-4">
+          {requiresTwoFactor ? (
+            <div className="contents" key="two-factor-step">
+              <div className="grid w-full items-center gap-1.5">
+                <Label htmlFor="twoFactorCode">
+                  {twoFactorMethod === "totp" ? "Authenticator code" : "Backup code"}
+                </Label>
+                <Input
+                  id="twoFactorCode"
+                  name="twoFactorCode"
+                  placeholder={twoFactorMethod === "totp" ? "123456" : "Enter backup code"}
+                  inputMode={twoFactorMethod === "totp" ? "numeric" : "text"}
+                  autoComplete={twoFactorMethod === "totp" ? "one-time-code" : "off"}
+                  value={twoFactorCode}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      void handleVerifyTwoFactor();
+                    }
+                  }}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setTwoFactorCode(
+                      twoFactorMethod === "totp" ? value.replace(/\D/g, "").slice(0, 6) : value,
+                    );
+                  }}
+                  required
+                />
+              </div>
+              <div className="flex justify-end">
                 <Button
                   type="button"
-                  className="mt-2 w-full"
-                  onClick={handleVerifyTwoFactor}
-                  disabled={isVerifyingTwoFactor}
-                >
-                  {isVerifyingTwoFactor
-                    ? "Verifying..."
-                    : twoFactorMethod === "totp"
-                      ? "Verify code"
-                      : "Verify backup code"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full"
+                  variant="link"
+                  className="h-auto p-0 text-xs"
                   disabled={isVerifyingTwoFactor}
                   onClick={() => {
-                    setRequiresTwoFactor(false);
-                    setTwoFactorMethod("totp");
+                    setTwoFactorMethod(twoFactorMethod === "totp" ? "backup" : "totp");
                     setTwoFactorCode("");
                   }}
                 >
-                  Back to sign in
+                  {twoFactorMethod === "totp"
+                    ? "Use a backup code instead"
+                    : "Use authenticator code instead"}
                 </Button>
               </div>
-            ) : (
-              <div className="contents" key="password-step">
-                <div className="grid w-full items-center gap-1.5">
-                  <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
-                    name="email"
-                    type="email"
-                    placeholder="john@doe.com"
-                    autoComplete="username webauthn"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="grid w-full items-center gap-1.5">
-                  <div className="flex items-center justify-between">
-                    <Label htmlFor="password">Password</Label>
-                    <Link
-                      className="text-muted-foreground hover:text-foreground text-xs leading-[14px]"
-                      to="/forgot-password"
-                    >
-                      Forgot Password?
-                    </Link>
-                  </div>
-                  <PasswordInput
-                    id="password"
-                    name="password"
-                    placeholder="********"
-                    required
-                    autoComplete="current-password webauthn"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                  />
-                </div>
-
-                <SubmitButton
-                  className="mt-2 w-full"
-                  pendingText="Signing In..."
-                  disabled={isLoading}
-                >
-                  Sign in
-                </SubmitButton>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full"
-                  onClick={handlePasskeySignIn}
-                  disabled={isSigningInWithPasskey || isLoading}
-                >
-                  {isSigningInWithPasskey ? "Waiting for passkey..." : "Sign in with passkey"}
-                </Button>
+              <Button
+                type="button"
+                className="mt-2 w-full"
+                onClick={handleVerifyTwoFactor}
+                disabled={isVerifyingTwoFactor}
+              >
+                {isVerifyingTwoFactor
+                  ? "Checking"
+                  : twoFactorMethod === "totp"
+                    ? "Verify code"
+                    : "Verify backup code"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                disabled={isVerifyingTwoFactor}
+                onClick={() => {
+                  setRequiresTwoFactor(false);
+                  setTwoFactorMethod("totp");
+                  setTwoFactorCode("");
+                }}
+              >
+                Back to sign in
+              </Button>
+            </div>
+          ) : (
+            <div className="contents" key="password-step">
+              <div className="grid w-full items-center gap-1.5">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  autoComplete="username webauthn"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                />
               </div>
-            )}
-          </div>
 
-          <FormMessage message={message} />
+              <div className="grid w-full items-center gap-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="password">Password</Label>
+                  <Link
+                    className="text-muted-foreground hover:text-foreground text-xs leading-[14px]"
+                    to="/forgot-password"
+                  >
+                    Forgot your password?
+                  </Link>
+                </div>
+                <PasswordInput
+                  id="password"
+                  name="password"
+                  required
+                  autoComplete="current-password webauthn"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+              </div>
 
-          <div className="text-muted-foreground flex justify-center gap-1 text-sm">
-            <p>Don't have an account?</p>
-            <Link to="/sign-up" className="text-primary font-medium hover:underline">
-              Sign up
-            </Link>
-          </div>
-        </form>
-      </div>
-    </div>
+              <SubmitButton className="mt-2 w-full" pendingText="Signing in" disabled={isLoading}>
+                Sign in
+              </SubmitButton>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                onClick={handlePasskeySignIn}
+                disabled={isSigningInWithPasskey || isLoading}
+              >
+                {isSigningInWithPasskey ? "Waiting for your passkey" : "Sign in with a passkey"}
+              </Button>
+            </div>
+          )}
+        </div>
+
+        {message && <FormMessage message={message} />}
+
+        <div className="text-muted-foreground flex gap-1 text-sm">
+          <p>New here?</p>
+          <Link to="/sign-up" className="text-primary font-medium hover:underline">
+            Create an account
+          </Link>
+        </div>
+      </form>
+    </AuthCard>
   );
 }
 
-function LoginSkeleton() {
-  return (
-    <div className="w-full max-w-sm">
-      <div className="bg-card animate-pulse rounded-lg border px-6 py-6 shadow-sm">
-        <div className="mb-4 flex flex-col items-center">
-          <div className="bg-muted h-16 w-16 rounded-full" />
-        </div>
-        <div className="bg-muted mb-2 h-8 rounded" />
-        <div className="bg-muted mx-auto mb-4 h-4 w-3/4 rounded" />
-        <div className="space-y-4">
-          <div className="bg-muted h-10 rounded" />
-          <div className="bg-muted h-10 rounded" />
-          <div className="bg-muted h-10 rounded" />
-        </div>
-      </div>
-    </div>
-  );
+interface LoginSearch {
+  redirect?: string;
+  message?: string;
+  error?: string;
+  success?: string;
 }
 
 export const Route = createFileRoute("/(pages)/(auth-pages)/login/")({
+  head: () => ({ meta: [{ title: "Sign in · Guilders" }] }),
   component: Login,
-  validateSearch: (search: Record<string, unknown>) => ({
-    redirect: (search.redirect as string) ?? undefined,
-    message: (search.message as string) ?? undefined,
-    error: (search.error as string) ?? undefined,
-    success: (search.success as string) ?? undefined,
+  validateSearch: (search: Record<string, unknown>): LoginSearch => ({
+    redirect: (search.redirect as string | undefined) ?? undefined,
+    message: (search.message as string | undefined) ?? undefined,
+    error: (search.error as string | undefined) ?? undefined,
+    success: (search.success as string | undefined) ?? undefined,
   }),
 });
 
 function Login() {
   const search = Route.useSearch();
-  return (
-    <Suspense fallback={<LoginSkeleton />}>
-      <LoginForm search={search} />
-    </Suspense>
-  );
+  return <LoginForm search={search} />;
 }

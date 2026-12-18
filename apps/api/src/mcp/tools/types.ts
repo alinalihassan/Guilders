@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 
+import type { Database } from "../../lib/db";
 import type { McpScope } from "../scopes";
 
 export type McpToolContext = {
@@ -40,6 +41,15 @@ export const makeTextPayload = (payload: Record<string, unknown> | string): McpT
     },
   ],
 });
+
+/** The currency totals are reported in. */
+export async function userCurrency(db: Database, userId: string): Promise<string> {
+  const row = await db.query.user.findFirst({
+    where: { id: userId },
+    columns: { currency: true },
+  });
+  return row?.currency ?? "EUR";
+}
 
 export type McpToolDefinition<TInput extends Record<string, unknown> = Record<string, unknown>> = {
   name: string;

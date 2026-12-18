@@ -20,14 +20,14 @@ export const accountSubtypes = [
 ] as const satisfies readonly AccountSubtype[];
 
 export const accountSubtypeLabels: Record<AccountSubtype, string> = {
-  depository: "Depository",
-  brokerage: "Brokerage",
+  depository: "Bank account",
+  brokerage: "Investments",
   crypto: "Crypto",
   property: "Property",
   vehicle: "Vehicle",
-  creditcard: "Credit Card",
+  creditcard: "Credit card",
   loan: "Loan",
-  stock: "Stock",
+  stock: "Single stock",
 };
 
 const colorMap: Record<AccountSubtype, string> = {
@@ -47,4 +47,16 @@ export function getCategoryColor(categoryName: AccountSubtype): string {
 
 export function getCategoryDisplayName(categoryName: AccountSubtype): string {
   return accountSubtypeLabels[categoryName] || categoryName;
+}
+
+/** Where an account comes from, or what it is when its bank would only repeat its name. */
+export function accountSource(account: {
+  name: string;
+  subtype: string;
+  institutionConnection?: { institution?: { name: string } | null } | null;
+}): string {
+  const institution = account.institutionConnection?.institution?.name;
+  return institution && institution.toLowerCase() !== account.name.trim().toLowerCase()
+    ? institution
+    : accountSubtypeLabels[account.subtype as AccountSubtype];
 }

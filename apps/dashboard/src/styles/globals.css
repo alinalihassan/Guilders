@@ -29,23 +29,20 @@
   --color-card-foreground: hsl(var(--card-foreground));
   --color-sidebar: hsl(var(--sidebar-background));
   --color-sidebar-foreground: hsl(var(--sidebar-foreground));
-  --color-sidebar-primary: hsl(var(--sidebar-primary));
-  --color-sidebar-primary-foreground: hsl(var(--sidebar-primary-foreground));
   --color-sidebar-accent: hsl(var(--sidebar-accent));
-  --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
-  --color-sidebar-border: hsl(var(--sidebar-border));
-  --color-sidebar-ring: hsl(var(--sidebar-ring));
-  --color-chart-1: hsl(var(--chart-1));
-  --color-chart-2: hsl(var(--chart-2));
-  --color-chart-3: hsl(var(--chart-3));
-  --color-chart-4: hsl(var(--chart-4));
-  --color-chart-5: hsl(var(--chart-5));
+  --color-positive: hsl(var(--positive));
+  --color-attention: hsl(var(--attention));
+  --color-chart-income: hsl(var(--chart-income));
+  --color-chart-spending: hsl(var(--chart-spending));
+  --color-chart-cash: hsl(var(--chart-cash));
+  --color-chart-investments: hsl(var(--chart-investments));
+  --color-chart-property: hsl(var(--chart-property));
+  --color-chart-debts: hsl(var(--chart-debts));
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
   --animate-accordion-down: accordion-down 0.2s ease-out;
   --animate-accordion-up: accordion-up 0.2s ease-out;
-  --animate-aurora: aurora 60s linear infinite;
   --animate-caret-blink: caret-blink 1.25s ease-out infinite;
 }
 
@@ -73,19 +70,6 @@
   }
 }
 
-@keyframes aurora {
-  from {
-    background-position:
-      50% 50%,
-      50% 50%;
-  }
-  to {
-    background-position:
-      350% 50%,
-      350% 50%;
-  }
-}
-
 @keyframes caret-blink {
   0%,
   70%,
@@ -105,99 +89,95 @@
       "Segoe UI Symbol";
     --font-geist-mono:
       "Geist Mono Variable", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-    /* Page/inset: grey tone. Content surfaces use --card (white) for contrast. */
-    --background: 0 0% 96.1%;
-    --foreground: 0 0% 3.9%;
+    --background: 0 0% 100%;
+    --foreground: 160 14% 10%;
 
     --card: 0 0% 100%;
-    --card-foreground: 0 0% 3.9%;
+    --card-foreground: 160 14% 10%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 3.9%;
+    --popover-foreground: 160 14% 10%;
 
-    --primary: 0 0% 9%;
-    --primary-foreground: 0 0% 98%;
+    --primary: 160 62% 21%;
+    --primary-foreground: 150 30% 98%;
 
-    --secondary: 0 0% 96.1%;
-    --secondary-foreground: 0 0% 9%;
+    --secondary: 150 12% 95%;
+    --secondary-foreground: 160 14% 14%;
 
-    --muted: 0 0% 96.1%;
-    --muted-foreground: 0 0% 45.1%;
+    --muted: 150 12% 96%;
+    --muted-foreground: 160 5% 41%;
 
-    --accent: 0 0% 92%;
-    --accent-foreground: 0 0% 9%;
+    --accent: 150 14% 94%;
+    --accent-foreground: 160 14% 10%;
 
-    --destructive: 0 72% 51%;
+    --destructive: 4 68% 48%;
     --destructive-foreground: 0 0% 98%;
 
-    --border: 0 0% 89.8%;
-    --input: 0 0% 89.8%;
-    --ring: 0 0% 3.9%;
+    --border: 150 8% 90%;
+    --input: 150 8% 86%;
+    --ring: 160 50% 32%;
 
-    --radius: 0.5rem;
+    --radius: 0.625rem;
 
-    --chart-1: 12 76% 61%;
-    --chart-2: 173 58% 39%;
-    --chart-3: 197 37% 24%;
-    --chart-4: 43 74% 66%;
-    --chart-5: 27 87% 67%;
+    --sidebar-background: 150 16% 97.5%;
+    --sidebar-foreground: 160 10% 24%;
+    --sidebar-accent: 150 18% 92.5%;
 
-    /* Left nav and outer area: grey to match page/inset. */
-    --sidebar-background: 0 0% 96.1%;
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 240 5.9% 90%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    /* Text for money coming in, and things that need a look. */
+    --positive: 160 72% 27%;
+    --attention: 26 80% 38%;
+
+    /* Checked for colour blindness and contrast against the card colour. */
+    --chart-income: 160 75% 29%;
+    --chart-spending: 29 73% 56%;
+    --chart-cash: 213 68% 50%;
+    --chart-investments: 160 75% 29%;
+    --chart-property: 263 60% 60%;
+    --chart-debts: 14 62% 53%;
   }
 
   .dark {
-    /* Page/inset: dark grey. Content surfaces use --card for contrast. */
-    --background: 0 0% 11.9%;
-    --foreground: 0 0% 98%;
+    --background: 160 8% 8%;
+    --foreground: 150 10% 95%;
 
-    --card: 0 0% 3.9%;
-    --card-foreground: 0 0% 98%;
+    --card: 160 8% 10%;
+    --card-foreground: 150 10% 95%;
 
-    --popover: 0 0% 3.9%;
-    --popover-foreground: 0 0% 98%;
+    --popover: 160 8% 12%;
+    --popover-foreground: 150 10% 95%;
 
-    --primary: 0 0% 98%;
-    --primary-foreground: 0 0% 9%;
+    --primary: 156 48% 62%;
+    --primary-foreground: 160 40% 8%;
 
-    --secondary: 0 0% 14.9%;
-    --secondary-foreground: 0 0% 98%;
+    --secondary: 160 6% 16%;
+    --secondary-foreground: 150 10% 95%;
 
-    --muted: 0 0% 14.9%;
-    --muted-foreground: 0 0% 63.9%;
+    --muted: 160 6% 15%;
+    --muted-foreground: 155 5% 64%;
 
-    --accent: 0 0% 18%;
-    --accent-foreground: 0 0% 98%;
+    --accent: 160 7% 18%;
+    --accent-foreground: 150 10% 95%;
 
-    --destructive: 0 72% 51%;
+    --destructive: 4 62% 54%;
     --destructive-foreground: 0 0% 98%;
 
-    --border: 0 0% 14.9%;
-    --input: 0 0% 14.9%;
-    --ring: 0 0% 83.1%;
+    --border: 160 6% 18%;
+    --input: 160 6% 24%;
+    --ring: 156 40% 52%;
 
-    --chart-1: 220 70% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
+    --sidebar-background: 160 9% 6.5%;
+    --sidebar-foreground: 150 6% 82%;
+    --sidebar-accent: 160 8% 14%;
 
-    /* Left nav and outer area: dark grey to match page/inset. */
-    --sidebar-background: 0 0% 11.9%;
-    --sidebar-foreground: 0 0% 98%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 0 0% 98%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --positive: 156 50% 62%;
+    --attention: 32 82% 64%;
+
+    --chart-income: 159 54% 40%;
+    --chart-spending: 25 70% 51%;
+    --chart-cash: 212 76% 56%;
+    --chart-investments: 159 54% 40%;
+    --chart-property: 261 64% 67%;
+    --chart-debts: 15 68% 55%;
   }
 }
 
@@ -206,6 +186,18 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "ss01", "cv11";
+  }
+  ::selection {
+    background: hsl(var(--primary) / 0.18);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }

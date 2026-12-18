@@ -1,4 +1,5 @@
 import { createDb } from "../lib/db";
+import { isProviderPaused } from "../lib/features";
 import { syncConnectionData } from "../lib/sync-connection-data";
 import type { ProviderName } from "../providers/types";
 
@@ -8,7 +9,7 @@ export async function syncConnectionDataCron() {
   const db = createDb();
 
   const providers = await db.query.provider.findMany({
-    where: { name: { in: PULL_BASED_PROVIDERS } },
+    where: { name: { in: PULL_BASED_PROVIDERS.filter((name) => !isProviderPaused(name)) } },
   });
 
   if (!providers.length) {

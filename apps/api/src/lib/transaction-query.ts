@@ -1,0 +1,347 @@
+import { and, desc, eq, gte, ilike, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+
+import { account } from "../db/schema/accounts";
+import { category } from "../db/schema/categories";
+import { merchant } from "../db/schema/merchants";
+import { rate } from "../db/schema/rates";
+import { recurringDecision } from "../db/schema/recurring";
+import { transaction } from "../db/schema/transactions";
+import { addUtcDays, parseUtcDate, previousPeriod, todayUtcDate } from "./calendar-dates";
+import type { Database } from "./db";
+import { parseDescription } from "./enrichment/parse-description";
+import { detectRecurring, type RecurringPayment } from "./enrichment/recurring";
+
+export type TransactionFilters = {
+  from?: string;
+  to?: string;
+  q?: string;
+  account?: number;
+  category?: number;
+  merchant?: number;
+  type?: "spending" | "income" | "transfer" | "refund";
+  review?: boolean;
+};
+
+/** Still filed under "Other" or nothing at all, and the user hasn't looked at it yet. */
+const needsReview = and(
+  isNull(transaction.reviewed_at),
+  eq(transaction.kind, "standard"),
+  or(isNull(transaction.category_id), ilike(category.name, "other%")),
+);
+
+function whereFor(userId: string, filters: TransactionFilters) {
+  const pattern = filters.q ? `%${filters.q.replace(/[\\%_]/g, "\\$&")}%` : null;
+  return and(
+    eq(account.user_id, userId),
+    filters.from ? gte(transaction.timestamp, parseUtcDate(filters.from)) : undefined,
+    filters.to ? lt(transaction.timestamp, parseUtcDate(addUtcDays(filters.to, 1))) : undefined,
+    filters.account ? eq(transaction.account_id, filters.account) : undefined,
+    filters.merchant ? eq(transaction.merchant_id, filters.merchant) : undefined,
+    filters.category
+      ? or(eq(category.id, filters.category), eq(category.parent_id, filters.category))
+      : undefined,
+    filters.type === "spending"
+      ? and(eq(transaction.kind, "standard"), lt(transaction.amount, "0"))
+      : filters.type === "income"
+        ? and(eq(transaction.kind, "standard"), gte(transaction.amount, "0"))
+        : filters.type
+          ? eq(transaction.kind, filters.type)
+          : undefined,
+    filters.review ? needsReview : undefined,
+    pattern
+      ? or(
+          ilike(transaction.description, pattern),
+          ilike(transaction.notes, pattern),
+          ilike(merchant.name, pattern),
+          ilike(category.name, pattern),
+          ilike(sql`${transaction.amount}::text`, pattern),
+        )
+      : undefined,
+  );
+}
+
+/** Spending is what went out minus what came back; transfers count as neither. */
+const spendingSum = sql<string>`coalesce(sum(case
+  when ${transaction.kind} = 'refund' or (${transaction.kind} = 'standard' and ${transaction.amount} < 0)
+  then -${transaction.amount} else 0 end), 0)`;
+const incomeSum = sql<string>`coalesce(sum(case
+  when ${transaction.kind} = 'standard' and ${transaction.amount} > 0
+  then ${transaction.amount} else 0 end), 0)`;
+
+export async function searchTransactions(
+  db: Database,
+  userId: string,
+  userCurrency: string,
+  filters: TransactionFilters,
+  page: { limit: number; offset: number },
+) {
+  const where = whereFor(userId, filters);
+  const [rows, totals, convert] = await Promise.all([
+    db
+      .select({ transaction, merchant })
+      .from(transaction)
+      .innerJoin(account, eq(transaction.account_id, account.id))
+      .leftJoin(category, eq(transaction.category_id, category.id))
+      .leftJoin(merchant, eq(transaction.merchant_id, merchant.id))
+      .where(where)
+      .orderBy(desc(transaction.timestamp), desc(transaction.id))
+      .limit(page.limit)
+      .offset(page.offset),
+    db
+      .select({
+        currency: transaction.currency,
+        count: sql<number>`count(*)::int`,
+        spending: spendingSum,
+        income: incomeSum,
+      })
+      .from(transaction)
+      .innerJoin(account, eq(transaction.account_id, account.id))
+      .leftJoin(category, eq(transaction.category_id, category.id))
+      .leftJoin(merchant, eq(transaction.merchant_id, merchant.id))
+      .where(where)
+      .groupBy(transaction.currency),
+    loadConverter(db, userCurrency),
+  ]);
+
+  const ids = rows.map((row) => row.transaction.id);
+  const tagRows = ids.length
+    ? await db.query.transactionTag.findMany({
+        where: { transaction_id: { in: ids } },
+        with: { tag: true },
+      })
+    : [];
+
+  return {
+    items: rows.map((row) => {
+      const parsed = parseDescription(row.transaction.description, Number(row.transaction.amount));
+      return {
+        ...row.transaction,
+        merchant: row.merchant,
+        title: row.merchant?.name ?? parsed.text,
+        counterparty: parsed.counterparty,
+        tags: tagRows
+          .filter((item) => item.transaction_id === row.transaction.id)
+          .map((item) => item.tag)
+          .filter((item) => item != null),
+      };
+    }),
+    total: totals.reduce((sum, row) => sum + row.count, 0),
+    spending: totals.reduce((sum, row) => sum + convert(Number(row.spending), row.currency), 0),
+    income: totals.reduce((sum, row) => sum + convert(Number(row.income), row.currency), 0),
+    currency: userCurrency,
+  };
+}
+
+export async function countNeedsReview(db: Database, userId: string): Promise<number> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(transaction)
+    .innerJoin(account, eq(transaction.account_id, account.id))
+    .leftJoin(category, eq(transaction.category_id, category.id))
+    .where(and(eq(account.user_id, userId), needsReview));
+  return row?.count ?? 0;
+}
+
+export async function getCashFlow(
+  db: Database,
+  userId: string,
+  userCurrency: string,
+  from: string,
+  to: string,
+) {
+  const previous = previousPeriod(from, to);
+  const [rows, convert] = await Promise.all([
+    db
+      .select({
+        month: sql<string>`to_char(${transaction.timestamp} at time zone 'UTC', 'YYYY-MM')`,
+        current: sql<boolean>`${transaction.timestamp} >= ${parseUtcDate(from).toISOString()}::timestamptz`,
+        categoryId: transaction.category_id,
+        merchantId: transaction.merchant_id,
+        currency: transaction.currency,
+        count: sql<number>`count(*)::int`,
+        spending: spendingSum,
+        income: incomeSum,
+      })
+      .from(transaction)
+      .innerJoin(account, eq(transaction.account_id, account.id))
+      .where(
+        and(
+          eq(account.user_id, userId),
+          notInArray(transaction.kind, ["transfer"]),
+          or(
+            and(
+              gte(transaction.timestamp, parseUtcDate(from)),
+              lt(transaction.timestamp, parseUtcDate(addUtcDays(to, 1))),
+            ),
+            and(
+              gte(transaction.timestamp, parseUtcDate(previous.from)),
+              lt(transaction.timestamp, parseUtcDate(addUtcDays(previous.to, 1))),
+            ),
+          ),
+        ),
+      )
+      .groupBy(
+        sql`1`,
+        sql`2`,
+        transaction.category_id,
+        transaction.merchant_id,
+        transaction.currency,
+      ),
+    loadConverter(db, userCurrency),
+  ]);
+
+  const months = new Map<string, { month: string; income: number; spending: number }>();
+  for (const month of monthsBetween(from, to)) months.set(month, { month, income: 0, spending: 0 });
+  type Bucket = { id: number | null; amount: number; previous: number; count: number };
+  const spendingByCategory = new Map<number | null, Bucket>();
+  const incomeByCategory = new Map<number | null, Bucket>();
+  const spendingByMerchant = new Map<number | null, Bucket>();
+  const totals = { income: 0, spending: 0, previous_income: 0, previous_spending: 0 };
+
+  const add = (
+    target: Map<number | null, Bucket>,
+    id: number | null,
+    amount: number,
+    current: boolean,
+    count: number,
+  ) => {
+    if (amount === 0) return;
+    const bucket = target.get(id) ?? { id, amount: 0, previous: 0, count: 0 };
+    if (current) {
+      bucket.amount += amount;
+      bucket.count += count;
+    } else {
+      bucket.previous += amount;
+    }
+    target.set(id, bucket);
+  };
+
+  for (const row of rows) {
+    const spending = convert(Number(row.spending), row.currency);
+    const income = convert(Number(row.income), row.currency);
+    if (row.current) {
+      totals.spending += spending;
+      totals.income += income;
+      const month = months.get(row.month);
+      if (month) {
+        month.spending += spending;
+        month.income += income;
+      }
+    } else {
+      totals.previous_spending += spending;
+      totals.previous_income += income;
+    }
+    add(spendingByCategory, row.categoryId, spending, row.current, row.count);
+    add(incomeByCategory, row.categoryId, income, row.current, row.count);
+    if (row.merchantId != null) {
+      add(spendingByMerchant, row.merchantId, spending, row.current, row.count);
+    }
+  }
+
+  const ranked = (target: Map<number | null, Bucket>) =>
+    [...target.values()].toSorted((a, b) => b.amount - a.amount);
+
+  return {
+    from,
+    to,
+    currency: userCurrency,
+    ...totals,
+    months: [...months.values()],
+    spending_categories: ranked(spendingByCategory),
+    income_categories: ranked(incomeByCategory),
+    merchants: ranked(spendingByMerchant)
+      .filter((item) => item.amount > 0)
+      .slice(0, 10),
+  };
+}
+
+const RECURRING_LOOKBACK_DAYS = 800;
+
+export async function getRecurring(
+  db: Database,
+  userId: string,
+  userCurrency: string,
+): Promise<(RecurringPayment & { status: "detected" | "confirmed"; monthly_converted: number })[]> {
+  const today = todayUtcDate();
+  const [rows, decisions, convert] = await Promise.all([
+    db
+      .select({
+        merchantId: transaction.merchant_id,
+        amount: transaction.amount,
+        currency: transaction.currency,
+        categoryId: transaction.category_id,
+        timestamp: transaction.timestamp,
+      })
+      .from(transaction)
+      .innerJoin(account, eq(transaction.account_id, account.id))
+      .where(
+        and(
+          eq(account.user_id, userId),
+          eq(transaction.kind, "standard"),
+          sql`${transaction.merchant_id} is not null`,
+          gte(transaction.timestamp, parseUtcDate(addUtcDays(today, -RECURRING_LOOKBACK_DAYS))),
+        ),
+      ),
+    db.select().from(recurringDecision).where(eq(recurringDecision.user_id, userId)),
+    loadConverter(db, userCurrency),
+  ]);
+
+  const statusByKey = new Map(decisions.map((item) => [item.key, item.status]));
+  return detectRecurring(
+    rows.map((row) => ({
+      merchantId: row.merchantId!,
+      amount: Number(row.amount),
+      currency: row.currency,
+      categoryId: row.categoryId,
+      date: row.timestamp.toISOString().slice(0, 10),
+    })),
+    today,
+  )
+    .filter((item) => statusByKey.get(item.key) !== "dismissed")
+    .map((item) => ({
+      ...item,
+      status: statusByKey.get(item.key) === "confirmed" ? "confirmed" : "detected",
+      monthly_converted: convert(item.monthly_amount, item.currency),
+    }));
+}
+
+/** Ids from the list that really belong to this user. */
+export async function ownedTransactionIds(
+  db: Database,
+  userId: string,
+  ids: number[],
+): Promise<number[]> {
+  const rows = await db
+    .select({ id: transaction.id })
+    .from(transaction)
+    .innerJoin(account, eq(transaction.account_id, account.id))
+    .where(and(eq(account.user_id, userId), inArray(transaction.id, ids)));
+  return rows.map((row) => row.id);
+}
+
+async function loadConverter(db: Database, target: string) {
+  const rows = await db
+    .select({ code: rate.currency_code, rate: rate.rate })
+    .from(rate)
+    .where(eq(rate.date, sql`(select max(${rate.date}) from ${rate})`));
+  const rates = new Map(rows.map((row) => [row.code, Number(row.rate)]));
+  return (amount: number, currency: string) => {
+    if (currency === target) return amount;
+    return (amount * (rates.get(target) ?? 1)) / (rates.get(currency) ?? 1);
+  };
+}
+
+function monthsBetween(from: string, to: string): string[] {
+  const months: string[] = [];
+  let [year, month] = from.split("-").map(Number) as [number, number];
+  for (;;) {
+    const key = `${year}-${String(month).padStart(2, "0")}`;
+    if (key > to.slice(0, 7)) return months;
+    months.push(key);
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  }
+}

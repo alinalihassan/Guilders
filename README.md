@@ -34,20 +34,26 @@
 
 ## About
 
-Guilders gives you a complete picture of your finances — bank accounts, investments, crypto, property, and more — in a single dashboard. It's fully open-source, privacy-first, and built for Europe and other markets where personal finance tools are limited. Connect banks automatically via open banking, add manual accounts for anything else, chat with an AI advisor, or build your own integrations with the open API and MCP support.
+Guilders gives you a complete picture of your finances — bank accounts, investments, crypto, property, and more — in a single dashboard. It's fully open-source, privacy-first, and built for Europe and other markets where personal finance tools are limited. Import the statements your bank exports and Guilders works out merchants, categories, transfers and recurring bills. Add manual accounts for anything else, or build your own integrations with the open API and MCP support.
 
 Use the hosted version at [guilders.app](https://guilders.app) or self-host the entire stack. See [docs.guilders.app](https://docs.guilders.app) for the full documentation.
 
 ## Features
 
 - **Unified net worth** — Assets and liabilities across bank accounts, brokerages, crypto wallets, property, vehicles, credit cards, and loans
-- **Automatic syncing** — Connect institutions via EnableBanking (open banking), SnapTrade (brokerages), Teller, and Lunch Flow (personal API key), with more providers on the way
+- **Statement import** — Drop in the CSV your bank exports. Columns are recognised and transactions you already have are skipped
+- **Automatic enrichment** — Merchants, categories, transfers between your own accounts and refunds are worked out for you. Correct one and similar payments follow
+- **Bills and subscriptions** — Repeating payments are found in your history, with the next date and the monthly total
+- **Spending analysis** — Where money comes from and goes, by month, category and merchant
+- **Lunch Flow syncing** — Connect with your own [Lunch Flow](https://lunchflow.app) API key
 - **Manual accounts** — Track anything that doesn't have an API: cash, collectibles, real estate
-- **Transaction tracking** — Categorize spending with hierarchical, customizable categories
+- **Categories, tags and rules** — Nested categories you can change, and rules that sort new transactions your way
 - **Multi-currency** — Native support for any ISO currency with automatic exchange rate updates
-- **AI financial advisor** — Chat with an AI that understands your full financial picture
 - **MCP server** — Let AI agents (Claude, Cursor, etc.) access or make changes to your financial data
 - **Open API** — Full REST API with OpenAPI docs, API key auth, and end-to-end type safety
+
+> [!NOTE]
+> **Paused for now:** direct bank and broker connections (EnableBanking, SnapTrade, Teller), the built-in AI chat and paid plans. They need commercial contracts, and Guilders has no company behind it. The code is still here: see `apps/api/src/lib/features.ts` if you self-host with your own contracts.
 
 ## Getting Started
 
@@ -125,7 +131,6 @@ The open API means you can extend Guilders however you like:
 
 - **Custom bank scrapers** — Push accounts and transactions on a schedule
 - **Crypto wallet sync** — Read on-chain balances and post them via the API
-- **CSV import** — Map statement rows to the transaction format
 
 If your bank or broker isn't supported, build a connector that calls the Guilders API to keep your data up to date. See [docs.guilders.app](https://docs.guilders.app) for guides.
 

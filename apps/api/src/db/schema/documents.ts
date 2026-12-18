@@ -24,7 +24,6 @@ export const document = pgTable(
       }),
   },
   (table) => [
-    index("document_id_idx").on(table.id),
     index("document_user_idx").on(table.user_id),
     index("document_entity_idx").on(table.entity_id, table.entity_type),
   ],

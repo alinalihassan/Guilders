@@ -32,3 +32,37 @@ export function eachUtcDateInclusive(from: string, to: string): string[] {
 export function daysBetweenUtc(from: string, to: string): number {
   return Math.round((parseUtcDate(to).getTime() - parseUtcDate(from).getTime()) / 86_400_000);
 }
+
+function addUtcMonths(value: string, months: number): string {
+  const date = parseUtcDate(value);
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+  date.setUTCDate(Math.min(day, lastDay));
+  return utcDateKey(date);
+}
+
+/**
+ * The period to compare a range with. Ranges that start on the 1st are compared month for month
+ * (November with October, 1–18 December with 1–18 November) so monthly rent or salary lands in
+ * both; anything else is compared with the same number of days before it.
+ */
+export function previousPeriod(from: string, to: string): { from: string; to: string } {
+  if (!from.endsWith("-01")) {
+    const length = daysBetweenUtc(from, to) + 1;
+    return { from: addUtcDays(from, -length), to: addUtcDays(from, -1) };
+  }
+  const start = parseUtcDate(from);
+  const end = parseUtcDate(to);
+  const months =
+    (end.getUTCFullYear() - start.getUTCFullYear()) * 12 +
+    end.getUTCMonth() -
+    start.getUTCMonth() +
+    1;
+  const endsMonth = addUtcDays(to, 1).endsWith("-01");
+  return {
+    from: addUtcMonths(from, -months),
+    to: endsMonth ? addUtcDays(from, -1) : addUtcMonths(to, -months),
+  };
+}

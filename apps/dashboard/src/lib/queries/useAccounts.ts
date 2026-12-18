@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { api, rpcJson } from "../api";
+import { invalidateMoney } from "./invalidate";
 
 export const queryKey = ["accounts"] as const;
 
@@ -41,10 +42,9 @@ export function useAddAccount() {
         description: "Please try again later",
       });
     },
-    onSuccess: (newAccount) => {
-      queryClient.setQueryData([...queryKey, newAccount.id], newAccount);
-      queryClient.setQueryData<Account[]>(queryKey, (old = []) => [...old, newAccount]);
-      toast.success("Account added successfully");
+    onSuccess: () => {
+      invalidateMoney(queryClient);
+      toast.success("Account added");
     },
   });
 }
@@ -65,11 +65,8 @@ export function useUpdateAccount() {
         description: "Please try again later",
       });
     },
-    onSuccess: (updatedAccount) => {
-      queryClient.setQueryData([...queryKey, updatedAccount.id], updatedAccount);
-      queryClient.setQueryData<Account[]>(queryKey, (old = []) =>
-        old.map((account) => (account.id === updatedAccount.id ? updatedAccount : account)),
-      );
+    onSuccess: () => {
+      invalidateMoney(queryClient);
       toast.success("Account updated");
     },
   });
@@ -90,9 +87,7 @@ export function useRemoveAccount() {
     },
     onSuccess: (accountId) => {
       queryClient.removeQueries({ queryKey: [...queryKey, accountId] });
-      queryClient.setQueryData<Account[]>(queryKey, (old = []) =>
-        old.filter((account) => account.id !== accountId),
-      );
+      invalidateMoney(queryClient);
       toast.success("Account deleted");
     },
   });
