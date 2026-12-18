@@ -63,7 +63,7 @@ Use the hosted version at [guilders.app](https://guilders.app) or self-host the 
 
 ### Prerequisites
 
-- [Bun](https://bun.sh) >= 1.4.3
+- [Bun](https://bun.sh) >= 1.4.5
 - [PostgreSQL](https://www.postgresql.org/) (or a [Neon](https://neon.tech) database)
 
 ### Setup

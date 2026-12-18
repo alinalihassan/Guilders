@@ -30,7 +30,7 @@ guilders/
 │   └── tsconfig/      Shared TypeScript configs
 ```
 
-**Package manager:** Bun 1.4.3
+**Package manager:** Bun 1.4.5
 **Linting:** oxlint
 **Formatting:** oxfmt
 

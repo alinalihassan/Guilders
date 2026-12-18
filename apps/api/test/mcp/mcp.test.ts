@@ -66,6 +66,8 @@ async function signMcpAccessToken(userId: string, scope = "read write"): Promise
     body: {
       payload: {
         sub: userId,
+        // The app it was given to, as in every token the API hands out.
+        azp: "test-client",
         aud: `${TEST_ORIGIN}/mcp`,
         iss: `${TEST_ORIGIN}/api/auth`,
         scope,

@@ -185,8 +185,8 @@ const pagesprotectedSettingsSecurityPageRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/callback/auth': typeof CallbackAuthRoute
   '/': typeof pagesprotectedPageRoute
+  '/callback/auth': typeof CallbackAuthRoute
   '/settings': typeof pagesprotectedSettingsLayoutRouteWithChildren
   '/onboarding/': typeof pagesauthFlowsOnboardingPageRoute
   '/recovery/': typeof pagesauthFlowsRecoveryPageRoute
@@ -210,8 +210,8 @@ export interface FileRoutesByFullPath {
   '/settings/security/': typeof pagesprotectedSettingsSecurityPageRoute
 }
 export interface FileRoutesByTo {
-  '/callback/auth': typeof CallbackAuthRoute
   '/': typeof pagesprotectedPageRoute
+  '/callback/auth': typeof CallbackAuthRoute
   '/onboarding': typeof pagesauthFlowsOnboardingPageRoute
   '/recovery': typeof pagesauthFlowsRecoveryPageRoute
   '/forgot-password': typeof pagesauthPagesForgotPasswordPageRoute
@@ -265,8 +265,8 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    | '/callback/auth'
     | '/'
+    | '/callback/auth'
     | '/settings'
     | '/onboarding/'
     | '/recovery/'
@@ -290,8 +290,8 @@ export interface FileRouteTypes {
     | '/settings/security/'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/callback/auth'
     | '/'
+    | '/callback/auth'
     | '/onboarding'
     | '/recovery'
     | '/forgot-password'
@@ -354,21 +354,21 @@ declare module '@tanstack/react-router' {
     '/(pages)/(auth-flows)': {
       id: '/(pages)/(auth-flows)'
       path: ''
-      fullPath: ''
+      fullPath: '/'
       preLoaderRoute: typeof pagesauthFlowsLayoutRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(pages)/(auth-pages)': {
       id: '/(pages)/(auth-pages)'
       path: ''
-      fullPath: ''
+      fullPath: '/'
       preLoaderRoute: typeof pagesauthPagesLayoutRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(pages)/(protected)': {
       id: '/(pages)/(protected)'
       path: ''
-      fullPath: ''
+      fullPath: '/'
       preLoaderRoute: typeof pagesprotectedLayoutRouteImport
       parentRoute: typeof rootRouteImport
     }
