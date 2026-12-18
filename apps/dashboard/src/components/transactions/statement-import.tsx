@@ -22,6 +22,7 @@ import {
   statementCurrency,
 } from "@/lib/csv";
 import { formatDay } from "@/lib/date-range";
+import { currencyDigits } from "@/lib/money";
 import { useImportTransactions } from "@/lib/queries/useTransactions";
 import { cn } from "@/lib/utils";
 
@@ -130,11 +131,14 @@ export function StatementImport({
   }
 
   const { table } = statement;
-  const { rows, skipped } = readStatement(table, mapping, flipSigns);
+  const fileCurrency = statementCurrency(table, mapping);
+  const { rows, skipped } = readStatement(table, mapping, {
+    flipSigns,
+    digits: currencyDigits(fileCurrency ?? currency),
+  });
   const dates = rows.map((row) => row.date).toSorted();
   const moneyOut = rows.reduce((sum, row) => sum + Math.min(row.amount, 0), 0);
   const moneyIn = rows.reduce((sum, row) => sum + Math.max(row.amount, 0), 0);
-  const fileCurrency = statementCurrency(table, mapping);
   const split = mapping.debit != null && mapping.credit != null;
 
   const submit = async () => {

@@ -5,7 +5,7 @@ import { Money } from "@/components/common/money";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { parseAmount, parseQuantity } from "@/lib/csv";
-import { formatUnits } from "@/lib/money";
+import { currencyDigits, formatUnits } from "@/lib/money";
 import { useQuote, type WalletSymbol } from "@/lib/queries/useMarket";
 
 import { Change, SymbolField } from "./symbol-field";
@@ -22,7 +22,7 @@ export function useNewHolding(currency?: string) {
   const { data: quote, isLoading: isLoadingQuote } = useQuote(symbol, currency);
 
   const amount = wallet ? wallet.units : parseQuantity(units);
-  const cost = paid.trim() ? parseAmount(paid) : null;
+  const cost = paid.trim() ? parseAmount(paid, { digits: currencyDigits(quote?.currency) }) : null;
   const errors = {
     symbol: !symbol
       ? "Choose what you own."

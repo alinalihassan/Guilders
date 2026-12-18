@@ -40,6 +40,12 @@ export function formatMoney(amount: number, currency: string, format: MoneyForma
   return moneyFormatter(currency, { ...format, cents }).format(value);
 }
 
+/** How many decimals amounts in a currency are kept in: three for dinars, two for nearly all. */
+export function currencyDigits(currency: string | null | undefined): number {
+  if (!currency) return 2;
+  return Math.max(2, moneyFormatter(currency).resolvedOptions().maximumFractionDigits ?? 2);
+}
+
 /** The same shape as a real amount, with nothing to read. */
 export function maskedMoney(currency: string): string {
   const symbol =

@@ -288,24 +288,36 @@ export function useSaveTransaction(transaction: Transaction) {
     onMutate: async ({ tag_ids, timestamp, ...change }) => {
       await queryClient.cancelQueries({ queryKey: key });
       const tags = queryClient.getQueryData<Tag[]>(tagsKey);
-      queryClient.setQueryData<Transaction>(
-        key,
-        (old) =>
-          old && {
-            ...old,
-            ...change,
-            // Days are read from the text, the way the API sends it.
-            ...(timestamp && {
-              timestamp: new Date(timestamp).toISOString() as unknown as Transaction["timestamp"],
-            }),
-            ...(tag_ids && { tags: tags?.filter((tag) => tag_ids.includes(tag.id)) ?? old.tags }),
-          },
-      );
+      const before = queryClient.getQueryData<Transaction>(key);
+      if (!before) return undefined;
+      const changed: Partial<Transaction> = {
+        ...(change as Partial<Transaction>),
+        // Days are read from the text, the way the API sends it.
+        ...(timestamp && {
+          timestamp: new Date(timestamp).toISOString() as unknown as Transaction["timestamp"],
+        }),
+        ...(tag_ids && { tags: tags?.filter((tag) => tag_ids.includes(tag.id)) ?? before.tags }),
+      };
+      queryClient.setQueryData<Transaction>(key, { ...before, ...changed });
+      return { before, changed };
     },
     onSuccess: (saved) => {
       if (isLast()) queryClient.setQueryData(key, saved);
     },
-    onError: (error) => toastApiError("That change wasn't saved", error),
+    onError: (error, _change, shown) => {
+      toastApiError("That change wasn't saved", error);
+      // Only what this change did: the next one is sent with what is shown here.
+      queryClient.setQueryData<Transaction>(key, (now) => {
+        if (!now || !shown) return now;
+        const refused = (Object.keys(shown.changed) as (keyof Transaction)[]).filter(
+          (field) => now[field] === shown.changed[field],
+        );
+        return {
+          ...now,
+          ...Object.fromEntries(refused.map((field) => [field, shown.before[field]])),
+        };
+      });
+    },
     onSettled: () => {
       if (isLast()) return invalidateMoney(queryClient);
     },

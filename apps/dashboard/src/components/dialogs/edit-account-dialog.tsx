@@ -27,7 +27,7 @@ import {
   canFollowHousePrices,
   walletAddress,
 } from "@/lib/account-types";
-import { formatUnits, shortAddress } from "@/lib/money";
+import { currencyDigits, formatUnits, shortAddress } from "@/lib/money";
 import { useAccount, useUpdateAccount } from "@/lib/queries/useAccounts";
 import { useFiles } from "@/lib/queries/useFiles";
 import { fetchHousePrices } from "@/lib/queries/useMarket";
@@ -105,6 +105,7 @@ function Details({ initial, onClose }: { initial: Account; onClose: () => void }
             <InlineNumber
               value={value}
               label={`the value in ${account.currency}`}
+              decimals={currencyDigits(account.currency)}
               // A home that follows prices goes on from the value you give it.
               onSave={(next) =>
                 save(isHouse ? { units: rescale(units, value, next) } : { value: String(next) })

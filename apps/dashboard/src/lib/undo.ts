@@ -23,7 +23,15 @@ export function toastWithUndo(
     duration: 10_000,
     onAutoClose: forget,
     onDismiss: forget,
-    action: options.action ?? button,
+    action: options.action
+      ? {
+          label: options.action.label,
+          onClick: () => {
+            forget();
+            options.action?.onClick();
+          },
+        }
+      : button,
     cancel: options.action ? button : undefined,
   });
   pending = { run, toastId };

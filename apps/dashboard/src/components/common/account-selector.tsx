@@ -24,6 +24,8 @@ type AccountSelectorProps = {
   disabled?: boolean;
   placeholder?: string;
   className?: string;
+  /** Only offer accounts in this currency. */
+  currency?: string;
   /** When true, hide connected/synced accounts (only show manual accounts). Default false. */
   hideTrackedAccounts?: boolean;
 };
@@ -38,6 +40,7 @@ export function AccountSelector({
   disabled,
   placeholder = "Select account",
   className,
+  currency,
   hideTrackedAccounts = false,
 }: AccountSelectorProps) {
   const { data: accounts, isLoading } = useAccounts();
@@ -50,8 +53,9 @@ export function AccountSelector({
     if (hideTrackedAccounts) {
       list = list.filter((a) => !isTracked(a));
     }
+    if (currency) list = list.filter((a) => a.currency === currency);
     return list.toSorted((a, b) => a.name.localeCompare(b.name));
-  }, [accounts, hideTrackedAccounts]);
+  }, [accounts, currency, hideTrackedAccounts]);
 
   const filteredOptions = useMemo(() => {
     const q = search.trim().toLowerCase();

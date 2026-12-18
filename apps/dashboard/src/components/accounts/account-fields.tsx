@@ -11,6 +11,7 @@ import {
   canFollowHousePrices,
 } from "@/lib/account-types";
 import { parseAmount } from "@/lib/csv";
+import { currencyDigits } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { accountSubtypeIcon } from "./account-icon";
@@ -42,7 +43,7 @@ export function useNewAccount(defaultCurrency: string, country?: string | null) 
   const [chosenCurrency, setCurrency] = useState<string | null>(null);
   const [showErrors, setShowErrors] = useState(false);
   const currency = chosenCurrency ?? defaultCurrency;
-  const amount = value.trim() === "" ? 0 : parseAmount(value);
+  const amount = value.trim() === "" ? 0 : parseAmount(value, { digits: currencyDigits(currency) });
   // What can follow a price by itself. Homes only where there are open figures for them.
   const followable =
     subtype === "crypto" ||

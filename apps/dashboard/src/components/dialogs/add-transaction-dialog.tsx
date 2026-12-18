@@ -23,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useDialog } from "@/hooks/useDialog";
 import { parseAmount } from "@/lib/csv";
 import { toDay } from "@/lib/date-range";
+import { currencyDigits } from "@/lib/money";
 import { useAccounts } from "@/lib/queries/useAccounts";
 import { useAddTransaction, useTransactionSearch } from "@/lib/queries/useTransactions";
 import { cn } from "@/lib/utils";
@@ -70,7 +71,8 @@ function TransactionForm({
     chosenAccountId ??
     (accounts.find((item) => item.subtype === "depository") ?? accounts.at(0))?.id;
   const account = accounts.find((item) => item.id === accountId);
-  const value = Math.abs(parseAmount(amount) ?? 0);
+  const digits = currencyDigits(account?.currency);
+  const value = Math.abs(parseAmount(amount, { digits }) ?? 0);
 
   // What the last payment to this merchant was filed under is the best guess.
   const { data: earlier, isPlaceholderData } = useTransactionSearch(
@@ -88,7 +90,7 @@ function TransactionForm({
     add.mutate(
       {
         account_id: account.id,
-        amount: (direction === "out" ? -value : value).toFixed(2),
+        amount: (direction === "out" ? -value : value).toFixed(digits),
         currency: account.currency,
         description: description.trim(),
         category_id: categoryId,

@@ -1,5 +1,5 @@
 import type { ListedTransaction } from "@guilders/api/types";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { useDialog } from "@/hooks/useDialog";
 import {
@@ -15,8 +15,19 @@ const rows = () => [...document.querySelectorAll<HTMLElement>("[data-transaction
 const idOf = (row: Element | null | undefined) =>
   Number(row?.closest<HTMLElement>("[data-transaction]")?.dataset.transaction) || null;
 
-type Selected = { list: string; ids: ReadonlySet<number>; everything: boolean };
-const NOTHING = { ids: new Set<number>() as ReadonlySet<number>, everything: false };
+type Selected = {
+  list: string;
+  ids: ReadonlySet<number>;
+  everything: boolean;
+  /** Where a range with Shift starts. */
+  anchor: number | null;
+};
+const nothingIn = (list: string): Selected => ({
+  list,
+  ids: new Set(),
+  everything: false,
+  anchor: null,
+});
 
 export type TransactionSelection = ReturnType<typeof useTransactionSelection>;
 
@@ -31,9 +42,9 @@ export function useTransactionSelection(
 ) {
   // A selection belongs to the list it was made in, however that list changes.
   const list = JSON.stringify(filters);
-  const [selected, setSelected] = useState<Selected>({ list, ids: new Set(), everything: false });
-  const { ids, everything } = selected.list === list ? selected : NOTHING;
-  const anchor = useRef<number | null>(null);
+  const [selected, setSelected] = useState(() => nothingIn(list));
+  if (selected.list !== list) setSelected(nothingIn(list));
+  const { ids, everything, anchor } = selected;
   const { change } = useChangeTransactions();
   const { mutate: remove } = useBulkDeleteTransactions();
   const { open: confirm } = useDialog("confirmation");
@@ -43,15 +54,12 @@ export function useTransactionSelection(
   const target: BulkTarget = everything ? { filter: filters } : { ids: [...ids] };
   const count = `${size.toLocaleString()} ${size === 1 ? "transaction" : "transactions"}`;
 
-  const clear = () => {
-    setSelected({ list, ids: new Set(), everything: false });
-    anchor.current = null;
-  };
-  const select = (next: Iterable<number>) => {
-    setSelected({ list, ids: new Set(next), everything: false });
+  const clear = () => setSelected(nothingIn(list));
+  const select = (next: Iterable<number>, from = anchor) => {
+    setSelected({ list, ids: new Set(next), everything: false, anchor: from });
   };
   const selectAll = () => {
-    if (coversLoaded && items.length < total) setSelected({ list, ids, everything: true });
+    if (coversLoaded && items.length < total) setSelected({ ...selected, everything: true });
     else select(items.map((item) => item.id));
   };
   const range = (from: number, to: number) => {
@@ -62,13 +70,12 @@ export function useTransactionSelection(
   };
   const toggle = (id: number, options: { range: boolean }) => {
     const current = everything ? new Set(items.map((item) => item.id)) : new Set(ids);
-    if (options.range && anchor.current != null) {
-      select([...current, ...range(anchor.current, id)]);
+    if (options.range && anchor != null) {
+      select([...current, ...range(anchor, id)]);
       return;
     }
     if (!current.delete(id)) current.add(id);
-    anchor.current = id;
-    select(current);
+    select(current, id);
   };
   const askToDelete = () =>
     confirm({
@@ -108,8 +115,8 @@ export function useTransactionSelection(
         next.querySelector<HTMLElement>("[data-row]")?.focus({ preventScroll: true });
         next.scrollIntoView({ block: "nearest" });
         if (event.shiftKey && currentId) {
-          anchor.current ??= currentId;
-          select(range(anchor.current, nextId));
+          const from = anchor ?? currentId;
+          select(range(from, nextId), from);
         }
         return true;
       }

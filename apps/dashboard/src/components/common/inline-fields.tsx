@@ -55,7 +55,7 @@ export function InlineNumber({
         )}
         onClick={() => {
           cancelled.current = false;
-          setDraft(value == null ? "" : decimals === 2 ? value.toFixed(2) : String(value));
+          setDraft(value == null ? "" : decimals <= 3 ? value.toFixed(decimals) : String(value));
         }}
       >
         <span className="sr-only">Change {label}: </span>
@@ -63,7 +63,7 @@ export function InlineNumber({
       </button>
     );
   }
-  const parsed = decimals === 2 ? parseAmount(draft) : parseQuantity(draft);
+  const parsed = decimals <= 3 ? parseAmount(draft, { digits: decimals }) : parseQuantity(draft);
   const isCleared = onClear != null && draft.trim() === "";
   const valid = isCleared || (parsed != null && (!positive || parsed > 0));
   return (

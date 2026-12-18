@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useDialog } from "@/hooks/useDialog";
 import { parseAmount } from "@/lib/csv";
+import { currencyDigits } from "@/lib/money";
 import { useAccount, useAddAccount } from "@/lib/queries/useAccounts";
 
 export function AddHoldingDialog() {
@@ -60,7 +61,7 @@ function HoldingForm({
 
   const build = (): CreateAccount | null => {
     if (kind === "investment") return holding.submit(accountId);
-    const amount = parseAmount(cash);
+    const amount = parseAmount(cash, { digits: currencyDigits(currency) });
     setCashError(amount == null);
     if (amount == null) return null;
     return {

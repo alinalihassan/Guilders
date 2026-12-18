@@ -25,6 +25,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { useDialog } from "@/hooks/useDialog";
 import { formatDay } from "@/lib/date-range";
 import { isDateOnlyTimestamp, useFormattedTime } from "@/lib/format-time";
+import { currencyDigits } from "@/lib/money";
 import { useAccounts } from "@/lib/queries/useAccounts";
 import { useCategories } from "@/lib/queries/useCategories";
 import { useFiles } from "@/lib/queries/useFiles";
@@ -178,6 +179,7 @@ function Details({ initial, onClose }: { initial: Transaction; onClose: () => vo
             <InlineNumber
               value={amount}
               label={`the amount in ${transaction.currency}`}
+              decimals={currencyDigits(transaction.currency)}
               onSave={(value) => save({ amount: String(value) })}
               className="-mx-2"
             >
@@ -250,6 +252,7 @@ function Details({ initial, onClose }: { initial: Transaction; onClose: () => vo
               <AccountSelector
                 className={QUIET}
                 value={transaction.account_id}
+                currency={transaction.currency}
                 onChange={(account_id) => save({ account_id })}
               />
             )}

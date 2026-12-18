@@ -249,15 +249,19 @@ export type DecimalMark = "," | ".";
 
 /**
  * Reads an amount of money as people and banks write it. With a single separator and exactly three
- * digits after it, "1.234" and "1,234" are both a thousand; give the mark when it is known.
+ * digits after it, "1.234" and "1,234" are both a thousand, unless the currency has three `digits`
+ * after the mark. Give the mark itself when it is known.
  */
-export function parseAmount(value: string, decimal?: DecimalMark): number | null {
+export function parseAmount(
+  value: string,
+  { decimal, digits = 2 }: { decimal?: DecimalMark; digits?: number } = {},
+): number | null {
   let text = value.trim().replace(/[\u2212\u2013]/g, "-");
   if (!/\d/.test(text)) return null;
   const negative = /^\(.*\)$/.test(text) || /^[^\d]*-/.test(text) || /-\s*$/.test(text);
   text = text.replace(/\p{Sc}|\b[A-Za-z]{3}\b|[\s'()+-]/gu, "");
   if (!/^[\d.,]+$/.test(text)) return null;
-  const mark = decimal ?? decimalMark(text);
+  const mark = decimal ?? decimalMark(text, digits);
   text = [...text].filter((char) => /\d/.test(char) || char === mark).join("");
   const amount = Number(text.replace(",", "."));
   return Number.isFinite(amount) ? (negative ? -amount : amount) : null;
@@ -265,24 +269,31 @@ export function parseAmount(value: string, decimal?: DecimalMark): number | null
 
 /** How many of something. Nobody groups these, so any single separator is a decimal one. */
 export function parseQuantity(value: string): number | null {
-  const marks = value.match(/[.,]/g) ?? [];
-  return parseAmount(value, marks.length === 1 ? (marks[0] as DecimalMark) : undefined);
+  return parseAmount(value, { digits: 3 });
 }
 
-/** What separates the cents, if this number tells. "1.234" doesn't. */
-function decimalMark(text: string): DecimalMark | null {
+/** What separates the cents, if this number tells. "1.234" doesn't, except where cents are three. */
+function decimalMark(text: string, digits: number): DecimalMark | null {
   const marks = text.match(/[.,]/g) ?? [];
   const last = marks.at(-1) as DecimalMark | undefined;
   if (!last) return null;
   if (marks.some((mark) => mark !== last)) return last;
-  return marks.length === 1 && !/^[1-9]\d{0,2}[.,]\d{3}$/.test(text) ? last : null;
+  if (marks.length > 1) return null;
+  return digits === 3 || !/^[1-9]\d{0,2}[.,]\d{3}$/.test(text) ? last : null;
 }
 
 /** A whole column tells more than one cell: next to "12,50", "1.200" is a thousand. */
-function columnMark(table: CsvTable, columns: (number | null)[]): DecimalMark | undefined {
+function columnMark(
+  table: CsvTable,
+  columns: (number | null)[],
+  digits: number,
+): DecimalMark | undefined {
   for (const row of table.rows) {
     for (const column of columns) {
-      const mark = decimalMark((column == null ? "" : (row[column] ?? "")).replace(/[^\d.,]/g, ""));
+      const mark = decimalMark(
+        (column == null ? "" : (row[column] ?? "")).replace(/[^\d.,]/g, ""),
+        digits,
+      );
       if (mark) return mark;
     }
   }
@@ -313,11 +324,13 @@ const NOT_SETTLED = /^(reverted|declined|failed|cancelled|canceled|pending)$/i;
 export function readStatement(
   table: CsvTable,
   mapping: ColumnMapping,
-  flipSigns = false,
+  { flipSigns = false, digits = 2 }: { flipSigns?: boolean; digits?: number } = {},
 ): ParsedStatement {
   const cell = (row: string[], index: number | null) => (index == null ? "" : (row[index] ?? ""));
   const order = detectDateOrder(table.rows.map((row) => cell(row, mapping.date)));
-  const mark = columnMark(table, [mapping.amount, mapping.debit, mapping.credit]);
+  const decimal = columnMark(table, [mapping.amount, mapping.debit, mapping.credit], digits);
+  const readAmount = (text: string) => parseAmount(text, { decimal, digits });
+  const scale = 10 ** digits;
   const status = table.headers.findIndex((header) => /^(state|status)$/i.test(header));
   const rows: ParsedRow[] = [];
   const skipped: ParsedStatement["skipped"] = [];
@@ -330,11 +343,11 @@ export function readStatement(
 
     let amount: number | null;
     if (mapping.debit != null && mapping.credit != null) {
-      const out = parseAmount(cell(row, mapping.debit), mark);
-      const back = parseAmount(cell(row, mapping.credit), mark);
+      const out = readAmount(cell(row, mapping.debit));
+      const back = readAmount(cell(row, mapping.credit));
       amount = out == null && back == null ? null : Math.abs(back ?? 0) - Math.abs(out ?? 0);
     } else {
-      amount = parseAmount(cell(row, mapping.amount), mark);
+      amount = readAmount(cell(row, mapping.amount));
       if (amount != null && mapping.direction != null) {
         const isOut = MONEY_OUT.test(cell(row, mapping.direction));
         amount = isOut ? -Math.abs(amount) : Math.abs(amount);
@@ -346,7 +359,7 @@ export function readStatement(
 
     rows.push({
       date,
-      amount: Math.round(amount * 100) / 100,
+      amount: Math.round(amount * scale) / scale,
       description:
         cell(row, mapping.description).replace(/\s+/g, " ").slice(0, 1000) || "No description",
     });

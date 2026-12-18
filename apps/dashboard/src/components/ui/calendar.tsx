@@ -5,6 +5,7 @@ import { type ChevronProps, type DayButtonProps, DayPicker } from "react-day-pic
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+const DAY_NAME = new Intl.DateTimeFormat("en-GB", { dateStyle: "full" });
 const arrow = cn(buttonVariants({ variant: "ghost" }), "size-8 p-0 aria-disabled:opacity-50");
 
 /** One month to pick a day from, with weeks that start on Monday like the rest of the app. */
@@ -13,6 +14,7 @@ function Calendar({ className, classNames, ...props }: React.ComponentProps<type
     <DayPicker
       showOutsideDays
       weekStartsOn={1}
+      labels={{ labelDayButton: (date) => DAY_NAME.format(date) }}
       className={cn("w-fit p-3", className)}
       classNames={{
         months: "relative",

@@ -7,11 +7,8 @@ type Names = {
 
 const TYPES = { standard: "", transfer: "Transfer", refund: "Money back" } as const;
 
-/** Two decimals like money, more only when they mean something. */
-const decimals = (amount: string) =>
-  Number(amount)
-    .toFixed(4)
-    .replace(/0{1,2}$/, "");
+/** Two decimals like money, or four. Three would look like thousands to whatever reads it. */
+const decimals = (amount: string) => Number(amount).toFixed(4).replace(/00$/, "");
 
 function cell(text: string): string {
   // A spreadsheet runs text that starts like this as a formula, and bank text is written by others.

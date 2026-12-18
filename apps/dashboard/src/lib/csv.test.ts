@@ -25,6 +25,19 @@ describe("readStatement", () => {
     expect(exact.rows.map((row) => row.amount)).toEqual([-1.2, -12.5]);
   });
 
+  it("reads three decimals as such in a currency that has them", () => {
+    const table = parseCsv(
+      "Date,Amount,Description\n2026-12-01,-3.250,Tea\n2026-12-02,12.500,Back",
+    );
+    const amounts = (digits: number) =>
+      readStatement(table, detectColumns(table), { digits }).rows.map((row) => row.amount);
+    expect(amounts(3)).toEqual([-3.25, 12.5]);
+    expect(amounts(2)).toEqual([-3250, 12500]);
+    expect(parseAmount("12.500", { digits: 3 })).toBe(12.5);
+    expect(parseAmount("1,234.500", { digits: 3 })).toBe(1234.5);
+    expect(parseAmount("1.234.500", { digits: 3 })).toBe(1234500);
+  });
+
   it("reads an ING export with Af/Bij and decimal commas", () => {
     const { rows } = read(
       [

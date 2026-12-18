@@ -26,6 +26,7 @@ export function DayField({
         </button>
       </PopoverTrigger>
       <PopoverContent
+        aria-label="Choose a date"
         className="w-auto p-0"
         align="start"
         onOpenAutoFocus={(event) => {
