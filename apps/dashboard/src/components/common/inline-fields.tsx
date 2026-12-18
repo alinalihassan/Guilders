@@ -48,7 +48,6 @@ export function InlineNumber({
     return (
       <button
         type="button"
-        aria-label={`Change ${label}`}
         className={cn(
           shape,
           "hover:bg-muted focus-visible:ring-ring cursor-text text-left focus-visible:ring-2",
@@ -59,6 +58,7 @@ export function InlineNumber({
           setDraft(value == null ? "" : decimals === 2 ? value.toFixed(2) : String(value));
         }}
       >
+        <span className="sr-only">Change {label}: </span>
         {children}
       </button>
     );

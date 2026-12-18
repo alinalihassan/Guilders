@@ -325,7 +325,7 @@ function CalendarDay({
           isToday
             ? "bg-primary text-primary-foreground font-medium"
             : isPast
-              ? "text-muted-foreground/70"
+              ? "text-muted-foreground"
               : "text-foreground",
         )}
       >

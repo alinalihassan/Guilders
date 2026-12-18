@@ -65,6 +65,8 @@ export function TransactionList({
   const accountById = new Map(accounts?.map((account) => [account.id, account]));
   const categoryById = new Map(categories?.map((category) => [category.id, category]));
   const groups = groupByDay(items);
+  // Inside a panel, the panel's own title comes first.
+  const Heading = selection ? "h2" : "h3";
 
   return (
     <div className="grid grid-cols-1 gap-3">
@@ -82,7 +84,7 @@ export function TransactionList({
               }
             }
           >
-            <h3
+            <Heading
               className={cn(
                 "text-muted-foreground flex items-center justify-between px-2 py-1.5 text-xs font-medium",
                 selection && "bg-background/95 sticky top-14 z-10 backdrop-blur md:pl-8",
@@ -92,7 +94,7 @@ export function TransactionList({
               {total && (
                 <Money value={total.value} currency={total.currency} className="font-normal" />
               )}
-            </h3>
+            </Heading>
             {group.items.map((item) => (
               <TransactionRow
                 key={item.id}
@@ -257,7 +259,7 @@ function TransactionRow({
 
 export function TransactionListSkeleton({ rows = 6 }: { rows?: number }) {
   return (
-    <div aria-busy aria-label="Loading transactions">
+    <div role="status" aria-busy aria-label="Loading transactions">
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex items-center gap-3 py-2">
           <Skeleton className="size-9 rounded-full" />

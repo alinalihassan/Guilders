@@ -71,6 +71,7 @@ export function AccountSelector({
           type="button"
           variant="outline"
           role="combobox"
+          aria-label={`Account: ${selectedAccount?.name ?? placeholder}`}
           aria-expanded={open}
           disabled={disabled}
           className={cn(

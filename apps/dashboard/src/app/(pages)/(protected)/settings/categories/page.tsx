@@ -116,7 +116,7 @@ function Budget({ category, currency }: { category: Category; currency: string }
             <span className="text-muted-foreground"> a month</span>
           </>
         ) : (
-          <span className="text-muted-foreground opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-60">
+          <span className="text-muted-foreground opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
             Add a budget
           </span>
         )}

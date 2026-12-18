@@ -71,6 +71,7 @@ export function TagSelector({
           type="button"
           variant="outline"
           role="combobox"
+          aria-label={`Tags: ${selectedTags.map((tag) => tag.name).join(", ") || placeholder}`}
           aria-expanded={open}
           disabled={disabled}
           className={cn(

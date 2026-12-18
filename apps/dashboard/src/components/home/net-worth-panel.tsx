@@ -31,26 +31,27 @@ export function NetWorthPanel() {
       currency={currency}
       caption="net worth"
     >
-      <dl className="mt-5 grid grid-cols-2 gap-4 border-t pt-5 sm:flex sm:gap-0">
+      <ul className="mt-5 grid grid-cols-2 gap-4 border-t pt-5 sm:flex sm:gap-0">
         {groups.map((group) => (
-          <Link
-            key={group.key}
-            to="/accounts"
-            className="focus-visible:ring-ring group rounded-md outline-none focus-visible:ring-2 sm:flex-1"
-          >
-            <dt className="text-muted-foreground flex items-center gap-2 text-sm group-hover:underline">
-              <span className={cn("size-2 rounded-full", GROUP_COLORS[group.key])} />
-              {group.label}
-            </dt>
-            <dd className="mt-1">
-              <Money value={group.total} currency={currency} className="font-medium" />
-              <span className="text-muted-foreground block text-xs">
-                {owned > 0 && `${formatPercent(group.total / owned)} of what you own`}
+          <li key={group.key} className="sm:flex-1">
+            <Link
+              to="/accounts"
+              className="focus-visible:ring-ring group block rounded-md outline-none focus-visible:ring-2"
+            >
+              <span className="text-muted-foreground flex items-center gap-2 text-sm group-hover:underline">
+                <span className={cn("size-2 rounded-full", GROUP_COLORS[group.key])} />
+                {group.label}
               </span>
-            </dd>
-          </Link>
+              <span className="mt-1 block">
+                <Money value={group.total} currency={currency} className="font-medium" />
+                <span className="text-muted-foreground block text-xs">
+                  {owned > 0 && `${formatPercent(group.total / owned)} of what you own`}
+                </span>
+              </span>
+            </Link>
+          </li>
         ))}
-      </dl>
+      </ul>
     </BalancePanel>
   );
 }

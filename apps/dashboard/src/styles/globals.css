@@ -201,3 +201,8 @@
     }
   }
 }
+
+/* Red that fills a button is too dark to read as small text on a dark page. */
+.dark .text-destructive {
+  color: hsl(4 78% 70%);
+}

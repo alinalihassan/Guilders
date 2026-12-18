@@ -76,6 +76,7 @@ export function MerchantSelector({
           type="button"
           variant="outline"
           role="combobox"
+          aria-label={`Merchant: ${selectedMerchant?.name ?? placeholder}`}
           aria-expanded={open}
           disabled={disabled}
           className={cn(

@@ -45,6 +45,7 @@ export function CategorySelector({
         type="button"
         variant="outline"
         role="combobox"
+        aria-label={`Category: ${selected?.name ?? placeholder}`}
         data-category
         disabled={disabled}
         className={cn(
