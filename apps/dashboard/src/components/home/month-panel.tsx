@@ -7,10 +7,19 @@ import { Money } from "@/components/common/money";
 import { Panel } from "@/components/common/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDialog } from "@/hooks/useDialog";
-import { formatMonth, fromDay, monthRange, monthSoFar, presetRange, today } from "@/lib/date-range";
+import {
+  formatDay,
+  formatMonth,
+  fromDay,
+  monthRange,
+  monthSoFar,
+  presetRange,
+  today,
+} from "@/lib/date-range";
 import { useCategories } from "@/lib/queries/useCategories";
-import { useBudgets, useCashFlow, useSpendingPace } from "@/lib/queries/useInsights";
+import { useBudgets, useCashFlow, useRecurring, useSpendingPace } from "@/lib/queries/useInsights";
 import { NO_CATEGORY } from "@/lib/queries/useTransactions";
+import { expectedIncome } from "@/lib/recurring";
 
 import { BudgetList } from "./budget-list";
 
@@ -26,6 +35,7 @@ export function MonthPanel() {
   const { data: pace } = useSpendingPace(month);
   const { data: budgets } = useBudgets(month);
   const { data: categories } = useCategories();
+  const { data: recurring } = useRecurring();
   const { open: openImport } = useDialog("import");
 
   if (year.isLoading || (month && !data)) {
@@ -49,12 +59,14 @@ export function MonthPanel() {
   const top = data.spending_categories.filter((item) => item.amount > 0).slice(0, 4);
   const largest = top[0]?.amount ?? 1;
   const range = monthRange(month);
+  const isNow = month === thisMonth;
+  const coming = isNow ? expectedIncome(recurring ?? [], data.currency) : null;
   // The first days of a month are often still empty. A whole month without anything is not.
   const isBehind = daysSince(monthRange(month).to) > MAX_QUIET_DAYS;
 
   return (
     <Panel
-      title={month === thisMonth ? "This month" : formatMonth(month)}
+      title={isNow ? "This month" : formatMonth(month)}
       action={
         <Link
           to="/analysis"
@@ -82,16 +94,22 @@ export function MonthPanel() {
             <Money value={data.income} currency={data.currency} cents="auto" /> in
           </>
         ) : (
-          "Nothing came in"
+          `Nothing came in${coming?.amount ? " yet" : ""}`
         )}
         , <Money value={data.spending} currency={data.currency} cents="auto" /> out
+        {coming && coming.amount > 0 && (
+          <>
+            . <Money value={coming.amount} currency={data.currency} cents="auto" /> is expected{" "}
+            {coming.days.length === 1 ? `on ${formatDay(coming.days[0]!)}` : "before it ends"}.
+          </>
+        )}
       </p>
       {pace && data.spending > 0 && <PaceChart pace={pace} month={month} />}
       {budgets?.budgets.length ? (
         <BudgetList
           budgets={budgets}
           range={range}
-          daysGone={month === thisMonth ? Number(today().slice(8)) / Number(range.to.slice(8)) : 1}
+          daysGone={isNow ? Number(today().slice(8)) / Number(range.to.slice(8)) : 1}
         />
       ) : (
         <ul className="mt-4 grid gap-1">
