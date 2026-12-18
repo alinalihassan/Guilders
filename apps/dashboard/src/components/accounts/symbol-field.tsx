@@ -12,8 +12,13 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatPercent } from "@/lib/money";
-import { useSymbolSearch } from "@/lib/queries/useMarket";
+import { formatPercent, formatUnits, shortAddress } from "@/lib/money";
+import {
+  isWalletAddress,
+  useSymbolSearch,
+  useWallet,
+  type WalletSymbol,
+} from "@/lib/queries/useMarket";
 import { cn } from "@/lib/utils";
 
 import { AccountIcon } from "./account-icon";
@@ -24,6 +29,8 @@ const TYPE_LABEL = { stock: "Stock", fund: "Fund", crypto: "Crypto", property: "
 export function SymbolField({
   value,
   onChange,
+  wallet,
+  onWallet,
   quote,
   isLoadingQuote,
   only,
@@ -31,6 +38,9 @@ export function SymbolField({
 }: {
   value: MarketSymbol | null;
   onChange: (symbol: MarketSymbol | null) => void;
+  /** The address behind the value, when it was found by one. */
+  wallet?: string | null;
+  onWallet: (wallet: WalletSymbol, address: string) => void;
   quote: Quote | undefined;
   isLoadingQuote: boolean;
   /** Leave out to find anything. */
@@ -39,6 +49,8 @@ export function SymbolField({
 }) {
   const [search, setSearch] = useState("");
   const { data: found, isFetching, isError } = useSymbolSearch(search);
+  const isAddress = only !== "stock" && isWalletAddress(search);
+  const lookup = useWallet(isAddress ? search : "");
 
   if (value) {
     return (
@@ -47,7 +59,9 @@ export function SymbolField({
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{value.name}</p>
           <p className="text-muted-foreground truncate text-xs">
-            {[value.symbol, value.exchange ?? TYPE_LABEL[value.type]].join(" · ")}
+            {wallet
+              ? shortAddress(wallet)
+              : [value.symbol, value.exchange ?? TYPE_LABEL[value.type]].join(" · ")}
           </p>
         </div>
         <div className="text-right text-sm">
@@ -76,9 +90,9 @@ export function SymbolField({
     );
   }
 
-  const results = (found ?? []).filter(
-    (item) => !only || (only === "crypto") === (item.type === "crypto"),
-  );
+  const results = isAddress
+    ? []
+    : (found ?? []).filter((item) => !only || (only === "crypto") === (item.type === "crypto"));
   return (
     <Command
       shouldFilter={false}
@@ -88,11 +102,34 @@ export function SymbolField({
         autoFocus={autoFocus}
         value={search}
         onValueChange={setSearch}
-        placeholder={only === "crypto" ? "Bitcoin, ETH…" : "Apple, VWCE or an ISIN"}
+        placeholder={
+          only === "crypto" ? "Bitcoin, ETH or a wallet address" : "Apple, VWCE or an ISIN"
+        }
         aria-label={only === "crypto" ? "Find a coin" : "Find a stock or fund"}
       />
       <CommandList className="h-56 max-h-none p-1.5">
-        {search.trim() && !results.length && (
+        {isAddress &&
+          (lookup.data ? (
+            <CommandItem
+              value={search.trim()}
+              onSelect={() => {
+                onWallet(lookup.data, search.trim());
+                setSearch("");
+              }}
+              className="gap-3 py-2"
+            >
+              <SymbolLogo symbol={lookup.data} className="size-8" />
+              <span className="min-w-0 flex-1 truncate">{lookup.data.name}</span>
+              <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+                {formatUnits(lookup.data.units)} {lookup.data.symbol}
+              </span>
+            </CommandItem>
+          ) : (
+            <CommandEmpty className="text-muted-foreground px-6 py-16 text-center text-sm">
+              {lookup.isError ? lookup.error.message : "Looking into the wallet…"}
+            </CommandEmpty>
+          ))}
+        {search.trim() && !isAddress && !results.length && (
           <CommandEmpty className="text-muted-foreground px-6 py-16 text-center text-sm">
             {isFetching
               ? "Searching…"
@@ -102,10 +139,10 @@ export function SymbolField({
           </CommandEmpty>
         )}
         {!search.trim() && (
-          <p className="text-muted-foreground flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-sm">
+          <p className="text-muted-foreground flex h-52 flex-col items-center justify-center gap-2 px-6 text-center text-sm">
             <Search className="size-5 opacity-60" />
             {only === "crypto"
-              ? "Pick a coin and its value follows the market."
+              ? "Pick a coin, or paste the public address of a wallet to follow what's in it."
               : "Search by name, ticker or ISIN. The value follows the market."}
           </p>
         )}

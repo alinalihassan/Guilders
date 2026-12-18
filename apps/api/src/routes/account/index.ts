@@ -15,11 +15,13 @@ import {
 } from "../../lib/holdings";
 import { documented, idParamSchema, jsonError, successSchema, validate } from "../../lib/http";
 import { filterLockedUpdate } from "../../lib/locked-attributes";
+import { getCoinQuote } from "../../lib/market";
 import { deliverUserWebhookEvents } from "../../lib/user-webhooks";
+import { readWallet, type Wallet } from "../../lib/wallets";
 import { requireAuth, type AuthEnv } from "../../middleware/auth";
 import { errorSchema } from "../../utils/error";
 import {
-  createAccountSchema,
+  createAccountBodySchema,
   dateRangeQuerySchema,
   subtypeToType,
   updateAccountSchema,
@@ -79,11 +81,16 @@ export const accountRoutes = new Hono<AuthEnv>()
       tags: ["Accounts"],
       summary: "Create account",
       description: "Create a new account with auto-calculated type from subtype",
-      responses: { 200: selectAccountSchema, 404: errorSchema, 500: errorSchema },
+      responses: {
+        200: selectAccountSchema,
+        400: errorSchema,
+        404: errorSchema,
+        500: errorSchema,
+      },
     }),
-    validate("json", createAccountSchema),
+    validate("json", createAccountBodySchema),
     async (c) => {
-      const body = c.req.valid("json");
+      const { wallet_address: address, ...body } = c.req.valid("json");
       const user = c.get("user");
       const db = c.get("db");
 
@@ -95,6 +102,22 @@ export const accountRoutes = new Hono<AuthEnv>()
         }
       }
 
+      let wallet: Wallet | null = null;
+      if (address) {
+        try {
+          wallet = await readWallet(address);
+        } catch (error) {
+          console.warn("[wallets]", error instanceof Error ? error.message : error);
+          return jsonError(c, 500, "That network can't be reached right now. Try again later.");
+        }
+        if (!wallet) return jsonError(c, 400, "This isn't a Bitcoin, Ethereum or Solana address");
+        const quote = await getCoinQuote(wallet.coin, body.currency);
+        if (!quote) return jsonError(c, 500, "Prices can't be reached right now. Try again later.");
+        body.units = wallet.units.toFixed(8);
+        body.ticker = quote.symbol;
+        body.currency = quote.currency;
+      }
+
       let value = parseFloat((await pricedValue(db, body)) ?? body.value?.toString() ?? "0");
       if (type === AccountTypeEnum.liability && value > 0) {
         value = -value;
@@ -104,6 +127,7 @@ export const accountRoutes = new Hono<AuthEnv>()
         .insert(account)
         .values({
           ...body,
+          provider_account_id: wallet?.reference,
           user_id: user.id,
           type: type as AccountTypeEnum,
           value: value.toString(),

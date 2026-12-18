@@ -54,6 +54,11 @@ export function formatUnits(units: number): string {
   return new Intl.NumberFormat(undefined, { maximumFractionDigits: 8 }).format(units);
 }
 
+/** Enough of a wallet address to recognise it by. */
+export function shortAddress(address: string): string {
+  return `${address.slice(0, 6)}…${address.slice(-4)}`;
+}
+
 export function formatPercent(ratio: number): string {
   if (!Number.isFinite(ratio)) return "";
   const percent = Math.abs(ratio) * 100;

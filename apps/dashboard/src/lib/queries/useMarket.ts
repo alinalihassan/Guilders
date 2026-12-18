@@ -21,11 +21,33 @@ export function useSymbolSearch(text: string) {
   return useQuery({
     queryKey: ["market", "search", q.toLowerCase()],
     queryFn: async () => rpcJson<MarketSymbol[]>(await api.market.search.$get({ query: { q } })),
-    enabled: q.length > 0,
+    enabled: q.length > 0 && !ADDRESS.test(q),
     placeholderData: keepPreviousData,
     staleTime: 60 * 60 * 1000,
     retry: false,
   });
+}
+
+/** Looks like a public address rather than the name of something. */
+const ADDRESS = /^(0x[0-9a-f]{40}|bc1[a-z0-9]{11,71}|[1-9A-HJ-NP-Za-km-z]{26,44})$/i;
+
+export type WalletSymbol = MarketSymbol & { units: number };
+
+/** What a public wallet address holds. Off while the text isn't an address. */
+export function useWallet(text: string) {
+  const address = useSettled(text.trim());
+  return useQuery({
+    queryKey: ["market", "wallet", address],
+    queryFn: async () =>
+      rpcJson<WalletSymbol>(await api.market.wallet.$get({ query: { address } })),
+    enabled: ADDRESS.test(address),
+    staleTime: 60 * 1000,
+    retry: false,
+  });
+}
+
+export function isWalletAddress(text: string): boolean {
+  return ADDRESS.test(text.trim());
 }
 
 export function useQuote(item: Pick<MarketSymbol, "symbol" | "type"> | null, currency?: string) {

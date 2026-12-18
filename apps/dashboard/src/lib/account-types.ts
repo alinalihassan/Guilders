@@ -60,3 +60,9 @@ export function accountSource(account: {
     ? institution
     : accountSubtypeLabels[account.subtype as AccountSubtype];
 }
+
+/** The public address behind an account that follows a crypto wallet. */
+export function walletAddress(account: { provider_account_id: string | null }): string | null {
+  const reference = account.provider_account_id;
+  return reference?.startsWith("wallet:") ? reference.slice(reference.lastIndexOf(":") + 1) : null;
+}

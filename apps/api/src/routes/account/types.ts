@@ -28,6 +28,14 @@ export const createAccountSchema = insertAccountSchema.omit({
   institution_connection_id: true,
   provider_account_id: true,
 });
+export const createAccountBodySchema = createAccountSchema.extend({
+  wallet_address: z
+    .string()
+    .trim()
+    .max(100)
+    .optional()
+    .describe("Public Bitcoin, Ethereum or Solana address. Its balance is kept up to date"),
+});
 export const updateAccountSchema = createAccountSchema.omit({ parent: true }).partial();
 
 export type Account = DbAccount & {
@@ -49,9 +57,9 @@ export type CreateAccount = Omit<
   | "locked_attributes"
   | "institution_connection_id"
   | "provider_account_id"
->;
+> & { wallet_address?: string };
 
-export type UpdateAccount = Partial<CreateAccount>;
+export type UpdateAccount = Partial<Omit<CreateAccount, "wallet_address">>;
 
 export const dateRangeQuerySchema = z.object({
   from: z.iso.date().optional(),

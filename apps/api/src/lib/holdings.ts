@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, isNotNull, gt } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, isNotNull, gt, like } from "drizzle-orm";
 
 import { type Account, account } from "../db/schema/accounts";
 import { AccountSubtypeEnum } from "../db/schema/enums";
@@ -7,9 +7,11 @@ import { convertAmount } from "./balance-history";
 import { todayUtcDate } from "./calendar-dates";
 import type { Database } from "./db";
 import { getQuote, getQuotes, type Quote } from "./market";
+import { readWallet, walletAddress } from "./wallets";
 
 /** Symbols refreshed in one run. The ones waiting longest go first, so every one gets a turn. */
 const SYMBOLS_PER_RUN = 40;
+const WALLETS_PER_RUN = 40;
 
 /** Converts between currencies with the newest rates there are. */
 async function latestConverter(db: Database, currencies: string[]) {
@@ -119,6 +121,30 @@ export async function refreshParentValue(
       updated_at: new Date(),
     })
     .where(eq(account.id, parentId));
+}
+
+/** Looks up what is in the wallets people follow, the ones waiting longest first. */
+export async function refreshWallets(db: Database): Promise<void> {
+  const wallets = await db
+    .select({ id: account.id, reference: account.provider_account_id, units: account.units })
+    .from(account)
+    .where(
+      and(isNull(account.institution_connection_id), like(account.provider_account_id, "wallet:%")),
+    )
+    .orderBy(asc(account.updated_at))
+    .limit(WALLETS_PER_RUN);
+  for (const item of wallets) {
+    try {
+      const wallet = await readWallet(walletAddress(item.reference)!);
+      if (!wallet || wallet.units === Number(item.units)) continue;
+      await db
+        .update(account)
+        .set({ units: wallet.units.toFixed(8), ...(wallet.units === 0 && { value: "0" }) })
+        .where(eq(account.id, item.id));
+    } catch (error) {
+      console.warn("[wallets] skipped", error instanceof Error ? error.message : error);
+    }
+  }
 }
 
 /** Bring holdings people keep themselves up to today's prices. */

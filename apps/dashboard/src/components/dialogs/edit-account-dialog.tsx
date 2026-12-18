@@ -1,5 +1,5 @@
 import type { Account, UpdateAccount } from "@guilders/api/types";
-import { Trash2 } from "lucide-react";
+import { Copy, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { AccountIcon } from "@/components/accounts/account-icon";
@@ -24,8 +24,9 @@ import {
   type AccountSubtype,
   accountSubtypeLabels,
   accountSubtypes,
+  walletAddress,
 } from "@/lib/account-types";
-import { formatUnits } from "@/lib/money";
+import { formatUnits, shortAddress } from "@/lib/money";
 import { useAccount, useUpdateAccount } from "@/lib/queries/useAccounts";
 import { useFiles } from "@/lib/queries/useFiles";
 import { fetchHousePrices } from "@/lib/queries/useMarket";
@@ -62,7 +63,8 @@ function Details({ initial, onClose }: { initial: Account; onClose: () => void }
   // A bank decides everything but the notes.
   const isSynced = !!account.institution_connection_id;
   const isHouse = !!account.ticker?.startsWith("CBS:");
-  const isHolding = !isHouse && !!account.ticker && Number(account.units) > 0;
+  const wallet = walletAddress(account);
+  const isHolding = !isHouse && !!account.ticker && (!!wallet || Number(account.units) > 0);
   const canFollowHomes =
     isHouse || (account.subtype === "property" && account.currency === "EUR" && !isSynced);
   const { data: user } = useUser();
@@ -115,13 +117,15 @@ function Details({ initial, onClose }: { initial: Account; onClose: () => void }
         <p className="text-muted-foreground mt-1 text-sm">
           {isSynced
             ? "Kept up to date by the connection"
-            : isHolding
-              ? "Follows the market price"
-              : holdsOthers
-                ? "The total of what's in it"
-                : isHouse
-                  ? "An estimate. Click it if you know better"
-                  : "Click the amount to change it"}
+            : wallet
+              ? "Follows the wallet and the market price"
+              : isHolding
+                ? "Follows the market price"
+                : holdsOthers
+                  ? "The total of what's in it"
+                  : isHouse
+                    ? "An estimate. Click it if you know better"
+                    : "Click the amount to change it"}
         </p>
 
         <div className="mt-6 grid gap-0.5">
@@ -135,7 +139,30 @@ function Details({ initial, onClose }: { initial: Account; onClose: () => void }
               />
             </InlineField>
           )}
-          {isHolding && !isSynced && (
+          {wallet && (
+            <InlineField label="Wallet">
+              <button
+                type="button"
+                title="Copy the address"
+                className="hover:bg-muted focus-visible:ring-ring flex h-9 w-fit cursor-pointer items-center gap-2 rounded-md px-2 text-sm outline-none focus-visible:ring-2"
+                onClick={() =>
+                  navigator.clipboard.writeText(wallet).then(
+                    () => toast.success("Address copied"),
+                    () => toast.error("The address couldn't be copied"),
+                  )
+                }
+              >
+                {shortAddress(wallet)}
+                <Copy className="text-muted-foreground size-3.5" />
+              </button>
+            </InlineField>
+          )}
+          {wallet && (
+            <InlineField label="Units">
+              <span className="px-2 text-sm">{formatUnits(units)}</span>
+            </InlineField>
+          )}
+          {isHolding && !isSynced && !wallet && (
             <InlineField label="Units">
               <InlineNumber
                 value={units}

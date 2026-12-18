@@ -8,7 +8,8 @@ import {
   houseRegions,
 } from "../../lib/house-prices";
 import { documented, jsonError, validate } from "../../lib/http";
-import { getCoinQuote, getQuote, searchSymbols } from "../../lib/market";
+import { getCoinQuote, getQuote, searchSymbols, symbolLogo } from "../../lib/market";
+import { readWallet } from "../../lib/wallets";
 import { requireAuth, type AuthEnv } from "../../middleware/auth";
 import { errorSchema } from "../../utils/error";
 
@@ -30,6 +31,9 @@ const marketSymbolSchema = z.object({
   type: symbolType,
   logo_url: z.string(),
 });
+
+/** The coin in the wallet, ready to ask prices for, and how much of it there is. */
+const walletSchema = marketSymbolSchema.extend({ units: z.number() });
 
 const quoteSchema = z.object({
   symbol: z.string(),
@@ -88,6 +92,37 @@ export const marketRoutes = new Hono<AuthEnv>()
       const known = await c.get("db").query.currency.findFirst({ where: { code: quote.currency } });
       if (!known) return jsonError(c, 404, `Prices in ${quote.currency} aren't supported yet`);
       return c.json(quote, 200);
+    },
+  )
+  .get(
+    "/wallet",
+    documented({
+      tags: ["Market"],
+      summary: "Look up a wallet",
+      description:
+        "What a public Bitcoin, Ethereum or Solana address holds. Only the address is sent to that network.",
+      responses: { 200: walletSchema, 404: errorSchema, 500: errorSchema },
+    }),
+    validate("query", z.object({ address: z.string().trim().min(1).max(100) })),
+    async (c) => {
+      try {
+        const wallet = await readWallet(c.req.valid("query").address);
+        if (!wallet) return jsonError(c, 404, "Not an address we know");
+        return c.json(
+          {
+            symbol: wallet.coin,
+            name: `${wallet.name} wallet`,
+            exchange: null,
+            type: "crypto" as const,
+            logo_url: symbolLogo(wallet.coin, "crypto"),
+            units: wallet.units,
+          },
+          200,
+        );
+      } catch (error) {
+        console.warn("[wallets]", error instanceof Error ? error.message : error);
+        return jsonError(c, 500, "That network can't be reached right now");
+      }
     },
   )
   .get(

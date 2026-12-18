@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createDb } from "../../src/lib/db";
-import { refreshHoldingPrices } from "../../src/lib/holdings";
+import { refreshHoldingPrices, refreshWallets } from "../../src/lib/holdings";
 import { authedFetch, createTestUserWithAccount, resetTestDb, uniqueTestEmail } from "../helpers";
 
 type Account = { id: number; value: string; cost: string | null; parent: number | null };
@@ -12,9 +12,16 @@ const prices: Record<string, { price: number; currency: string; type: string; na
   "BTC-EUR": { price: 50_000, currency: "EUR", type: "CRYPTOCURRENCY", name: "Bitcoin EUR" },
 };
 
+let bitcoinInWallet = 0.5;
 const realFetch = globalThis.fetch;
 const market = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : String(input));
+  if (url.hostname === "mempool.space") {
+    return Response.json({
+      chain_stats: { funded_txo_sum: 3e8, spent_txo_sum: 3e8 - bitcoinInWallet * 1e8 },
+    });
+  }
+  if (url.hostname === "ethereum-rpc.publicnode.com") return new Response(null, { status: 503 });
   if (url.hostname === "opendata.cbs.nl") {
     const rows = { "2020KW01": 80, "2020JJ00": 100, "2020KW02": 100, "2026KW03": 160 };
     return Response.json({
@@ -211,5 +218,39 @@ describe("Holdings", () => {
       )
     ).json()) as { snapshots: { balance: string }[] };
     expect(Number(history.snapshots[0]!.balance)).toBe(300_000);
+  });
+
+  it("follows a wallet by its address", async () => {
+    const wallet = (address: string) =>
+      send("/api/account", "POST", {
+        name: "Cold storage",
+        type: "asset",
+        subtype: "crypto",
+        currency: "EUR",
+        value: "0",
+        wallet_address: address,
+      });
+    expect((await wallet("not-an-address")).status).toBe(400);
+    expect((await wallet(`0x${"a".repeat(40)}`)).status).toBe(500);
+
+    const res = await wallet("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq");
+    const { id, value } = (await res.json()) as Account;
+    expect(Number(value)).toBe(25_000);
+
+    const now = async () => {
+      const found = await authedFetch(`/api/account/${id}`, token);
+      return Number(((await found.json()) as { account: Account }).account.value);
+    };
+    const refresh = async () => {
+      await refreshWallets(createDb());
+      await refreshHoldingPrices(createDb());
+    };
+    // Emptied, and filled again later.
+    bitcoinInWallet = 0;
+    await refresh();
+    expect(await now()).toBe(0);
+    bitcoinInWallet = 0.1;
+    await refresh();
+    expect(await now()).toBe(5_000);
   });
 });
