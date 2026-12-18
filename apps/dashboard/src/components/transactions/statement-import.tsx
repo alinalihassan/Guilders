@@ -47,6 +47,7 @@ export function StatementImport({
   currency,
   file,
   onDone,
+  onUseCurrency,
   children,
 }: {
   accountId: number | undefined;
@@ -54,6 +55,8 @@ export function StatementImport({
   /** Read right away. */
   file?: File;
   onDone: (result: ImportResult) => void;
+  /** Changes the currency of the account. Only for one that is still empty. */
+  onUseCurrency?: (currency: string) => void;
   /** Shown above the file, such as an account picker. */
   children?: React.ReactNode;
 }) {
@@ -272,10 +275,20 @@ export function StatementImport({
       </div>
 
       {accountId && fileCurrency && fileCurrency !== currency && (
-        <p role="alert" className="text-attention text-sm">
+        <div role="alert" className="text-attention text-sm">
           This statement is in {fileCurrency}, but the account is in {currency}. The amounts won't
-          be converted, so use an account in {fileCurrency} instead.
-        </p>
+          be converted{onUseCurrency ? "." : `, so use an account in ${fileCurrency} instead.`}
+          {onUseCurrency && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-2 flex"
+              onClick={() => onUseCurrency(fileCurrency)}
+            >
+              Change the account to {fileCurrency}
+            </Button>
+          )}
+        </div>
       )}
       {error && (
         <p role="alert" className="text-destructive text-sm">

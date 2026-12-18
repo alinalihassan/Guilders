@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { countryCodeToFlag } from "@/lib/country-flag";
-import { useAddAccount } from "@/lib/queries/useAccounts";
+import { useAddAccount, useUpdateAccount } from "@/lib/queries/useAccounts";
 import { useCountries } from "@/lib/queries/useCountries";
 import { useGeo } from "@/lib/queries/useGeo";
 import { useReviewCount } from "@/lib/queries/useInsights";
@@ -39,6 +39,7 @@ const STEPS: Step[] = ["you", "account", "import"];
 function OnboardingPage() {
   const [step, setStep] = useState<Step>("you");
   const [account, setAccount] = useState<Account | null>(null);
+  const { mutate: updateAccount } = useUpdateAccount();
   const [imported, setImported] = useState(0);
   const navigate = useNavigate();
   const goHome = () => navigate({ to: "/" });
@@ -90,6 +91,9 @@ function OnboardingPage() {
             <StatementImport
               accountId={account.id}
               currency={account.currency}
+              onUseCurrency={(currency) =>
+                updateAccount({ id: account.id, account: { currency } }, { onSuccess: setAccount })
+              }
               onDone={(result) => {
                 setImported(result.imported);
                 setStep("done");
