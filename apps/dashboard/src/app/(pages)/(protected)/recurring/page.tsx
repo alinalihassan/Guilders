@@ -170,30 +170,34 @@ function Calendar({ items, currency }: { items: Item[]; currency: string }) {
   const paid = total(true);
   const left = total(false);
 
+  const summary = (
+    <>
+      {left > 0 && (
+        <>
+          <Money
+            value={left}
+            currency={currency}
+            cents="auto"
+            className="text-foreground font-medium"
+          />{" "}
+          still to pay
+        </>
+      )}
+      {left > 0 && paid > 0 && ", "}
+      {paid > 0 && (
+        <>
+          <Money value={paid} currency={currency} cents="auto" /> paid
+        </>
+      )}
+    </>
+  );
+
   return (
     <Panel
       title={formatMonth(month)}
       action={
         <div className="flex items-center gap-1">
-          <p className="text-muted-foreground mr-2 text-sm max-sm:hidden">
-            {left > 0 && (
-              <>
-                <Money
-                  value={left}
-                  currency={currency}
-                  cents="auto"
-                  className="text-foreground font-medium"
-                />{" "}
-                still to pay
-              </>
-            )}
-            {left > 0 && paid > 0 && ", "}
-            {paid > 0 && (
-              <>
-                <Money value={paid} currency={currency} cents="auto" /> paid
-              </>
-            )}
-          </p>
+          <p className="text-muted-foreground mr-2 text-sm max-sm:hidden">{summary}</p>
           {!isCurrent && (
             <Button variant="ghost" size="sm" onClick={() => setMonth(today().slice(0, 7))}>
               Today
@@ -220,6 +224,9 @@ function Calendar({ items, currency }: { items: Item[]; currency: string }) {
         </div>
       }
     >
+      {(left > 0 || paid > 0) && (
+        <p className="text-muted-foreground -mt-3 mb-4 text-sm sm:hidden">{summary}</p>
+      )}
       <div className="text-muted-foreground grid grid-cols-7 pb-2 text-center text-xs">
         {WEEKDAYS.map((day) => (
           <span key={day}>{day}</span>
