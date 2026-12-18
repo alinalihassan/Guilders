@@ -18,6 +18,7 @@ import { DateRangePicker } from "@/components/common/date-range-picker";
 import { EmptyState, ErrorState } from "@/components/common/empty-state";
 import { Money } from "@/components/common/money";
 import { PageHeader } from "@/components/common/page-header";
+import { MonthStrip } from "@/components/transactions/month-strip";
 import { SelectionBar } from "@/components/transactions/selection-bar";
 import {
   TransactionList,
@@ -125,6 +126,10 @@ function TransactionsPage() {
             onClear={() => navigate({ search: {}, replace: true })}
             reviewCount={reviewCount}
           />
+
+          {(filters.category != null || filters.merchant != null) && (
+            <MonthStrip filters={filters} onSelect={setFilters} />
+          )}
 
           <div className="text-muted-foreground flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-b py-3 text-sm">
             <Checkbox

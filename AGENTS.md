@@ -132,37 +132,38 @@ All routes live under `/api` (see `apps/api/src/routes/`).
 
 ### Financial Data
 
-| Method   | Path                           | Purpose                                |
-| -------- | ------------------------------ | -------------------------------------- |
-| `GET`    | `/api/account`                 | List all user accounts                 |
-| `POST`   | `/api/account`                 | Create manual account                  |
-| `GET`    | `/api/account/:id`             | Get account by ID                      |
-| `PUT`    | `/api/account/:id`             | Update account                         |
-| `DELETE` | `/api/account/:id`             | Delete account                         |
-| `GET`    | `/api/transaction`             | List transactions (date desc)          |
-| `POST`   | `/api/transaction`             | Create transaction                     |
-| `GET`    | `/api/transaction/search`      | Filtered page plus totals              |
-| `PATCH`  | `/api/transaction/bulk`        | Edit several transactions              |
-| `POST`   | `/api/transaction/import`      | Import statement rows, skip duplicates |
-| `POST`   | `/api/transaction/enrich`      | Re-run enrichment                      |
-| `GET`    | `/api/insights/cash-flow`      | Income and spending for a period       |
-| `GET`    | `/api/insights/spending-pace`  | Spending by day against last month     |
-| `GET`    | `/api/insights/budgets`        | Monthly budgets and what was spent     |
-| `GET`    | `/api/insights/recurring`      | Detected bills, subscriptions, income  |
-| `GET`    | `/api/insights/review-count`   | Transactions needing a category        |
-| `GET`    | `/api/account/:id/transaction` | Transactions for one account           |
-| `GET`    | `/api/category`                | List categories                        |
-| `POST`   | `/api/category`                | Create category                        |
-| `GET`    | `/api/tag`                     | List tags                              |
-| `POST`   | `/api/tag`                     | Create tag                             |
-| `DELETE` | `/api/tag/:id`                 | Delete tag                             |
-| `GET`    | `/api/rule`                    | List transaction rules                 |
-| `POST`   | `/api/rule`                    | Create rule                            |
-| `PUT`    | `/api/rule/:id`                | Update rule                            |
-| `DELETE` | `/api/rule/:id`                | Delete rule                            |
-| `POST`   | `/api/rule/preview`            | Preview rule matches                   |
-| `POST`   | `/api/rule/:id/apply`          | Apply rule to existing txns            |
-| `GET`    | `/api/geo`                     | Detect country from CF edge            |
+| Method   | Path                           | Purpose                                 |
+| -------- | ------------------------------ | --------------------------------------- |
+| `GET`    | `/api/account`                 | List all user accounts                  |
+| `POST`   | `/api/account`                 | Create manual account                   |
+| `GET`    | `/api/account/:id`             | Get account by ID                       |
+| `PUT`    | `/api/account/:id`             | Update account                          |
+| `DELETE` | `/api/account/:id`             | Delete account                          |
+| `GET`    | `/api/transaction`             | List transactions (date desc)           |
+| `POST`   | `/api/transaction`             | Create transaction                      |
+| `GET`    | `/api/transaction/search`      | Filtered page plus totals               |
+| `PATCH`  | `/api/transaction/bulk`        | Edit several transactions               |
+| `POST`   | `/api/transaction/import`      | Import statement rows, skip duplicates  |
+| `POST`   | `/api/transaction/enrich`      | Re-run enrichment                       |
+| `GET`    | `/api/insights/cash-flow`      | Income and spending for a period        |
+| `GET`    | `/api/insights/spending-pace`  | Spending by day against last month      |
+| `GET`    | `/api/insights/months`         | Last 12 months of matching transactions |
+| `GET`    | `/api/insights/budgets`        | Monthly budgets and what was spent      |
+| `GET`    | `/api/insights/recurring`      | Detected bills, subscriptions, income   |
+| `GET`    | `/api/insights/review-count`   | Transactions needing a category         |
+| `GET`    | `/api/account/:id/transaction` | Transactions for one account            |
+| `GET`    | `/api/category`                | List categories                         |
+| `POST`   | `/api/category`                | Create category                         |
+| `GET`    | `/api/tag`                     | List tags                               |
+| `POST`   | `/api/tag`                     | Create tag                              |
+| `DELETE` | `/api/tag/:id`                 | Delete tag                              |
+| `GET`    | `/api/rule`                    | List transaction rules                  |
+| `POST`   | `/api/rule`                    | Create rule                             |
+| `PUT`    | `/api/rule/:id`                | Update rule                             |
+| `DELETE` | `/api/rule/:id`                | Delete rule                             |
+| `POST`   | `/api/rule/preview`            | Preview rule matches                    |
+| `POST`   | `/api/rule/:id/apply`          | Apply rule to existing txns             |
+| `GET`    | `/api/geo`                     | Detect country from CF edge             |
 
 ### Connections & Providers
 

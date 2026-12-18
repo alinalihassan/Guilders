@@ -148,6 +148,37 @@ describe("Transaction tools", () => {
     await authedFetch(`/api/transaction/${created.id}`, token, { method: "DELETE" });
   });
 
+  it("gives the last twelve months of one merchant or category", async () => {
+    const day = new Date().toISOString();
+    const add = async (amount: string, kind?: string) =>
+      (await (
+        await send("/api/transaction", "POST", {
+          account_id: accountId,
+          amount,
+          currency: "EUR",
+          timestamp: day,
+          description: "Monthly trend",
+          category_id: categories.find((item) => item.name === "Groceries")!.id,
+          kind,
+        })
+      ).json()) as Item;
+    const made = [await add("-40"), await add("10", "refund"), await add("-500", "transfer")];
+    const months = async (query: string) =>
+      (
+        (await (await authedFetch(`/api/insights/months?${query}`, token)).json()) as {
+          months: { month: string; spending: number }[];
+        }
+      ).months;
+
+    const found = await months("q=monthly%20trend");
+    expect(found).toHaveLength(12);
+    expect(found.at(-1)).toMatchObject({ month: day.slice(0, 7), spending: 30 });
+    expect(found.slice(0, -1).every((item) => item.spending === 0)).toBe(true);
+    expect((await months("q=monthly%20trend&category=0")).at(-1)!.spending).toBe(0);
+    for (const item of made)
+      await authedFetch(`/api/transaction/${item.id}`, token, { method: "DELETE" });
+  });
+
   it("keeps monthly budgets, and counts subcategories in them", async () => {
     const home = categories.find((item) => item.name === "Groceries")!;
     const put = (monthly_budget?: string | null) =>

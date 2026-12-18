@@ -140,6 +140,51 @@ export async function searchTransactions(
   };
 }
 
+/** Spending and income of whatever matches, for this month and the eleven before it. */
+export async function getMonths(
+  db: Database,
+  userId: string,
+  userCurrency: string,
+  filters: Omit<TransactionFilters, "from" | "to">,
+) {
+  const today = todayUtcDate();
+  const from = `${addUtcMonths(today, -11)}-01`;
+  const monthOf = sql<string>`to_char(${transaction.timestamp} at time zone 'UTC', 'YYYY-MM')`;
+  const lastDay = addUtcDays(`${addUtcMonths(today, 1)}-01`, -1);
+  const [rows, convert] = await Promise.all([
+    db
+      .select({
+        month: monthOf,
+        currency: transaction.currency,
+        spending: spendingSum,
+        income: incomeSum,
+      })
+      .from(transaction)
+      .innerJoin(account, eq(transaction.account_id, account.id))
+      .leftJoin(category, eq(transaction.category_id, category.id))
+      .leftJoin(merchant, eq(transaction.merchant_id, merchant.id))
+      .where(whereFor(userId, { ...filters, from, to: lastDay }))
+      .groupBy(sql`1`, transaction.currency),
+    loadConverter(db, userId, userCurrency),
+  ]);
+  const months = new Map(
+    monthsBetween(from, today).map((month) => [month, { month, income: 0, spending: 0 }]),
+  );
+  for (const row of rows) {
+    const month = months.get(row.month);
+    if (!month) continue;
+    month.income += convert(Number(row.income), row.currency);
+    month.spending += convert(Number(row.spending), row.currency);
+  }
+  return { currency: userCurrency, months: [...months.values()] };
+}
+
+/** The month `count` months later, or earlier when negative, as YYYY-MM. */
+function addUtcMonths(date: string, count: number): string {
+  const [year, month] = date.split("-").map(Number) as [number, number];
+  return new Date(Date.UTC(year, month - 1 + count, 1)).toISOString().slice(0, 7);
+}
+
 export async function countNeedsReview(db: Database, userId: string): Promise<number> {
   const [row] = await db
     .select({ count: sql<number>`count(*)::int` })

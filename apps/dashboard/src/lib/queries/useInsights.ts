@@ -1,9 +1,10 @@
-import type { Budgets, CashFlow, Recurring, SpendingPace } from "@guilders/api/types";
+import type { Budgets, CashFlow, Months, Recurring, SpendingPace } from "@guilders/api/types";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { api, rpcJson, toastApiError } from "../api";
 import type { DateRange } from "../date-range";
+import { toQuery, type TransactionFilters } from "./useTransactions";
 
 const recurringKey = ["insights", "recurring"] as const;
 
@@ -22,6 +23,16 @@ export function useSpendingPace(month: string | undefined) {
     queryFn: async () =>
       rpcJson<SpendingPace>(await api.insights["spending-pace"].$get({ query: { month: month! } })),
     enabled: !!month,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The last twelve months of what the filters show, whatever period they are set to. */
+export function useMonths(filters: TransactionFilters) {
+  const query = toQuery({ ...filters, from: undefined, to: undefined });
+  return useQuery({
+    queryKey: ["insights", "months", query],
+    queryFn: async () => rpcJson<Months>(await api.insights.months.$get({ query })),
     placeholderData: keepPreviousData,
   });
 }

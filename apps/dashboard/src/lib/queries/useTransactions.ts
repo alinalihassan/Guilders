@@ -48,7 +48,7 @@ export type TransactionFilters = {
 };
 
 /** Filters the way the API takes them, without the empty ones. */
-function toQuery(filters: TransactionFilters): Record<string, string> {
+export function toQuery(filters: TransactionFilters): Record<string, string> {
   return Object.fromEntries(
     Object.entries({ ...filters, review: filters.review || undefined })
       .filter(([, value]) => value != null && value !== "")

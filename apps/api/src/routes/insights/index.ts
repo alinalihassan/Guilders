@@ -8,11 +8,13 @@ import {
   countNeedsReview,
   getBudgets,
   getCashFlow,
+  getMonths,
   getRecurring,
   getSpendingPace,
 } from "../../lib/transaction-query";
 import { requireAuth, type AuthEnv } from "../../middleware/auth";
 import { errorSchema } from "../../utils/error";
+import { filterShape } from "../transaction/tools";
 
 const bucketSchema = z.object({
   id: z.number().nullable(),
@@ -42,6 +44,11 @@ const budgetsSchema = z.object({
   budgets: z.array(z.object({ category_id: z.number(), budget: z.number(), spent: z.number() })),
 });
 
+const monthsSchema = z.object({
+  currency: z.string(),
+  months: z.array(z.object({ month: z.string(), income: z.number(), spending: z.number() })),
+});
+
 const spendingPaceSchema = z.object({
   currency: z.string(),
   month: z.array(z.number()),
@@ -68,6 +75,7 @@ const recurringSchema = z.object({
 export type CashFlow = z.infer<typeof cashFlowSchema>;
 export type Budgets = z.infer<typeof budgetsSchema>;
 export type SpendingPace = z.infer<typeof spendingPaceSchema>;
+export type Months = z.infer<typeof monthsSchema>;
 export type Recurring = z.infer<typeof recurringSchema>;
 
 export const insightsRoutes = new Hono<AuthEnv>()
@@ -105,6 +113,28 @@ export const insightsRoutes = new Hono<AuthEnv>()
       const { month } = c.req.valid("query");
       return c.json(
         await getSpendingPace(c.get("db"), user.id, user.currency ?? "EUR", month),
+        200,
+      );
+    },
+  )
+  .get(
+    "/months",
+    documented({
+      tags: ["Insights"],
+      summary: "Get the last twelve months",
+      description:
+        "Income and spending by month for matching transactions, such as one category or merchant. A category includes its subcategories.",
+      responses: { 200: monthsSchema },
+    }),
+    validate("query", z.object(filterShape).omit({ from: true, to: true })),
+    async (c) => {
+      const { review, ...filters } = c.req.valid("query");
+      const user = c.get("user");
+      return c.json(
+        await getMonths(c.get("db"), user.id, user.currency ?? "EUR", {
+          ...filters,
+          review: review === "true",
+        }),
         200,
       );
     },
