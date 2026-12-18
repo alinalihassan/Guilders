@@ -11,6 +11,7 @@ import { Panel } from "@/components/common/panel";
 import { SettingsPage } from "@/components/settings/settings-page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { currencyDigits } from "@/lib/money";
 import { useCategories, useUpdateCategory } from "@/lib/queries/useCategories";
 import { useUser } from "@/lib/queries/useUser";
 import { flattenCategoryTree } from "@/lib/utils/category-tree";
@@ -98,6 +99,7 @@ function CategoriesPage() {
 function Budget({ category, currency }: { category: Category; currency: string }) {
   const { mutate } = useUpdateCategory();
   const budget = Number(category.monthly_budget) || null;
+  const digits = currencyDigits(currency);
   const save = (monthly_budget: string | null) =>
     mutate({ id: category.id, category: { ...category, monthly_budget } });
   return (
@@ -105,8 +107,9 @@ function Budget({ category, currency }: { category: Category; currency: string }
       <InlineNumber
         value={budget}
         label={`the monthly budget for ${category.name}`}
+        decimals={digits}
         // Emptying it, or typing zero, takes the budget away again.
-        onSave={(next) => save(next > 0 ? next.toFixed(2) : null)}
+        onSave={(next) => save(next > 0 ? next.toFixed(digits) : null)}
         onClear={() => save(null)}
         className="hover:bg-background h-8 w-full text-right text-sm"
       >

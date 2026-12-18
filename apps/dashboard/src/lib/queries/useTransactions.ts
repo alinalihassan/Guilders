@@ -298,8 +298,14 @@ export function useSaveTransaction(transaction: Transaction) {
         }),
         ...(tag_ids && { tags: tags?.filter((tag) => tag_ids.includes(tag.id)) ?? before.tags }),
       };
-      queryClient.setQueryData<Transaction>(key, { ...before, ...changed });
-      return { before, changed };
+      // Read back, since the cache keeps its own copy of lists such as tags.
+      const shown = queryClient.setQueryData<Transaction>(key, { ...before, ...changed });
+      return {
+        before: { ...before },
+        changed: Object.fromEntries(
+          Object.keys(changed).map((field) => [field, shown?.[field as keyof Transaction]]),
+        ) as Partial<Transaction>,
+      };
     },
     onSuccess: (saved) => {
       if (isLast()) queryClient.setQueryData(key, saved);
@@ -307,8 +313,19 @@ export function useSaveTransaction(transaction: Transaction) {
     onError: (error, _change, shown) => {
       toastApiError("That change wasn't saved", error);
       // Only what this change did: the next one is sent with what is shown here.
+      if (!shown) return;
+      // A later change to the same field goes back to what was saved, not to this.
+      for (const later of queryClient.getMutationCache().findAll({ mutationKey })) {
+        const context = later.state.context as typeof shown | undefined;
+        if (!context || later.state.status !== "pending") continue;
+        for (const field of Object.keys(shown.changed) as (keyof Transaction)[]) {
+          if (context.before[field] === shown.changed[field]) {
+            Object.assign(context.before, { [field]: shown.before[field] });
+          }
+        }
+      }
       queryClient.setQueryData<Transaction>(key, (now) => {
-        if (!now || !shown) return now;
+        if (!now) return now;
         const refused = (Object.keys(shown.changed) as (keyof Transaction)[]).filter(
           (field) => now[field] === shown.changed[field],
         );

@@ -16,11 +16,13 @@ export const Route = createFileRoute("/(pages)/(auth-pages)/forgot-password/")({
 });
 
 function ForgotPassword() {
-  // React empties a form after it is sent, also when that fails.
-  const [email, setEmail] = useState("");
+  // React empties a form to its defaults after it is sent, also when that fails.
+  const [sentEmail, setSentEmail] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (formData: FormData) => {
+    const email = formData.get("email")?.toString() ?? "";
+    setSentEmail(email);
     if (!email) {
       toast.error("Email is required");
       return;
@@ -69,8 +71,7 @@ function ForgotPassword() {
               name="email"
               type="email"
               autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              defaultValue={sentEmail}
               required
             />
           </div>

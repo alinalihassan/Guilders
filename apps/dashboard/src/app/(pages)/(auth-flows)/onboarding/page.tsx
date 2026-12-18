@@ -39,7 +39,7 @@ const STEPS: Step[] = ["you", "account", "import"];
 function OnboardingPage() {
   const [step, setStep] = useState<Step>("you");
   const [account, setAccount] = useState<Account | null>(null);
-  const { mutate: updateAccount } = useUpdateAccount();
+  const { mutate: updateAccount, isPending: isUpdating } = useUpdateAccount();
   const [imported, setImported] = useState(0);
   const navigate = useNavigate();
   const goHome = () => navigate({ to: "/" });
@@ -91,6 +91,7 @@ function OnboardingPage() {
             <StatementImport
               accountId={account.id}
               currency={account.currency}
+              isChangingCurrency={isUpdating}
               onUseCurrency={(currency) =>
                 updateAccount({ id: account.id, account: { currency } }, { onSuccess: setAccount })
               }

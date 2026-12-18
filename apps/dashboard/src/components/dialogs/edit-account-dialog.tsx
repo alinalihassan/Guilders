@@ -183,6 +183,7 @@ function Details({ initial, onClose }: { initial: Account; onClose: () => void }
               <InlineNumber
                 value={cost}
                 label="what you paid in total"
+                decimals={currencyDigits(account.currency)}
                 onSave={(next) => save({ cost: String(next) })}
                 className="h-9 text-sm"
               >

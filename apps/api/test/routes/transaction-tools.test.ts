@@ -150,19 +150,26 @@ describe("Transaction tools", () => {
 
   it("gives the last twelve months of one merchant or category", async () => {
     const day = new Date().toISOString();
-    const add = async (amount: string, kind?: string) =>
+    const add = async (amount: string, kind?: string, timestamp = day) =>
       (await (
         await send("/api/transaction", "POST", {
           account_id: accountId,
           amount,
           currency: "EUR",
-          timestamp: day,
+          timestamp,
           description: "Monthly trend",
           category_id: categories.find((item) => item.name === "Groceries")!.id,
           kind,
         })
       ).json()) as Item;
-    const made = [await add("-40"), await add("10", "refund"), await add("-500", "transfer")];
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+    const made = [
+      await add("-40"),
+      await add("10", "refund"),
+      await add("-500", "transfer"),
+      // Not spent yet, and the list for this month stops today too.
+      await add("-7", undefined, tomorrow),
+    ];
     const months = async (query: string) =>
       (
         (await (await authedFetch(`/api/insights/months?${query}`, token)).json()) as {

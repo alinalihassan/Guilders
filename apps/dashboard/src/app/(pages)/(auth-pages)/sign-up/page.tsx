@@ -17,11 +17,15 @@ export const Route = createFileRoute("/(pages)/(auth-pages)/sign-up/")({
 
 function Signup() {
   const router = useRouter();
-  // React empties a form after it is sent, also when that fails.
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  // React empties a form to its defaults after it is sent, also when that fails.
+  const [sentEmail, setSentEmail] = useState("");
+  const [sentPassword, setSentPassword] = useState("");
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (formData: FormData) => {
+    const email = formData.get("email")?.toString() ?? "";
+    const password = formData.get("password")?.toString() ?? "";
+    setSentEmail(email);
+    setSentPassword(password);
     if (!email || !password) {
       toast.error("Failed to create account", {
         description: "Email and password are required.",
@@ -58,8 +62,7 @@ function Signup() {
               name="email"
               type="email"
               autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              defaultValue={sentEmail}
               required
             />
           </div>
@@ -69,8 +72,7 @@ function Signup() {
             <PasswordInput
               id="password"
               name="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              defaultValue={sentPassword}
               required
               minLength={8}
               autoComplete="new-password"

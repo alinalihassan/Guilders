@@ -141,7 +141,7 @@ export async function searchTransactions(
   };
 }
 
-/** Spending and income of whatever matches, for this month and the eleven before it. */
+/** Spending and income of whatever matches, for this month so far and the eleven before it. */
 export async function getMonths(
   db: Database,
   userId: string,
@@ -151,7 +151,6 @@ export async function getMonths(
   const today = todayUtcDate();
   const from = `${addUtcMonths(today, -11)}-01`;
   const monthOf = sql<string>`to_char(${transaction.timestamp} at time zone 'UTC', 'YYYY-MM')`;
-  const lastDay = addUtcDays(`${addUtcMonths(today, 1)}-01`, -1);
   const [rows, convert] = await Promise.all([
     db
       .select({
@@ -164,7 +163,7 @@ export async function getMonths(
       .innerJoin(account, eq(transaction.account_id, account.id))
       .leftJoin(category, eq(transaction.category_id, category.id))
       .leftJoin(merchant, eq(transaction.merchant_id, merchant.id))
-      .where(whereFor(userId, { ...filters, from, to: lastDay }))
+      .where(whereFor(userId, { ...filters, from, to: today }))
       .groupBy(sql`1`, transaction.currency),
     loadConverter(db, userId, userCurrency),
   ]);

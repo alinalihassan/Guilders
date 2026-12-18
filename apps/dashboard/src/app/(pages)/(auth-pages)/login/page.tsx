@@ -23,8 +23,9 @@ function LoginForm({
   const [twoFactorMethod, setTwoFactorMethod] = useState<"totp" | "backup">("totp");
   const [twoFactorCode, setTwoFactorCode] = useState("");
   const [isVerifyingTwoFactor, setIsVerifyingTwoFactor] = useState(false);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  // React empties a form to its defaults after it is sent, also when that fails.
+  const [sentEmail, setSentEmail] = useState("");
+  const [sentPassword, setSentPassword] = useState("");
 
   useEffect(() => {
     // Clear persisted UI state to prevent leaking between users if session expires
@@ -42,8 +43,8 @@ function LoginForm({
   const handleSubmit = async (formData: FormData) => {
     try {
       setIsLoading(true);
-      const submittedEmail = formData.get("email")?.toString() ?? email;
-      const submittedPassword = formData.get("password")?.toString() ?? password;
+      const submittedEmail = formData.get("email")?.toString() ?? "";
+      const submittedPassword = formData.get("password")?.toString() ?? "";
       const normalizedEmail = submittedEmail.trim();
       if (!normalizedEmail || !submittedPassword) {
         toast.error("Failed to sign in", {
@@ -51,8 +52,8 @@ function LoginForm({
         });
         return;
       }
-      setEmail(normalizedEmail);
-      setPassword(submittedPassword);
+      setSentEmail(normalizedEmail);
+      setSentPassword(submittedPassword);
 
       const { data, error } = await authClient.signIn.email({
         email: normalizedEmail,
@@ -238,8 +239,7 @@ function LoginForm({
                   name="email"
                   type="email"
                   autoComplete="username webauthn"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
+                  defaultValue={sentEmail}
                   required
                 />
               </div>
@@ -259,8 +259,7 @@ function LoginForm({
                   name="password"
                   required
                   autoComplete="current-password webauthn"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
+                  defaultValue={sentPassword}
                 />
               </div>
 

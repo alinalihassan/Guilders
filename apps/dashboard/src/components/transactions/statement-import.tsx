@@ -48,6 +48,7 @@ export function StatementImport({
   file,
   onDone,
   onUseCurrency,
+  isChangingCurrency = false,
   children,
 }: {
   accountId: number | undefined;
@@ -57,6 +58,7 @@ export function StatementImport({
   onDone: (result: ImportResult) => void;
   /** Changes the currency of the account. Only for one that is still empty. */
   onUseCurrency?: (currency: string) => void;
+  isChangingCurrency?: boolean;
   /** Shown above the file, such as an account picker. */
   children?: React.ReactNode;
 }) {
@@ -283,6 +285,7 @@ export function StatementImport({
               variant="outline"
               size="sm"
               className="mt-2 flex"
+              disabled={isPending || isChangingCurrency}
               onClick={() => onUseCurrency(fileCurrency)}
             >
               Change the account to {fileCurrency}
@@ -295,7 +298,10 @@ export function StatementImport({
           {error}
         </p>
       )}
-      <Button onClick={submit} disabled={!accountId || !rows.length || isPending}>
+      <Button
+        onClick={submit}
+        disabled={!accountId || !rows.length || isPending || isChangingCurrency}
+      >
         {isPending
           ? "Importing…"
           : !accountId

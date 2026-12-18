@@ -17,12 +17,15 @@ export function MonthStrip({
   filters: TransactionFilters;
   onSelect: (range: Partial<DateRange>) => void;
 }) {
-  const { data, isPlaceholderData } = useMonths(filters);
+  const { data, isPlaceholderData, isError } = useMonths(filters);
   const [active, setActive] = useState<string | null>(null);
   const money = useMoneyText();
 
-  if (!data) return <div className="mt-5 h-[124px]" aria-busy />;
-  const spent = data.months.some((item) => item.spending > 0);
+  if (!data) return isError ? null : <div className="mt-5 h-[110px]" aria-busy />;
+  // One correction from an employer doesn't make a salary something you spend on.
+  const total = (side: "income" | "spending") =>
+    data.months.reduce((sum, item) => sum + item[side], 0);
+  const spent = total("spending") >= total("income");
   const valueOf = (item: (typeof data.months)[number]) => (spent ? item.spending : item.income);
   const top = Math.max(...data.months.map(valueOf));
   if (top <= 0) return null;
@@ -41,7 +44,7 @@ export function MonthStrip({
               currency={data.currency}
               className="text-foreground font-medium"
             />{" "}
-            in {formatMonth(shown.month)}
+            {spent ? "spent" : "received"} in {formatMonth(shown.month)}
           </>
         ) : average != null ? (
           <>
@@ -51,7 +54,7 @@ export function MonthStrip({
               cents="auto"
               className="text-foreground font-medium"
             />{" "}
-            in an average month
+            {spent ? "spent" : "received"} in an average month
           </>
         ) : (
           "The last 12 months"
