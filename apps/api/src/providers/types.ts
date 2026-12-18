@@ -43,6 +43,8 @@ export type AccountParams = {
 };
 
 export type TransactionParams = {
+  /** Our own id. The provider's is only unique within one connection. */
+  id: number;
   accountId: string;
 };
 

@@ -31,8 +31,18 @@ export function dailyAveragePrice(
   return null;
 }
 
+/** Exchanges that quote in pence, cents or agorot. */
+const HUNDREDTHS: Record<string, string> = {
+  GBp: "GBP",
+  GBX: "GBP",
+  ZAc: "ZAR",
+  ZAC: "ZAR",
+  ILA: "ILS",
+};
+
 export function normalizeYahooCurrency(currency: string): { currency: string; scale: number } {
-  if (currency === "GBp" || currency === "GBX") return { currency: "GBP", scale: 0.01 };
+  const whole = HUNDREDTHS[currency];
+  if (whole) return { currency: whole, scale: 0.01 };
   return { currency: currency.toUpperCase(), scale: 1 };
 }
 

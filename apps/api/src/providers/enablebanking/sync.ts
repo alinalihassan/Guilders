@@ -85,10 +85,13 @@ async function syncAccounts(
         : (balance?.balance_amount.currency ?? "EUR");
 
     // The hash survives approving again, the uid doesn't. Accounts from before that was known are
-    // found by uid, or by being the only one left with this name.
+    // found by uid, or by being the only one left with this name. An account that does have a
+    // hash is another one, even when the bank calls both the same.
     const hashes = new Set(session.accounts_data.map((item) => item.identification_hash));
     const unclaimed = existing.filter((item) => !hashes.has(item.provider_account_id ?? ""));
-    const alike = unclaimed.filter((item) => item.name === name && item.currency === currency);
+    const alike = unclaimed.filter(
+      (item) => isUid(item.provider_account_id) && item.name === name && item.currency === currency,
+    );
     const found =
       existing.find((item) => item.provider_account_id === hash) ??
       unclaimed.find((item) => item.provider_account_id === uid) ??
@@ -162,4 +165,9 @@ async function syncTransactions(
     accountId,
     transactionRows(items, accountId, new Set(rows.map((row) => row.id))),
   );
+}
+
+/** What accounts were saved under before the hash was known. */
+function isUid(id: string | null): boolean {
+  return /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id ?? "");
 }

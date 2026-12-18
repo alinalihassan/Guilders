@@ -199,7 +199,10 @@ export async function enrichUserTransactions(
 
     let categoryId = row.categoryId;
     let source = row.categorySource;
+    // What a rule chose stays, also for a transfer.
+    const isRuled = source === "rule" && categoryId != null;
     const useCategory = (id: number | null | undefined, from: CategorySource) => {
+      if (isRuled) return true;
       if (id == null || id === categoryId) return id != null;
       categoryId = id;
       source = from;
@@ -212,7 +215,7 @@ export async function enrichUserTransactions(
       if (isOther(categoryId)) useCategory(categoryIdByName.get("Salary"), "known");
     } else if (isInvestmentIncome) {
       if (isOther(categoryId)) useCategory(categoryIdByName.get("Investments"), "known");
-    } else if (source !== "rule") {
+    } else if (!isRuled) {
       const isSpending = amount < 0 || kind === "refund";
       const learned =
         isSpending && merchantId != null ? mostCommon(reviewed.get(merchantId)) : null;
@@ -265,7 +268,8 @@ export async function enrichUserTransactions(
   for (const id of pairs.flat()) {
     const { patch } = plannedById.get(id)!;
     patch.kind = "transfer";
-    if (transferCategory != null && patch.category_id !== transferCategory) {
+    const isRuled = patch.category_source === "rule" && patch.category_id != null;
+    if (transferCategory != null && !isRuled && patch.category_id !== transferCategory) {
       patch.category_id = transferCategory;
       patch.category_source = "known";
     }

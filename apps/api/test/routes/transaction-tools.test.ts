@@ -121,6 +121,33 @@ describe("Transaction tools", () => {
     );
   });
 
+  it("leaves a kind you chose alone", async () => {
+    const created = (await (
+      await send("/api/transaction", "POST", {
+        account_id: accountId,
+        amount: "-75",
+        currency: "EUR",
+        timestamp: "2026-01-15T12:00:00.000Z",
+        description: "To my own pocket",
+        kind: "transfer",
+      })
+    ).json()) as Item;
+    const topLevel = (await (
+      await send("/api/category", "POST", { name: "For a moment" })
+    ).json()) as { id: number };
+    await send(`/api/transaction/${created.id}`, "PUT", {
+      ...created,
+      tag_ids: undefined,
+      category_id: topLevel.id,
+    });
+    await authedFetch(`/api/category/${topLevel.id}`, token, { method: "DELETE" });
+    await send("/api/transaction/enrich", "POST", {});
+    const found = (await search("&q=pocket")).items[0]!;
+    expect(found).toMatchObject({ kind: "transfer" });
+    expect(found.reviewed_at).not.toBeNull();
+    await authedFetch(`/api/transaction/${created.id}`, token, { method: "DELETE" });
+  });
+
   it("keeps monthly budgets, and counts subcategories in them", async () => {
     const home = categories.find((item) => item.name === "Groceries")!;
     const put = (monthly_budget?: string | null) =>

@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { currency } from "../../src/db/schema/currencies";
 import { createDb } from "../../src/lib/db";
 import { refreshHoldingPrices, refreshWallets } from "../../src/lib/holdings";
 import { authedFetch, createTestUserWithAccount, resetTestDb, uniqueTestEmail } from "../helpers";
@@ -9,6 +10,7 @@ type Account = { id: number; value: string; cost: string | null; parent: number 
 const prices: Record<string, { price: number; currency: string; type: string; name: string }> = {
   AAPL: { price: 200, currency: "EUR", type: "EQUITY", name: "Apple Inc." },
   "SHEL.L": { price: 2500, currency: "GBp", type: "EQUITY", name: "Shell plc" },
+  "2330.TW": { price: 1000, currency: "TWD", type: "EQUITY", name: "TSMC" },
   "BTC-EUR": { price: 50_000, currency: "EUR", type: "CRYPTOCURRENCY", name: "Bitcoin EUR" },
 };
 
@@ -249,5 +251,32 @@ describe("Holdings", () => {
     bitcoinInWallet = 0.1;
     await refresh();
     expect(await now()).toBe(5_000);
+  });
+
+  it("has no price rather than a wrong one when there is no exchange rate", async () => {
+    await createDb()
+      .insert(currency)
+      .values({ code: "TWD", name: "New Taiwan Dollar" })
+      .onConflictDoNothing();
+    expect((await send("/api/market/quote?symbol=2330.TW", "GET")).status).toBe(404);
+    const res = await send("/api/account", "POST", {
+      name: "TSMC",
+      type: "asset",
+      subtype: "stock",
+      ticker: "2330.TW",
+      units: "2",
+      value: "60",
+      currency: "EUR",
+    });
+    expect(Number(((await res.json()) as Account).value)).toBe(60);
+  });
+
+  it("gives symbols without a price a turn and moves on", async () => {
+    const db = createDb();
+    const before = (await db.query.account.findFirst({ where: { ticker: "2330.TW" } }))!;
+    await refreshHoldingPrices(db);
+    const after = (await db.query.account.findFirst({ where: { ticker: "2330.TW" } }))!;
+    expect(after.value).toBe(before.value);
+    expect(after.updated_at.getTime()).toBeGreaterThan(before.updated_at.getTime());
   });
 });

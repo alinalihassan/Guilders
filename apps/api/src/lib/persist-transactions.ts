@@ -1,6 +1,6 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 
-import { transaction } from "../db/schema/transactions";
+import { type InsertTransaction, transaction } from "../db/schema/transactions";
 import type { ProviderTransaction } from "../providers/types";
 import { applyRulesToTransactions } from "./apply-rules";
 import type { Database } from "./db";
@@ -8,6 +8,52 @@ import { enrichSyncedAccountTransactions, toInsertTransaction } from "./enrich-t
 import { enqueueAccountEnrichment } from "./enrich-transaction-ai";
 import { enrichUserTransactions } from "./enrichment/run";
 import { isFieldLocked, SYNCED_TRANSACTION_LOCKED_ATTRIBUTES } from "./locked-attributes";
+
+const INSERT_CHUNK = 500;
+/** Keeps these locks apart from any other use of them. */
+const SYNC_LOCK = 7401;
+
+/**
+ * Adds the rows an account doesn't have yet and gives back their ids. Syncs of one account take
+ * turns here, so two at once, such as the hourly one and a refresh, can't add the same payment.
+ */
+export async function insertNewTransactions(
+  db: Database,
+  accountId: number,
+  rows: InsertTransaction[],
+): Promise<number[]> {
+  if (!rows.length) return [];
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${SYNC_LOCK}, ${accountId})`);
+    const existing = await tx
+      .select({ id: transaction.provider_transaction_id })
+      .from(transaction)
+      .where(
+        and(eq(transaction.account_id, accountId), isNotNull(transaction.provider_transaction_id)),
+      );
+    const known = new Set(existing.map((row) => row.id));
+    const fresh = rows.filter((row) => {
+      if (!row.provider_transaction_id || known.has(row.provider_transaction_id)) return false;
+      known.add(row.provider_transaction_id);
+      return true;
+    });
+    const added: number[] = [];
+    for (let i = 0; i < fresh.length; i += INSERT_CHUNK) {
+      const inserted = await tx
+        .insert(transaction)
+        .values(
+          fresh.slice(i, i + INSERT_CHUNK).map((row) => ({
+            ...row,
+            account_id: accountId,
+            locked_attributes: SYNCED_TRANSACTION_LOCKED_ATTRIBUTES,
+          })),
+        )
+        .returning({ id: transaction.id });
+      added.push(...inserted.map((row) => row.id));
+    }
+    return added;
+  });
+}
 
 /** Adds what is new from a bank, and follows the bank when it words a payment differently. */
 export async function persistProviderTransactions(
@@ -25,32 +71,20 @@ export async function persistProviderTransactions(
       description: transaction.description,
       locked_attributes: transaction.locked_attributes,
       reviewed_at: transaction.reviewed_at,
+      category_source: transaction.category_source,
     })
     .from(transaction)
     .where(eq(transaction.account_id, accountId));
 
-  const knownIds = new Set(existingTxnRows.map((t) => t.provider_transaction_id).filter(Boolean));
-
-  const newTxns = providerTxns.filter(
-    (t) => t.provider_transaction_id && !knownIds.has(t.provider_transaction_id),
+  const added = await insertNewTransactions(
+    db,
+    accountId,
+    providerTxns.map((item) => {
+      const row = toInsertTransaction(item);
+      return { ...row, currency: row.currency === "RUR" ? "RUB" : row.currency };
+    }),
   );
-
-  if (newTxns.length) {
-    await db.insert(transaction).values(
-      newTxns.map((t) => {
-        const row = toInsertTransaction(t);
-        let currency = row.currency;
-        if (currency === "RUR") currency = "RUB";
-        return {
-          ...row,
-          currency,
-          locked_attributes: SYNCED_TRANSACTION_LOCKED_ATTRIBUTES,
-        };
-      }),
-    );
-  }
-
-  await refreshSyncedTransactionDescriptions(db, existingTxnRows, providerTxns);
+  const reworded = await refreshSyncedTransactionDescriptions(db, existingTxnRows, providerTxns);
 
   await enrichSyncedAccountTransactions(
     db,
@@ -65,29 +99,12 @@ export async function persistProviderTransactions(
     })),
   );
 
-  if (newTxns.length) {
-    const providerIds = newTxns
-      .map((t) => t.provider_transaction_id)
-      .filter((id): id is string => !!id);
-    if (providerIds.length) {
-      const inserted = await db
-        .select({ id: transaction.id })
-        .from(transaction)
-        .where(
-          and(
-            eq(transaction.account_id, accountId),
-            inArray(transaction.provider_transaction_id, providerIds),
-          ),
-        );
-      await applyRulesToTransactions(
-        db,
-        userId,
-        inserted.map((row) => row.id),
-      );
-    }
+  // Rules and the rest look at the text, so a new text gets another look.
+  const changed = [...added, ...reworded];
+  if (changed.length) {
+    await applyRulesToTransactions(db, userId, changed);
+    await enrichUserTransactions(db, userId);
   }
-
-  if (newTxns.length) await enrichUserTransactions(db, userId);
 
   try {
     await enqueueAccountEnrichment(userId, accountId);
@@ -95,7 +112,7 @@ export async function persistProviderTransactions(
     console.error("[sync] failed to enqueue AI enrichment", { userId, accountId, error });
   }
 
-  return { newTransactions: newTxns.length };
+  return { newTransactions: added.length };
 }
 
 async function refreshSyncedTransactionDescriptions(
@@ -106,9 +123,10 @@ async function refreshSyncedTransactionDescriptions(
     description: string;
     locked_attributes: Record<string, boolean> | null;
     reviewed_at: Date | null;
+    category_source: string | null;
   }[],
   providerTxns: ProviderTransaction[],
-): Promise<void> {
+): Promise<number[]> {
   const existingByProviderId = new Map(
     existingRows
       .filter((row) => row.provider_transaction_id)
@@ -123,7 +141,9 @@ async function refreshSyncedTransactionDescriptions(
     const existing = existingByProviderId.get(txn.provider_transaction_id);
     if (!existing || existing.description === txn.description) continue;
     const target =
-      existing.reviewed_at || isFieldLocked(existing.locked_attributes, "category_id")
+      existing.reviewed_at ||
+      existing.category_source === "user" ||
+      isFieldLocked(existing.locked_attributes, "category_id")
         ? keepCategoryByDescription
         : recategorizeByDescription;
     const ids = target.get(txn.description) ?? [];
@@ -134,7 +154,7 @@ async function refreshSyncedTransactionDescriptions(
   for (const [description, ids] of recategorizeByDescription) {
     await db
       .update(transaction)
-      .set({ description, category_id: null, updated_at: now })
+      .set({ description, category_id: null, category_source: null, updated_at: now })
       .where(inArray(transaction.id, ids));
   }
   for (const [description, ids] of keepCategoryByDescription) {
@@ -143,4 +163,5 @@ async function refreshSyncedTransactionDescriptions(
       .set({ description, updated_at: now })
       .where(inArray(transaction.id, ids));
   }
+  return [...recategorizeByDescription.values()].flat();
 }

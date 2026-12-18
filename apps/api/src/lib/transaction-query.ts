@@ -106,7 +106,7 @@ export async function searchTransactions(
       .leftJoin(merchant, eq(transaction.merchant_id, merchant.id))
       .where(where)
       .groupBy(transaction.currency),
-    loadConverter(db, userCurrency),
+    loadConverter(db, userId, userCurrency),
   ]);
 
   const ids = rows.map((row) => row.transaction.id);
@@ -193,7 +193,7 @@ export async function getCashFlow(
         transaction.merchant_id,
         transaction.currency,
       ),
-    loadConverter(db, userCurrency),
+    loadConverter(db, userId, userCurrency),
   ]);
 
   const months = new Map<string, { month: string; income: number; spending: number }>();
@@ -286,7 +286,7 @@ export async function getSpendingPace(
         ),
       )
       .groupBy(sql`1`, transaction.currency),
-    loadConverter(db, userCurrency),
+    loadConverter(db, userId, userCurrency),
   ]);
 
   const byDay = new Map<string, number>();
@@ -363,7 +363,7 @@ export async function getRecurring(
         ),
       ),
     db.select().from(recurringDecision).where(eq(recurringDecision.user_id, userId)),
-    loadConverter(db, userCurrency),
+    loadConverter(db, userId, userCurrency),
   ]);
 
   const statusByKey = new Map(decisions.map((item) => [item.key, item.status]));
@@ -415,11 +415,21 @@ export async function ownedTransactionIds(
   return rows.map((row) => row.id);
 }
 
-async function loadConverter(db: Database, target: string) {
+async function loadConverter(db: Database, userId: string, target: string) {
+  // The newest of each. Some currencies aren't published any more, and an old rate beats none.
   const rows = await db
-    .select({ code: rate.currency_code, rate: rate.rate })
+    .selectDistinctOn([rate.currency_code], { code: rate.currency_code, rate: rate.rate })
     .from(rate)
-    .where(eq(rate.date, sql`(select max(${rate.date}) from ${rate})`));
+    .where(
+      or(
+        eq(rate.currency_code, target),
+        inArray(
+          rate.currency_code,
+          db.select({ code: account.currency }).from(account).where(eq(account.user_id, userId)),
+        ),
+      ),
+    )
+    .orderBy(rate.currency_code, desc(rate.date));
   const rates = new Map(rows.map((row) => [row.code, Number(row.rate)]));
   return (amount: number, currency: string) => {
     if (currency === target) return amount;

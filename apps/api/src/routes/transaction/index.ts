@@ -148,7 +148,11 @@ export const transactionRoutes = new Hono<AuthEnv>()
             category_id: body.category_id,
             category_source: body.category_id != null ? "user" : null,
             kind: body.kind,
-            reviewed_at: body.category_id != null ? new Date() : null,
+            // A category or a kind someone chose is not for us to work out again.
+            reviewed_at:
+              body.category_id != null || (body.kind ?? "standard") !== "standard"
+                ? new Date()
+                : null,
             merchant_id: body.merchant_id,
             provider_transaction_id: body.provider_transaction_id || null,
             documents: body.documents || null,

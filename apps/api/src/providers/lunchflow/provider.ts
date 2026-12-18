@@ -118,7 +118,7 @@ export class LunchFlowProvider implements IProvider {
   async getTransactions(params: TransactionParams): Promise<ProviderTransaction[]> {
     const db = createDb();
     const accountRecord = await db.query.account.findFirst({
-      where: { provider_account_id: params.accountId },
+      where: { id: params.id },
       with: { institutionConnection: { with: { providerConnection: true } } },
     });
     if (!accountRecord?.institutionConnection?.providerConnection?.secret) {

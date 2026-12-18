@@ -5,6 +5,7 @@ import { AccountSubtypeEnum, AccountTypeEnum } from "../db/schema/enums";
 import { getProvider } from "../providers";
 import { syncEnableBankingConnection } from "../providers/enablebanking/sync";
 import * as lunchFlowClient from "../providers/lunchflow/client";
+import { signedBalance } from "../providers/signed-balance";
 import { getSnapTradeClient } from "../providers/snaptrade/client";
 import * as tellerClient from "../providers/teller/client";
 import { syncTrading212Connection } from "../providers/trading212/sync";
@@ -122,7 +123,10 @@ export async function syncAccountData(accountId: number): Promise<void> {
         if (balance) {
           await db
             .update(account)
-            .set({ value: balance.amount, updated_at: new Date() })
+            .set({
+              value: signedBalance(accountRecord.type, balance.amount),
+              updated_at: new Date(),
+            })
             .where(eq(account.id, accountId));
         }
       } catch {
@@ -133,7 +137,10 @@ export async function syncAccountData(accountId: number): Promise<void> {
   }
 
   const provider = getProvider(providerName);
-  const providerTxns = await provider.getTransactions({ accountId: providerAccountId });
+  const providerTxns = await provider.getTransactions({
+    id: accountId,
+    accountId: providerAccountId,
+  });
   const { newTransactions } = await persistProviderTransactions(
     db,
     accountRecord.user_id,
@@ -210,6 +217,7 @@ async function syncPullBasedConnection(
 
     try {
       const providerTxns = await provider.getTransactions({
+        id: accountId,
         accountId: providerAcc.provider_account_id,
       });
       await persistProviderTransactions(db, userId, accountId, providerTxns);

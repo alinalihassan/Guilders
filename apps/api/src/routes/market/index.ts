@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { hasRate } from "../../lib/holdings";
 import {
   getHouseQuarters,
   houseIndexOn,
@@ -90,7 +91,8 @@ export const marketRoutes = new Hono<AuthEnv>()
           : await getQuote(symbol);
       if (!quote) return jsonError(c, 404, "No price found");
       const known = await c.get("db").query.currency.findFirst({ where: { code: quote.currency } });
-      if (!known) return jsonError(c, 404, `Prices in ${quote.currency} aren't supported yet`);
+      if (!known || !(await hasRate(c.get("db"), quote.currency)))
+        return jsonError(c, 404, `Prices in ${quote.currency} aren't supported yet`);
       return c.json(quote, 200);
     },
   )

@@ -8,17 +8,14 @@ import { applyRulesToTransactions } from "../../lib/apply-rules";
 import { seedDefaultCategoriesForUser } from "../../lib/categories";
 import { createDb, type Database } from "../../lib/db";
 import { enrichUserTransactions } from "../../lib/enrichment/run";
-import {
-  SYNCED_ACCOUNT_LOCKED_ATTRIBUTES,
-  SYNCED_TRANSACTION_LOCKED_ATTRIBUTES,
-} from "../../lib/locked-attributes";
+import { SYNCED_ACCOUNT_LOCKED_ATTRIBUTES } from "../../lib/locked-attributes";
+import { insertNewTransactions } from "../../lib/persist-transactions";
 import { openSecret } from "../../lib/secrets";
 import { getActivity, getPositions, getSummary, isRejectedKey } from "./client";
 import { activityRows, instrumentLogo, marketSymbol } from "./map";
 import type { Trading212Position, Trading212Summary } from "./types";
 
 const CASH = "cash";
-const INSERT_CHUNK = 500;
 
 export type Trading212Portfolio = { summary: Trading212Summary; positions: Trading212Position[] };
 
@@ -184,18 +181,7 @@ async function saveActivity(
   if (!fresh.length) return;
 
   await seedDefaultCategoriesForUser(db, userId);
-  const added: number[] = [];
-  for (let i = 0; i < fresh.length; i += INSERT_CHUNK) {
-    const inserted = await db
-      .insert(transaction)
-      .values(
-        fresh
-          .slice(i, i + INSERT_CHUNK)
-          .map((row) => ({ ...row, locked_attributes: SYNCED_TRANSACTION_LOCKED_ATTRIBUTES })),
-      )
-      .returning({ id: transaction.id });
-    added.push(...inserted.map((row) => row.id));
-  }
+  const added = await insertNewTransactions(db, accountId, fresh);
   await applyRulesToTransactions(db, userId, added);
   await enrichUserTransactions(db, userId);
 }

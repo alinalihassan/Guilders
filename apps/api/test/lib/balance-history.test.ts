@@ -63,6 +63,7 @@ describe("balance history", () => {
 
   it("normalizes pence quotes and slices a cached series", () => {
     expect(normalizeYahooCurrency("GBp")).toEqual({ currency: "GBP", scale: 0.01 });
+    expect(normalizeYahooCurrency("ZAc")).toEqual({ currency: "ZAR", scale: 0.01 });
     expect(normalizeYahooCurrency("EUR")).toEqual({ currency: "EUR", scale: 1 });
 
     const sliced = slicePriceSeries(

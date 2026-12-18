@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { category } from "../db/schema/categories";
 import { transaction } from "../db/schema/transactions";
@@ -42,7 +42,8 @@ export async function deleteCategory(
           : {
               category_id: null,
               category_source: null,
-              reviewed_at: null,
+              // Still a transfer or a refund when someone said so.
+              reviewed_at: sql`case when ${transaction.kind} = 'standard' then null else ${transaction.reviewed_at} end`,
               updated_at: new Date(),
             },
       )

@@ -31,7 +31,18 @@ async function latestConverter(db: Database, currencies: string[]) {
     convertAmount(amount, from, to, todayUtcDate(), rates);
 }
 
+/** Whether amounts in a currency can be converted. Rates are kept per euro, so it has none. */
+export async function hasRate(db: Database, currency: string): Promise<boolean> {
+  if (currency === "EUR") return true;
+  return (await db.query.rate.findFirst({ where: { currency_code: currency } })) != null;
+}
+
+/** Null when there is no rate: no price is better than one that is many times off. */
 async function valueOf(db: Database, quote: Quote, units: number, currency: string) {
+  if (quote.currency !== currency) {
+    const known = await Promise.all([hasRate(db, quote.currency), hasRate(db, currency)]);
+    if (known.includes(false)) return null;
+  }
   const convert = await latestConverter(db, [quote.currency, currency]);
   return convert(units * quote.price, quote.currency, currency).toFixed(4);
 }
@@ -176,16 +187,22 @@ export async function refreshHoldingPrices(db: Database): Promise<number> {
   const symbols = [...new Set(holdings.map((item) => item.ticker!.trim().toUpperCase()))]
     .filter(Boolean)
     .slice(0, SYMBOLS_PER_RUN);
+  const tried = new Set(symbols);
   const quotes = await getQuotes(symbols);
-  if (!quotes.size) return 0;
 
   const parents = new Map<number, string>();
   let updated = 0;
   for (const item of holdings) {
-    const quote = quotes.get(item.ticker!.trim().toUpperCase());
-    if (!quote) continue;
-    const value = await valueOf(db, quote, Number(item.units), item.currency);
-    await db.update(account).set({ value, updated_at: new Date() }).where(eq(account.id, item.id));
+    const symbol = item.ticker!.trim().toUpperCase();
+    if (!tried.has(symbol)) continue;
+    const quote = quotes.get(symbol);
+    const value = quote ? await valueOf(db, quote, Number(item.units), item.currency) : null;
+    // Also without a price, or unknown symbols would be first in line every hour.
+    await db
+      .update(account)
+      .set({ ...(value != null && { value }), updated_at: new Date() })
+      .where(eq(account.id, item.id));
+    if (value == null) continue;
     if (item.parent != null) parents.set(item.parent, item.user_id);
     updated += 1;
   }

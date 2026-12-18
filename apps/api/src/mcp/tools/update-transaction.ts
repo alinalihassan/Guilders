@@ -196,7 +196,12 @@ export const updateTransactionTool: McpToolDefinition<UpdateTransactionInput> = 
             // Counts as the user's own choice, so enrichment leaves it alone.
             ...("category_id" in allowed && {
               category_source: effectiveCategoryId != null ? "user" : null,
-              reviewed_at: effectiveCategoryId != null ? new Date() : null,
+              reviewed_at:
+                effectiveCategoryId != null
+                  ? new Date()
+                  : existing.kind === "standard"
+                    ? null
+                    : existing.reviewed_at,
             }),
             updated_at: new Date(),
           })
