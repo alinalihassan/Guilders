@@ -60,7 +60,7 @@ export function MonthPanel() {
   const largest = top[0]?.amount ?? 1;
   const range = monthRange(month);
   const isNow = month === thisMonth;
-  const coming = isNow ? expectedIncome(recurring ?? [], data.currency) : null;
+  const coming = isNow ? expectedIncome(recurring ?? []) : null;
   // The first days of a month are often still empty. A whole month without anything is not.
   const isBehind = daysSince(monthRange(month).to) > MAX_QUIET_DAYS;
 

@@ -33,11 +33,3 @@ export function isDateOnlyTimestamp(date: Date): boolean {
     (date.getUTCHours() === 0 || date.getUTCHours() === 12)
   );
 }
-
-export function formatTransactionDate(value: string | Date): string {
-  const date = value instanceof Date ? value : new Date(value);
-  if (isDateOnlyTimestamp(date)) {
-    return date.toLocaleDateString(undefined, { timeZone: "UTC" });
-  }
-  return date.toLocaleDateString();
-}

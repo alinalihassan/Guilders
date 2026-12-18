@@ -50,18 +50,24 @@ export function occurrencesIn(item: Recurring, month: string): Occurrence[] {
   return [...paid, ...expected];
 }
 
-/** Income that should still arrive this month, as far as it is in the given currency. */
+/** Income that should still arrive this month, in the user's currency. */
 export function expectedIncome(
-  items: Pick<Recurring, "next_date" | "cadence" | "last_amount" | "currency">[],
-  currency: string,
+  items: Pick<
+    Recurring,
+    "next_date" | "cadence" | "last_amount" | "monthly_amount" | "monthly_converted"
+  >[],
   now = today(),
 ): { amount: number; days: Day[] } {
   const coming = items
-    .filter((item) => item.last_amount > 0 && item.currency === currency)
+    .filter((item) => item.last_amount > 0 && item.monthly_amount)
     .flatMap((item) =>
       expectedDays(item, now.slice(0, 7))
         .filter((day) => day >= now)
-        .map((day) => ({ day, amount: item.last_amount })),
+        // The monthly figure comes in both currencies, which gives the rate.
+        .map((day) => ({
+          day,
+          amount: (item.last_amount * item.monthly_converted) / item.monthly_amount,
+        })),
     );
   return {
     amount: coming.reduce((sum, item) => sum + item.amount, 0),
