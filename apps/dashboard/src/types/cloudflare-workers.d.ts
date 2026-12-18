@@ -14,7 +14,6 @@ interface Env {
   DASHBOARD_URL: string;
   GUILDERS_SECRET: string;
   BETTER_AUTH_SECRET: string;
-  BETTER_AUTH_API_KEY: string;
   STRIPE_PRO_PRICE_ID: string;
   STRIPE_SECRET_KEY: string;
   STRIPE_WEBHOOK_SECRET: string;

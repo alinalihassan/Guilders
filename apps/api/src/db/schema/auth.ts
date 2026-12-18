@@ -23,6 +23,7 @@ export const user = pgTable("user", {
     .defaultNow()
     .$onUpdate(() => /* @__PURE__ */ new Date())
     .notNull(),
+  // Unused since Better Auth Infrastructure was removed; kept to preserve existing data.
   lastActiveAt: timestamp("last_active_at"),
   twoFactorEnabled: boolean("two_factor_enabled").default(false),
   stripeCustomerId: text("stripe_customer_id"),
