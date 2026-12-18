@@ -1,8 +1,7 @@
-import { eq } from "drizzle-orm";
 import * as z from "zod/v4";
 
-import { rate } from "../../db/schema/rates";
 import { createDb } from "../../lib/db";
+import { ratesOn } from "../../lib/rates";
 import { makeTextPayload, type McpToolDefinition } from "./types";
 
 type GetExchangeRatesInput = {
@@ -19,50 +18,22 @@ export const getExchangeRatesTool: McpToolDefinition<GetExchangeRatesInput> = {
     date: z.string().date(),
     base: z.string().length(3).optional(),
   },
-  handler: async ({ date: targetDate, base }, _context) => {
+  handler: async ({ date, base }, _context) => {
     try {
-      const db = createDb();
-      const baseCurrency = base || "EUR";
-
-      const rates = await db.select().from(rate).where(eq(rate.date, targetDate));
-
+      const rates = await ratesOn(createDb(), { date, base });
+      if (!rates) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: `Base currency ${base} not found in rates.` }],
+        };
+      }
       if (rates.length === 0) {
         return {
           isError: true,
-          content: [{ type: "text", text: `No exchange rates available for ${targetDate}.` }],
+          content: [{ type: "text", text: `No exchange rates available for ${date}.` }],
         };
       }
-
-      if (baseCurrency === "EUR") {
-        return makeTextPayload({
-          date: targetDate,
-          base: baseCurrency,
-          count: rates.length,
-          rates,
-        });
-      }
-
-      const baseRate = rates.find((r) => r.currency_code === baseCurrency);
-      if (!baseRate) {
-        return {
-          isError: true,
-          content: [{ type: "text", text: `Base currency ${baseCurrency} not found in rates.` }],
-        };
-      }
-
-      const baseRateValue = parseFloat(baseRate.rate);
-      const rebased = rates.map((r) => ({
-        currency_code: r.currency_code,
-        date: r.date,
-        rate: (parseFloat(r.rate) / baseRateValue).toString(),
-      }));
-
-      return makeTextPayload({
-        date: targetDate,
-        base: baseCurrency,
-        count: rebased.length,
-        rates: rebased,
-      });
+      return makeTextPayload({ date, base: base ?? "EUR", count: rates.length, rates });
     } catch (error) {
       console.error("MCP get_exchange_rates failed:", error);
       return {
