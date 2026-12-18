@@ -23,7 +23,7 @@ import { useGeo } from "@/lib/queries/useGeo";
 import { useReviewCount } from "@/lib/queries/useInsights";
 import { useUpdateUserSettings, useUser } from "@/lib/queries/useUser";
 import { getSession } from "@/lib/session.functions";
-import { cn } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
 
 export const Route = createFileRoute("/(pages)/(auth-flows)/onboarding/")({
   head: () => ({ meta: [{ title: "Set up · Guilders" }] }),
@@ -268,6 +268,8 @@ function Done({ imported, onHome }: { imported: number; onHome: () => void }) {
   const navigate = useNavigate();
   const sorted = Math.max(0, imported - reviewCount);
 
+  const isIn = `${plural(imported, "transaction")} ${imported === 1 ? "is" : "are"} in`;
+
   return (
     <div className="text-center">
       <CircleCheck className="text-positive mx-auto mb-5 size-10" strokeWidth={1.5} />
@@ -276,8 +278,10 @@ function Done({ imported, onHome }: { imported: number; onHome: () => void }) {
         text={
           imported > 0
             ? reviewCount === 0
-              ? `${imported.toLocaleString()} transactions are in, each with a category.`
-              : `${imported.toLocaleString()} transactions are in, and ${sorted.toLocaleString()} of them already have a category.`
+              ? `${isIn}, ${imported === 1 ? "with" : "each with"} a category.`
+              : sorted === 0
+                ? `${isIn}.`
+                : `${isIn}, and ${sorted.toLocaleString()} already ${sorted === 1 ? "has" : "have"} a category.`
             : "Add more accounts or import a statement whenever you like."
         }
       />

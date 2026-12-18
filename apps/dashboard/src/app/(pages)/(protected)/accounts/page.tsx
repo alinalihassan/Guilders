@@ -17,6 +17,7 @@ import { useAccounts } from "@/lib/queries/useAccounts";
 import { useBalanceHistory } from "@/lib/queries/useBalanceHistory";
 import { useRates } from "@/lib/queries/useRates";
 import { useUser } from "@/lib/queries/useUser";
+import { plural } from "@/lib/utils";
 
 export const Route = createFileRoute("/(pages)/(protected)/accounts/")({
   head: () => ({ meta: [{ title: "Accounts · Guilders" }] }),
@@ -109,7 +110,7 @@ function AccountRow({ account }: { account: Account }) {
           <span className="text-muted-foreground block truncate text-xs">
             {[
               accountSource(account),
-              holdings > 0 && `${holdings} holdings`,
+              holdings > 0 && plural(holdings, "holding"),
               account.institutionConnection?.broken && "Not syncing",
             ]
               .filter(Boolean)

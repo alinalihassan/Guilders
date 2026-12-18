@@ -24,7 +24,7 @@ import {
 import { formatDay } from "@/lib/date-range";
 import { currencyDigits } from "@/lib/money";
 import { useImportTransactions } from "@/lib/queries/useTransactions";
-import { cn } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 /** The most rows the API takes in one request. */
@@ -232,12 +232,14 @@ export function StatementImport({
             </tbody>
           </table>
           <p className="text-muted-foreground bg-muted/60 border-t px-3 py-2 text-xs">
-            {rows.length} transactions from {formatDay(dates[0]!, { year: true })} to{" "}
-            {formatDay(dates.at(-1)!, { year: true })}:{" "}
-            <Money value={moneyOut} currency={currency} /> out and{" "}
+            {plural(rows.length, "transaction")}{" "}
+            {dates[0] === dates.at(-1)
+              ? `on ${formatDay(dates[0]!, { year: true })}`
+              : `from ${formatDay(dates[0]!, { year: true })} to ${formatDay(dates.at(-1)!, { year: true })}`}
+            : <Money value={moneyOut} currency={currency} /> out and{" "}
             <Money value={moneyIn} currency={currency} /> in.
             {skipped.length > 0 &&
-              ` ${skipped.length} ${skipped.length === 1 ? "row" : "rows"} left out (${[...new Set(skipped.map((item) => item.reason.toLowerCase()))].join(", ")}).`}
+              ` ${plural(skipped.length, "row")} left out (${[...new Set(skipped.map((item) => item.reason.toLowerCase()))].join(", ")}).`}
           </p>
         </div>
       ) : (
@@ -306,7 +308,7 @@ export function StatementImport({
           ? "Importing…"
           : !accountId
             ? "Choose an account first"
-            : `Import ${rows.length} transactions`}
+            : `Import ${plural(rows.length, "transaction")}`}
       </Button>
     </div>
   );
