@@ -118,13 +118,23 @@ export function EditTransactionDialog() {
             </>
           )}
         </div>
-        {transaction && <Details key={transaction.id} initial={transaction} onClose={close} />}
+        {transaction && (
+          <Details key={transaction.id} initial={transaction} onShow={show} onClose={close} />
+        )}
       </SheetContent>
     </Sheet>
   );
 }
 
-function Details({ initial, onClose }: { initial: Transaction; onClose: () => void }) {
+function Details({
+  initial,
+  onShow,
+  onClose,
+}: {
+  initial: Transaction;
+  onShow: (transaction: Transaction) => void;
+  onClose: () => void;
+}) {
   const { data: transaction = initial } = useTransaction(initial);
   const { mutate: save, isPending, isSuccess } = useSaveTransaction(transaction);
   const { mutate: remove } = useRemoveTransaction();
@@ -245,6 +255,21 @@ function Details({ initial, onClose }: { initial: Transaction; onClose: () => vo
               </SelectContent>
             </Select>
           </InlineField>
+          {transaction.kind === "transfer" && transaction.other_side && (
+            <InlineField label={amount < 0 ? "To" : "From"}>
+              <button
+                type="button"
+                className="hover:bg-muted focus-visible:ring-ring group flex h-9 min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-left text-sm outline-none focus-visible:ring-2"
+                onClick={() => onShow(transaction.other_side!)}
+              >
+                <span className="truncate">
+                  {accounts?.find((item) => item.id === transaction.other_side!.account_id)?.name ??
+                    "Another account"}
+                </span>
+                <ArrowRight className="text-muted-foreground size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
+              </button>
+            </InlineField>
+          )}
           <InlineField label="Account">
             {isSynced ? (
               <span className="px-2 text-sm">{account?.name}</span>

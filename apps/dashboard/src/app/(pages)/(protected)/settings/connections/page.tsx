@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, FileUp, Landmark, Loader2, type LucideIcon } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { ChevronRight, FileUp, Landmark, Loader2, type LucideIcon, RefreshCw } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -14,18 +14,22 @@ import { SettingsPage } from "@/components/settings/settings-page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDialog } from "@/hooks/useDialog";
+import { formatAgo } from "@/lib/format-time";
 import { type ActiveProvider, isActiveProvider } from "@/lib/providers";
 import { useAccounts } from "@/lib/queries/useAccounts";
 import {
   type Connection,
+  isUpdating,
   useConnectBank,
   useDeregisterConnection,
   useDisconnect,
   useInstitutionConnections,
   useRefreshConnections,
+  useSyncConnection,
 } from "@/lib/queries/useConnections";
 import { useProviderConnections } from "@/lib/queries/useProviderConnections";
 import { useProviders } from "@/lib/queries/useProviders";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/(pages)/(protected)/settings/connections/")({
   head: () => ({ meta: [{ title: "Connections · Guilders" }] }),
@@ -45,6 +49,7 @@ function ConnectionsPage() {
   const { open: openImport } = useDialog("import");
   const [dialog, setDialog] = useState<OpenDialog>(null);
   useBankOutcome();
+  useWhenUpdated(connections.data);
 
   const queries = [providers, keys, connections];
   const idOf = (name: ActiveProvider) => providers.data?.find((item) => item.name === name)?.id;
@@ -168,8 +173,7 @@ function useBankOutcome() {
           id: "bank",
           description: "Your accounts and transactions are on their way.",
         });
-        // The first visit is done in the background and takes a few seconds.
-        for (const seconds of [3, 8, 20]) setTimeout(() => void refresh(), seconds * 1000);
+        void refresh();
         break;
       case "cancelled":
         toast("Nothing was connected", {
@@ -195,6 +199,17 @@ function useBankOutcome() {
   }, [bank]);
 }
 
+/** Shows what an update brought in as soon as it is done. */
+function useWhenUpdated(connections: Connection[] | undefined) {
+  const refresh = useRefreshConnections();
+  const updating = connections?.filter(isUpdating).length ?? 0;
+  const before = useRef(0);
+  useEffect(() => {
+    if (updating < before.current) void refresh();
+    before.current = updating;
+  });
+}
+
 function ConnectionRow({
   connection,
   provider,
@@ -209,7 +224,9 @@ function ConnectionRow({
   const { data: accounts } = useAccounts();
   const { mutate: disconnect, isPending: isRemoving } = useDisconnect();
   const { mutate: connectBank, isPending: isLeaving } = useConnectBank();
+  const { mutate: sync, isPending: isStarting } = useSyncConnection();
   const { institution } = connection;
+  const isBusy = isStarting || isUpdating(connection);
   const isActive = isActiveProvider(provider);
   const isBank = provider === "EnableBanking";
   const needsAttention = isActive && (connection.broken || (isBank && !hasBankKey));
@@ -229,7 +246,7 @@ function ConnectionRow({
   };
 
   return (
-    <li className="flex items-center gap-3 py-2.5">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 sm:flex-nowrap">
       <AccountIcon
         account={{
           name: institution.name,
@@ -240,33 +257,62 @@ function ConnectionRow({
       />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{institution.name}</p>
-        <p className="text-muted-foreground text-xs">
+        <p className="text-muted-foreground text-xs text-pretty" aria-live="polite">
           {!isActive
             ? "Paused. Your accounts stay, but no longer update."
             : needsAttention
               ? isBank
                 ? "Access ran out. Approve it again to keep it up to date."
                 : "The key stopped working. Add a new one to keep it up to date."
-              : `${count} ${count === 1 ? "account" : "accounts"} · Updates every day`}
+              : isBusy
+                ? "Updating…"
+                : connection.sync_status === "failed"
+                  ? (connection.sync_error ?? "The last update didn't work.")
+                  : `${count} ${count === 1 ? "account" : "accounts"} · ${
+                      connection.last_synced_at
+                        ? `Updated ${formatAgo(new Date(connection.last_synced_at))}`
+                        : "Updates every few hours"
+                    }`}
         </p>
       </div>
-      {needsAttention && (
-        <Button size="sm" onClick={reconnect} disabled={isLeaving}>
-          {isLeaving && <Loader2 className="animate-spin" />}
-          Reconnect
-        </Button>
-      )}
-      <ConfirmDialog
-        title={`Disconnect ${institution.name}?`}
-        description="The accounts it added, and all their transactions, will be deleted. This can't be undone."
-        action="Disconnect and delete"
-        onConfirm={() => disconnect(connection)}
+      {/* Below the name on a phone, so the text keeps its room. */}
+      <div
+        className={cn(
+          "flex items-center gap-1 max-sm:w-full sm:gap-3",
+          needsAttention ? "max-sm:pl-12" : "max-sm:pl-9",
+        )}
       >
-        <Button variant="ghost" size="sm" disabled={isRemoving}>
-          {isRemoving && <Loader2 className="animate-spin" />}
-          Disconnect
-        </Button>
-      </ConfirmDialog>
+        {needsAttention && (
+          <Button size="sm" onClick={reconnect} disabled={isLeaving}>
+            {isLeaving && <Loader2 className="animate-spin" />}
+            Reconnect
+          </Button>
+        )}
+        {isActive && !needsAttention && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-9"
+            aria-label={`Update ${institution.name} now`}
+            title="Update now"
+            disabled={isBusy}
+            onClick={() => sync(connection)}
+          >
+            <RefreshCw className={cn(isBusy && "animate-spin")} />
+          </Button>
+        )}
+        <ConfirmDialog
+          title={`Disconnect ${institution.name}?`}
+          description="The accounts it added, and all their transactions, will be deleted. This can't be undone."
+          action="Disconnect and delete"
+          onConfirm={() => disconnect(connection)}
+        >
+          <Button variant="ghost" size="sm" disabled={isRemoving}>
+            {isRemoving && <Loader2 className="animate-spin" />}
+            Disconnect
+          </Button>
+        </ConfirmDialog>
+      </div>
     </li>
   );
 }

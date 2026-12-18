@@ -33,6 +33,8 @@ export const transactionResponseSchema = insertTransactionSchema.extend({
 
 export type Transaction = DbTransaction & {
   tags: Tag[];
+  /** The payment in the other account, for a transfer. Only when asked for one transaction. */
+  other_side?: Transaction | null;
 };
 
 export type TransactionInsert = Omit<

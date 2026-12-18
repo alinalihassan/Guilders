@@ -33,3 +33,14 @@ export function isDateOnlyTimestamp(date: Date): boolean {
     (date.getUTCHours() === 0 || date.getUTCHours() === 12)
   );
 }
+
+const AGO = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+
+/** "just now", "5 minutes ago", "yesterday". */
+export function formatAgo(date: Date, now = new Date()): string {
+  const minutes = Math.round((now.getTime() - date.getTime()) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return AGO.format(-minutes, "minute");
+  if (minutes < 24 * 60) return AGO.format(-Math.round(minutes / 60), "hour");
+  return AGO.format(-Math.round(minutes / 60 / 24), "day");
+}

@@ -1,5 +1,6 @@
 import type { ListedTransaction } from "@guilders/api/types";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { useDialog } from "@/hooks/useDialog";
 import {
@@ -83,7 +84,19 @@ export function useTransactionSelection(
       description: "The amounts are taken out of the account balances too. This can't be undone.",
       confirmText: "Delete",
       variant: "destructive",
-      onConfirm: () => remove({ target }, { onSuccess: clear }),
+      onConfirm: () =>
+        remove(
+          { target },
+          {
+            onSuccess: ({ deleted, skipped }) => {
+              clear();
+              if (!skipped) return;
+              toast(deleted ? `${deleted.toLocaleString()} deleted` : "Nothing was deleted", {
+                description: `${skipped.toLocaleString()} came from your bank, which would bring them back. Those stay.`,
+              });
+            },
+          },
+        ),
     });
 
   useKeys((event) => {

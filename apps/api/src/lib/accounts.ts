@@ -5,7 +5,7 @@ import { type Account, account, type InsertAccount } from "../db/schema/accounts
 import { accountBalance } from "../db/schema/balances";
 import { AccountSubtypeEnum, AccountTypeEnum } from "../db/schema/enums";
 import { CASH_SUBTYPES, keepValueBeforeEdit, recordBalances, stateBalance } from "./balances";
-import { todayUtcDate } from "./calendar-dates";
+import { latestDay, todayUtcDate } from "./calendar-dates";
 import { cleanupAccountDocuments } from "./cleanup-documents";
 import type { Database } from "./db";
 import { canHoldInvestments, pricedValue, refreshParentValue, valueAfterUpdate } from "./holdings";
@@ -60,7 +60,11 @@ export async function createAccount(
     .insert(account)
     .values({ ...fields, user_id: userId, type, value: signedFor(type, value) })
     .returning();
-  await recordBalances(db, { accountId: created!.id });
+  if (takesValuations(created!)) {
+    await stateBalance(db, created!.id, todayUtcDate(), created!.value);
+  } else {
+    await recordBalances(db, { accountId: created!.id });
+  }
   await refreshParent(db, userId, created!.parent);
   announce(db, userId, "account.created", created!);
   return created!;
@@ -178,11 +182,12 @@ export async function saveValuation(
   db: Database,
   userId: string,
   id: number,
-  { date, value }: { date: string; value: string },
+  { date: given, value }: { date: string; value: string },
 ): Promise<void> {
   const found = await accountForValuations(db, userId, id);
   const today = todayUtcDate();
-  if (date > today) throw new ServiceError(400, "That day is still to come");
+  if (given > latestDay()) throw new ServiceError(400, "That day is still to come");
+  const date = given > today ? today : given;
   if (date === today) {
     await updateAccount(db, userId, id, { value });
     // Also when it stayed the same: the user looked at it.

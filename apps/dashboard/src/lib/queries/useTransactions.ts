@@ -200,7 +200,7 @@ export function useBulkDeleteTransactions() {
       target: BulkTarget;
       updateBalance?: boolean;
     }) =>
-      rpcJson<{ deleted: number }>(
+      rpcJson<{ deleted: number; skipped: number }>(
         await api.transaction.bulk.delete.$post({
           json: { ...toTarget(target), update_balance: updateBalance },
         }),
@@ -209,6 +209,8 @@ export function useBulkDeleteTransactions() {
     onSettled: () => invalidateMoney(queryClient),
   });
 }
+
+const LATE_CATEGORIES = [10, 25];
 
 export type ImportRow = { date: string; amount: number; description: string };
 
@@ -219,7 +221,13 @@ export function useImportTransactions() {
       rpcJson<{ imported: number; skipped: number; ids: number[] }>(
         await api.transaction.import.$post({ json: input }),
       ),
-    onSuccess: () => invalidateMoney(queryClient),
+    onSuccess: () => {
+      // Shops nobody knows get their category in the background, a little later.
+      for (const seconds of LATE_CATEGORIES) {
+        setTimeout(() => void invalidateMoney(queryClient), seconds * 1000);
+      }
+      return invalidateMoney(queryClient);
+    },
   });
 }
 
@@ -256,6 +264,9 @@ export function useTransaction(initial: Transaction) {
     initialData: initial,
     // Opened from a list that was just loaded; changes refetch it.
     staleTime: 30_000,
+    // A list doesn't say where a transfer went.
+    initialDataUpdatedAt:
+      initial.kind === "transfer" && initial.other_side === undefined ? 0 : undefined,
   });
 }
 

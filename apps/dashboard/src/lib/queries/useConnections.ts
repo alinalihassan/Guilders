@@ -16,6 +16,29 @@ export function useInstitutionConnections() {
   return useQuery<InstitutionConnections, Error>({
     queryKey: institutionConnectionQueryKey,
     queryFn: async () => rpcJson(await api["institution-connection"].$get()),
+    refetchInterval: ({ state }) => (state.data?.some(isUpdating) ? CHECK_EVERY_MS : false),
+  });
+}
+
+const CHECK_EVERY_MS = 2000;
+
+/** An update is in line or on its way. */
+export function isUpdating(connection: Connection): boolean {
+  return connection.sync_status === "queued" || connection.sync_status === "running";
+}
+
+/** Puts an update in line. The list of connections follows how it goes. */
+export function useSyncConnection() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (connection: Connection) =>
+      rpcJson(
+        await api["institution-connection"][":id"].sync.$post({
+          param: { id: String(connection.id) },
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: institutionConnectionQueryKey }),
+    onError: (error) => toast.error("Couldn't start the update", { description: error.message }),
   });
 }
 

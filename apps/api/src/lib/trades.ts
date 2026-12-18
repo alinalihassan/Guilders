@@ -6,7 +6,7 @@ import { AccountSubtypeEnum } from "../db/schema/enums";
 import { type Trade, trade } from "../db/schema/trades";
 import { getAccount } from "./accounts";
 import { recordBalances } from "./balances";
-import { utcDateKey } from "./calendar-dates";
+import { latestDay, utcDateKey } from "./calendar-dates";
 import type { Database } from "./db";
 import { pricedValue, refreshParentValue } from "./holdings";
 import { ServiceError } from "./service-error";
@@ -58,7 +58,7 @@ export async function createTrade(
   if (!canTrade(await getAccount(db, userId, holdingId))) {
     throw new ServiceError(400, "Trades can only be added to a holding you keep yourself");
   }
-  if (tradedAt.getTime() > Date.now()) throw new ServiceError(400, "That day is still to come");
+  if (utcDateKey(tradedAt) > latestDay()) throw new ServiceError(400, "That day is still to come");
   if (Number(fee) > Number(amount)) {
     throw new ServiceError(400, "The costs can't be more than the total");
   }

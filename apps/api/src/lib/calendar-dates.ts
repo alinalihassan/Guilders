@@ -66,3 +66,8 @@ export function previousPeriod(from: string, to: string): { from: string; to: st
     to: endsMonth ? addUtcDays(from, -1) : addUtcMonths(to, -months),
   };
 }
+
+/** The furthest day it already is somewhere. East of Greenwich the new day starts earlier. */
+export function latestDay(): string {
+  return addUtcDays(todayUtcDate(), 1);
+}

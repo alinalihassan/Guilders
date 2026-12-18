@@ -15,7 +15,9 @@ import {
 import { AccountIcon } from "@/components/accounts/account-icon";
 import { BalancePanel } from "@/components/accounts/balance-panel";
 import { Change } from "@/components/accounts/symbol-field";
+import { EarningsPanel, TradesPanel } from "@/components/accounts/trades";
 import { useDeleteAccount } from "@/components/accounts/use-delete-account";
+import { ValuationsPanel } from "@/components/accounts/valuations-panel";
 import { EmptyState } from "@/components/common/empty-state";
 import { Money } from "@/components/common/money";
 import { Panel } from "@/components/common/panel";
@@ -65,7 +67,10 @@ function AccountPage() {
 
   const value = Number(account.value);
   const cost = Number(account.cost ?? 0);
-  const holdings = (account.children ?? []).toSorted((a, b) => Number(b.value) - Number(a.value));
+  const holdings = (account.children ?? [])
+    // What was sold completely is in the earnings instead.
+    .filter((item) => !item.ticker || Number(item.units) !== 0)
+    .toSorted((a, b) => Number(b.value) - Number(a.value));
   // Nothing to draw yet; the page starts with what to add.
   const isNewPortfolio = account.subtype === "brokerage" && !holdings.length && value === 0;
   const isDebt = account.type === "liability";
@@ -100,7 +105,10 @@ function AccountPage() {
         ) : (
           account.ticker && Number(account.units) > 0 && <HoldingDetails account={account} />
         )}
+        <EarningsPanel account={account} />
         {account.subtype === "brokerage" && <Holdings account={account} holdings={holdings} />}
+        <TradesPanel account={account} />
+        <ValuationsPanel account={account} />
         {account.parent == null && <AccountTransactions account={account} />}
       </div>
     </>

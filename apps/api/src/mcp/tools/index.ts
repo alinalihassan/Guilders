@@ -27,6 +27,7 @@ import { getTransactionsTool } from "./get-transactions";
 import { previewRuleTool } from "./preview-rule";
 import { searchSymbolsTool } from "./search-symbols";
 import { searchTransactionsTool } from "./search-transactions";
+import { createTradeTool, deleteTradeTool, getPerformanceTool } from "./trades";
 import type { McpToolDefinition } from "./types";
 import { updateAccountTool } from "./update-account";
 import { updateCategoryTool } from "./update-category";
@@ -59,6 +60,9 @@ export const mcpTools: McpToolDefinition<any>[] = [
   createTagTool,
   createRuleTool,
   createMerchantTool,
+  getPerformanceTool,
+  createTradeTool,
+  deleteTradeTool,
   updateAccountTool,
   updateTransactionTool,
   updateCategoryTool,

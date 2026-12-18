@@ -46,7 +46,19 @@ export async function getTransaction(db: Database, userId: string, id: number) {
     with: { transactionTags: { with: { tag: true } } },
   });
   if (!row) throw new ServiceError(404, "Transaction not found");
-  return withTags(row);
+  const link =
+    row.kind === "transfer" &&
+    (await db.query.transfer.findFirst({
+      where: { OR: [{ outflow_id: id }, { inflow_id: id }] },
+    }));
+  const otherId = link && (link.outflow_id === id ? link.inflow_id : link.outflow_id);
+  const other = otherId
+    ? await db.query.transaction.findFirst({
+        where: { id: otherId },
+        with: { transactionTags: { with: { tag: true } } },
+      })
+    : undefined;
+  return { ...withTags(row), other_side: other ? withTags(other) : null };
 }
 
 export function withTags<T extends { transactionTags?: { tag: unknown }[] }>(row: T) {
