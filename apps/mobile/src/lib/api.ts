@@ -3,7 +3,7 @@ import { authClient } from "@/lib/auth-client";
 const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
 
 async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const cookies = authClient.getCookie();
+  const cookies = await authClient.getCookie();
 
   const response = await fetch(`${BASE_URL}${path}`, {
     ...options,
