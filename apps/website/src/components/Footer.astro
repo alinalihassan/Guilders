@@ -3,15 +3,17 @@ import { DASHBOARD_URL, DOCS_URL, API_URL, GITHUB_URL } from "../config";
 
 const currentYear = new Date().getFullYear();
 ---
+
 <footer class="px-5 pt-20 pb-8 md:px-8 md:pt-28">
-  <h2 class="font-display text-big font-black uppercase leading-[0.95] tracking-tight text-fg">
-    Start<br/>
+  <h2 class="font-display text-big text-fg leading-[0.95] font-black tracking-tight uppercase">
+    Start
+    <br />
     <span class="text-gold">tracking.</span>
   </h2>
   <div class="mt-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
     <a
       href={DASHBOARD_URL}
-      class="inline-block border-3 border-gold bg-gold px-8 py-3 text-[11px] font-bold uppercase tracking-[0.25em] text-bg hover:bg-transparent hover:text-gold transition-colors duration-100 hover:no-underline"
+      class="border-gold bg-gold text-bg hover:text-gold inline-block border-3 px-8 py-3 text-[11px] font-bold tracking-[0.25em] uppercase transition-colors duration-100 hover:bg-transparent hover:no-underline"
     >
       Open dashboard →
     </a>
@@ -19,18 +21,54 @@ const currentYear = new Date().getFullYear();
       href={GITHUB_URL}
       target="_blank"
       rel="noopener noreferrer"
-      class="inline-block border-3 border-line px-8 py-3 text-[11px] font-bold uppercase tracking-[0.25em] text-dim hover:border-gold hover:text-gold transition-colors duration-100 hover:no-underline"
+      class="border-line text-dim hover:border-gold hover:text-gold inline-block border-3 px-8 py-3 text-[11px] font-bold tracking-[0.25em] uppercase transition-colors duration-100 hover:no-underline"
     >
       Self-host →
     </a>
   </div>
-  <div class="mt-20 flex flex-wrap items-center gap-x-8 gap-y-3 border-t-3 border-line pt-6">
-    <a href={DASHBOARD_URL} class="text-[11px] font-medium uppercase tracking-[0.2em] text-dim hover:text-gold transition-colors duration-100">Dashboard</a>
-    <a href={DOCS_URL} target="_blank" rel="noopener noreferrer" class="text-[11px] font-medium uppercase tracking-[0.2em] text-dim hover:text-gold transition-colors duration-100">Docs</a>
-    <a href={`${API_URL}/openapi`} target="_blank" rel="noopener noreferrer" class="text-[11px] font-medium uppercase tracking-[0.2em] text-dim hover:text-gold transition-colors duration-100">API</a>
-    <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" class="text-[11px] font-medium uppercase tracking-[0.2em] text-dim hover:text-gold transition-colors duration-100">GitHub</a>
-    <a href="/terms-of-service" class="text-[11px] font-medium uppercase tracking-[0.2em] text-dim hover:text-gold transition-colors duration-100">Terms</a>
-    <a href="/privacy-policy" class="text-[11px] font-medium uppercase tracking-[0.2em] text-dim hover:text-gold transition-colors duration-100">Privacy</a>
-    <span class="sm:ml-auto text-[11px] text-dim tracking-wide">© {currentYear} Guilders</span>
+  <div class="border-line mt-20 flex flex-wrap items-center gap-x-8 gap-y-3 border-t-3 pt-6">
+    <a
+      href={DASHBOARD_URL}
+      class="text-dim hover:text-gold text-[11px] font-medium tracking-[0.2em] uppercase transition-colors duration-100"
+    >
+      Dashboard
+    </a>
+    <a
+      href={DOCS_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="text-dim hover:text-gold text-[11px] font-medium tracking-[0.2em] uppercase transition-colors duration-100"
+    >
+      Docs
+    </a>
+    <a
+      href={`${API_URL}/openapi`}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="text-dim hover:text-gold text-[11px] font-medium tracking-[0.2em] uppercase transition-colors duration-100"
+    >
+      API
+    </a>
+    <a
+      href={GITHUB_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="text-dim hover:text-gold text-[11px] font-medium tracking-[0.2em] uppercase transition-colors duration-100"
+    >
+      GitHub
+    </a>
+    <a
+      href="/terms-of-service"
+      class="text-dim hover:text-gold text-[11px] font-medium tracking-[0.2em] uppercase transition-colors duration-100"
+    >
+      Terms
+    </a>
+    <a
+      href="/privacy-policy"
+      class="text-dim hover:text-gold text-[11px] font-medium tracking-[0.2em] uppercase transition-colors duration-100"
+    >
+      Privacy
+    </a>
+    <span class="text-dim text-[11px] tracking-wide sm:ml-auto">© {currentYear} Guilders</span>
   </div>
 </footer>

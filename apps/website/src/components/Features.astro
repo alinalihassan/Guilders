@@ -1,38 +1,75 @@
 ---
 const features = [
-  { id: "01", name: "NET WORTH TRACKING", desc: "Assets minus liabilities. Banks, brokerages, crypto, property, vehicles, credit cards, loans — one number." },
-  { id: "02", name: "STATEMENT IMPORT", desc: "Drop in the CSV your bank exports. Columns are recognised for you and transactions you already have are skipped." },
-  { id: "03", name: "FREE CONNECTIONS", desc: "European banks and Trading 212 connect with your own free key, and we never charge for it. Lunch Flow, a paid service, works too." },
-  { id: "04", name: "LIVE PRICES", desc: "Stocks, funds, coins and crypto wallets follow the market. Dutch homes follow the official house price index." },
-  { id: "05", name: "MANUAL ACCOUNTS", desc: "Cash, collectibles, real estate, vehicles — anything that doesn't have an API gets tracked too." },
-  { id: "06", name: "AUTOMATIC CATEGORIES", desc: "Merchants, categories, transfers and refunds are worked out for you. Correct one and the rest follow." },
-  { id: "07", name: "BILLS AND SUBSCRIPTIONS", desc: "Repeating payments are found in your history, with the next date, the monthly total and a warning when a price goes up." },
-  { id: "08", name: "MONTHLY BUDGETS", desc: "Give a category an amount and see what is left of it, and whether you are ahead of the month." },
-  { id: "09", name: "DATA PRIVACY", desc: "Don't believe us? Check our source code, or export your data and self-host it yourself." },
-  { id: "10", name: "DEVELOPER FRIENDLY", desc: "Open source, webhooks, OpenAPI reference, MCP server, API keys, documentation, you name it, we got you covered." },
+  {
+    id: "01",
+    name: "NET WORTH TRACKING",
+    desc: "Assets minus liabilities. Banks, brokerages, crypto, property, vehicles, credit cards, loans — one number.",
+  },
+  {
+    id: "02",
+    name: "STATEMENT IMPORT",
+    desc: "Drop in the CSV your bank exports. Columns are recognised for you and transactions you already have are skipped.",
+  },
+  {
+    id: "03",
+    name: "FREE CONNECTIONS",
+    desc: "European banks and Trading 212 connect with your own free key, and we never charge for it. Lunch Flow, a paid service, works too.",
+  },
+  {
+    id: "04",
+    name: "LIVE PRICES",
+    desc: "Stocks, funds, coins and crypto wallets follow the market. Dutch homes follow the official house price index.",
+  },
+  {
+    id: "05",
+    name: "MANUAL ACCOUNTS",
+    desc: "Cash, collectibles, real estate, vehicles — anything that doesn't have an API gets tracked too.",
+  },
+  {
+    id: "06",
+    name: "AUTOMATIC CATEGORIES",
+    desc: "Merchants, categories, transfers and refunds are worked out for you. Correct one and the rest follow.",
+  },
+  {
+    id: "07",
+    name: "BILLS AND SUBSCRIPTIONS",
+    desc: "Repeating payments are found in your history, with the next date, the monthly total and a warning when a price goes up.",
+  },
+  {
+    id: "08",
+    name: "MONTHLY BUDGETS",
+    desc: "Give a category an amount and see what is left of it, and whether you are ahead of the month.",
+  },
+  {
+    id: "09",
+    name: "DATA PRIVACY",
+    desc: "Don't believe us? Check our source code, or export your data and self-host it yourself.",
+  },
+  {
+    id: "10",
+    name: "DEVELOPER FRIENDLY",
+    desc: "Open source, webhooks, OpenAPI reference, MCP server, API keys, documentation, you name it, we got you covered.",
+  },
 ];
 ---
-<section class="border-b-3 border-line">
-  <div class="border-b border-line px-5 py-4 md:px-8">
-    <span class="text-[11px] font-bold uppercase tracking-[0.2em] text-dim">
-      What you get
-    </span>
+
+<section class="border-line border-b-3">
+  <div class="border-line border-b px-5 py-4 md:px-8">
+    <span class="text-dim text-[11px] font-bold tracking-[0.2em] uppercase">What you get</span>
   </div>
-  <div class="divide-y divide-line">
+  <div class="divide-line divide-y">
     {features.map((f, i) => (
-      <div class="group flex items-baseline gap-6 px-5 py-5 md:px-8 md:gap-10 transition-colors duration-75 cursor-default">
-        <span class="shrink-0 font-mono text-[11px] font-medium text-dim tabular-nums transition-colors duration-100 group-hover:text-gold">
+      <div class="group flex cursor-default items-baseline gap-6 px-5 py-5 transition-colors duration-75 md:gap-10 md:px-8">
+        <span class="text-dim group-hover:text-gold shrink-0 font-mono text-[11px] font-medium tabular-nums transition-colors duration-100">
           {f.id}
         </span>
-        <div class="flex flex-col gap-1 md:flex-row md:items-baseline md:gap-8 flex-1 min-w-0">
-          <h3 class="shrink-0 font-display text-base font-bold uppercase tracking-wide text-fg md:w-56 transition-colors duration-100 group-hover:text-gold">
+        <div class="flex min-w-0 flex-1 flex-col gap-1 md:flex-row md:items-baseline md:gap-8">
+          <h3 class="font-display text-fg group-hover:text-gold shrink-0 text-base font-bold tracking-wide uppercase transition-colors duration-100 md:w-56">
             {f.name}
           </h3>
-          <p class="text-dim text-sm leading-relaxed">
-            {f.desc}
-          </p>
+          <p class="text-dim text-sm leading-relaxed">{f.desc}</p>
         </div>
-        <span class="hidden md:block shrink-0 w-5 text-right font-mono text-[10px] text-line transition-colors duration-100 group-hover:text-gold">
+        <span class="text-line group-hover:text-gold hidden w-5 shrink-0 text-right font-mono text-[10px] transition-colors duration-100 md:block">
           →
         </span>
       </div>
