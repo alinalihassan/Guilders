@@ -6,7 +6,13 @@ import { merchant } from "../db/schema/merchants";
 import { rate } from "../db/schema/rates";
 import { recurringDecision } from "../db/schema/recurring";
 import { transaction } from "../db/schema/transactions";
-import { addUtcDays, parseUtcDate, previousPeriod, todayUtcDate } from "./calendar-dates";
+import {
+  addUtcDays,
+  eachUtcDateInclusive,
+  parseUtcDate,
+  previousPeriod,
+  todayUtcDate,
+} from "./calendar-dates";
 import type { Database } from "./db";
 import { parseDescription } from "./enrichment/parse-description";
 import { detectRecurring, type RecurringPayment } from "./enrichment/recurring";
@@ -253,6 +259,48 @@ export async function getCashFlow(
       .filter((item) => item.amount > 0)
       .slice(0, 10),
   };
+}
+
+/** What was spent up to and including each day of a month, next to the month before it. */
+export async function getSpendingPace(
+  db: Database,
+  userId: string,
+  userCurrency: string,
+  month: string,
+) {
+  const start = `${month}-01`;
+  const before = `${addUtcDays(start, -1).slice(0, 7)}-01`;
+  const end = `${addUtcDays(start, 31).slice(0, 7)}-01`;
+  const day = sql<string>`to_char(${transaction.timestamp} at time zone 'UTC', 'YYYY-MM-DD')`;
+  const [rows, convert] = await Promise.all([
+    db
+      .select({ day, currency: transaction.currency, spending: spendingSum })
+      .from(transaction)
+      .innerJoin(account, eq(transaction.account_id, account.id))
+      .where(
+        and(
+          eq(account.user_id, userId),
+          notInArray(transaction.kind, ["transfer"]),
+          gte(transaction.timestamp, parseUtcDate(before)),
+          lt(transaction.timestamp, parseUtcDate(end)),
+        ),
+      )
+      .groupBy(sql`1`, transaction.currency),
+    loadConverter(db, userCurrency),
+  ]);
+
+  const byDay = new Map<string, number>();
+  for (const row of rows) {
+    byDay.set(row.day, (byDay.get(row.day) ?? 0) + convert(Number(row.spending), row.currency));
+  }
+  const addedUp = (from: string, until: string) => {
+    let total = 0;
+    return eachUtcDateInclusive(from, addUtcDays(until, -1)).map((date) => {
+      total += byDay.get(date) ?? 0;
+      return Math.round(total * 100) / 100;
+    });
+  };
+  return { currency: userCurrency, month: addedUp(start, end), previous: addedUp(before, start) };
 }
 
 const RECURRING_LOOKBACK_DAYS = 800;

@@ -24,7 +24,7 @@ export type {
   TransactionSnapshot,
 } from "./routes/transaction/tools";
 export type { MarketSymbol, Quote } from "./routes/market";
-export type { CashFlow, Recurring } from "./routes/insights";
+export type { CashFlow, Recurring, SpendingPace } from "./routes/insights";
 export type { TransactionKind } from "./db/schema/transactions";
 export type { Tag, Tags, TagInsert } from "./routes/tag/types";
 export type { Rule, RuleInsert } from "./routes/rule/types";

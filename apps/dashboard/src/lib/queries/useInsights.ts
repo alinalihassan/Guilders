@@ -1,4 +1,4 @@
-import type { CashFlow, Recurring } from "@guilders/api/types";
+import type { CashFlow, Recurring, SpendingPace } from "@guilders/api/types";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -13,6 +13,15 @@ export function useCashFlow(range: DateRange | undefined) {
     queryFn: async () => rpcJson<CashFlow>(await api.insights["cash-flow"].$get({ query: range! })),
     enabled: !!range,
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useSpendingPace(month: string | undefined) {
+  return useQuery({
+    queryKey: ["insights", "spending-pace", month],
+    queryFn: async () =>
+      rpcJson<SpendingPace>(await api.insights["spending-pace"].$get({ query: { month: month! } })),
+    enabled: !!month,
   });
 }
 

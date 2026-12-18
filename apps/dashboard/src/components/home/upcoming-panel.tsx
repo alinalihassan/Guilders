@@ -20,7 +20,7 @@ export function UpcomingPanel() {
   const upcoming = (recurring ?? [])
     .filter((item) => item.next_date >= today() && item.next_date <= toDay(limit))
     .toSorted((a, b) => a.next_date.localeCompare(b.next_date))
-    .slice(0, 6);
+    .slice(0, 7);
 
   return (
     <Panel

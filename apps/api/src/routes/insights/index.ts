@@ -4,7 +4,12 @@ import { z } from "zod";
 import { recurringDecision } from "../../db/schema/recurring";
 import { daysBetweenUtc } from "../../lib/calendar-dates";
 import { documented, jsonError, successSchema, validate } from "../../lib/http";
-import { countNeedsReview, getCashFlow, getRecurring } from "../../lib/transaction-query";
+import {
+  countNeedsReview,
+  getCashFlow,
+  getRecurring,
+  getSpendingPace,
+} from "../../lib/transaction-query";
 import { requireAuth, type AuthEnv } from "../../middleware/auth";
 import { errorSchema } from "../../utils/error";
 
@@ -29,6 +34,12 @@ const cashFlowSchema = z.object({
   merchants: z.array(bucketSchema),
 });
 
+const spendingPaceSchema = z.object({
+  currency: z.string(),
+  month: z.array(z.number()),
+  previous: z.array(z.number()),
+});
+
 const recurringSchema = z.object({
   key: z.string(),
   merchant_id: z.number(),
@@ -47,6 +58,7 @@ const recurringSchema = z.object({
 });
 
 export type CashFlow = z.infer<typeof cashFlowSchema>;
+export type SpendingPace = z.infer<typeof spendingPaceSchema>;
 export type Recurring = z.infer<typeof recurringSchema>;
 
 export const insightsRoutes = new Hono<AuthEnv>()
@@ -67,6 +79,25 @@ export const insightsRoutes = new Hono<AuthEnv>()
       if (daysBetweenUtc(from, to) > 366 * 10) return jsonError(c, 400, "Date range is too long");
       const user = c.get("user");
       return c.json(await getCashFlow(c.get("db"), user.id, user.currency ?? "EUR", from, to), 200);
+    },
+  )
+  .get(
+    "/spending-pace",
+    documented({
+      tags: ["Insights"],
+      summary: "Compare spending with the month before",
+      description:
+        "What was spent up to each day of a month, and of the month before it. The first number is the 1st.",
+      responses: { 200: spendingPaceSchema },
+    }),
+    validate("query", z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) })),
+    async (c) => {
+      const user = c.get("user");
+      const { month } = c.req.valid("query");
+      return c.json(
+        await getSpendingPace(c.get("db"), user.id, user.currency ?? "EUR", month),
+        200,
+      );
     },
   )
   .get(

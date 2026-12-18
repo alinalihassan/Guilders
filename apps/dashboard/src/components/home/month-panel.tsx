@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 
+import { PaceChart } from "@/components/charts/pace-chart";
 import { CategoryColorIcon } from "@/components/common/category-color-icon";
 import { Money } from "@/components/common/money";
 import { Panel } from "@/components/common/panel";
@@ -8,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useDialog } from "@/hooks/useDialog";
 import { formatMonth, fromDay, monthRange, presetRange, today } from "@/lib/date-range";
 import { useCategories } from "@/lib/queries/useCategories";
-import { useCashFlow } from "@/lib/queries/useInsights";
+import { useCashFlow, useSpendingPace } from "@/lib/queries/useInsights";
 
 const MAX_QUIET_DAYS = 14;
 const daysSince = (day: string) => (Date.now() - fromDay(day).getTime()) / 86_400_000;
@@ -19,6 +20,7 @@ export function MonthPanel() {
   const thisMonth = today().slice(0, 7);
   const month = year.data?.months.findLast((item) => item.income || item.spending)?.month;
   const { data } = useCashFlow(month ? monthRange(month) : undefined);
+  const { data: pace } = useSpendingPace(month);
   const { data: categories } = useCategories();
   const { open: openImport } = useDialog("import");
 
@@ -40,7 +42,7 @@ export function MonthPanel() {
   }
 
   const kept = data.income - data.spending;
-  const top = data.spending_categories.filter((item) => item.amount > 0).slice(0, 5);
+  const top = data.spending_categories.filter((item) => item.amount > 0).slice(0, 4);
   const largest = top[0]?.amount ?? 1;
   const range = monthRange(month);
   // The first days of a month are often still empty. A whole month without anything is not.
@@ -79,7 +81,14 @@ export function MonthPanel() {
         )}
         , <Money value={data.spending} currency={data.currency} cents="auto" /> out
       </p>
-      <ul className="mt-5 grid gap-1">
+      {pace && data.spending > 0 && (
+        <PaceChart
+          pace={pace}
+          month={month}
+          until={month === thisMonth ? Number(today().slice(8)) : undefined}
+        />
+      )}
+      <ul className="mt-4 grid gap-1">
         {top.map((item) => {
           const category = categories?.find((candidate) => candidate.id === item.id);
           return (

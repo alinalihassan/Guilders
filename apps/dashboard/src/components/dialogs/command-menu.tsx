@@ -1,8 +1,9 @@
 import { useNavigate } from "@tanstack/react-router";
-import { FileUp, Landmark, ReceiptText, Settings } from "lucide-react";
+import { Eye, EyeOff, FileUp, Landmark, Moon, ReceiptText, Settings, Sun } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 
 import { AccountIcon } from "@/components/accounts/account-icon";
+import { CategoryColorIcon } from "@/components/common/category-color-icon";
 import { MerchantLogo } from "@/components/common/merchant-logo";
 import { Money } from "@/components/common/money";
 import {
@@ -15,10 +16,13 @@ import {
 } from "@/components/ui/command";
 import { Shortcut } from "@/components/ui/kbd";
 import { useDialog } from "@/hooks/useDialog";
+import { useThemeTransition } from "@/hooks/useThemeTransition";
 import { formatDay } from "@/lib/date-range";
 import { NAVIGATION, SETTINGS_PAGES } from "@/lib/navigation";
 import { useAccounts } from "@/lib/queries/useAccounts";
+import { useCategories } from "@/lib/queries/useCategories";
 import { useTransactionSearch } from "@/lib/queries/useTransactions";
+import { useStore } from "@/lib/store";
 
 export function CommandMenu() {
   const { isOpen, close } = useDialog("command");
@@ -30,9 +34,14 @@ export function CommandMenu() {
   const query = useDeferredValue(search.trim());
   const navigate = useNavigate();
   const { data: accounts } = useAccounts();
+  const { data: categories } = useCategories();
+  const amountsHidden = useStore((state) => state.amountsHidden);
+  const toggleAmounts = useStore((state) => state.toggleAmounts);
+  const { resolvedTheme, setTheme } = useThemeTransition();
+  const isDark = resolvedTheme === "dark";
   const { data: found, isFetching } = useTransactionSearch(
     { q: query },
-    { limit: 6, enabled: query.length >= 2 },
+    { limit: 5, enabled: query.length >= 2 },
   );
 
   // Close first, so focus has somewhere to go when the next dialog opens.
@@ -53,6 +62,22 @@ export function CommandMenu() {
           <CommandEmpty>
             {isFetching ? "Searching…" : `Nothing matches “${search.trim()}”.`}
           </CommandEmpty>
+        )}
+        {query.length >= 2 && !!categories?.length && (
+          <CommandGroup heading="Categories">
+            {categories.map((category) => (
+              <CommandItem
+                key={category.id}
+                value={`category ${category.name} ${category.id}`}
+                onSelect={run(() =>
+                  navigate({ to: "/transactions", search: { category: category.id } }),
+                )}
+              >
+                <CategoryColorIcon category={category} className="mr-2" />
+                {category.name}
+              </CommandItem>
+            ))}
+          </CommandGroup>
         )}
         {query.length >= 2 && !!found?.items.length && (
           <CommandGroup heading="Transactions" forceMount>
@@ -77,7 +102,7 @@ export function CommandMenu() {
             ))}
             <CommandItem
               forceMount
-              value="all-matching-transactions"
+              value="transaction-all"
               onSelect={run(() => navigate({ to: "/transactions", search: { q: query } }))}
             >
               <ReceiptText className="text-muted-foreground mr-2" />
@@ -113,7 +138,7 @@ export function CommandMenu() {
         {!!accounts?.length && (
           <CommandGroup heading="Accounts">
             {accounts
-              .filter((account) => account.parent == null)
+              .filter((account) => account.parent == null || query.length >= 2)
               .map((account) => (
                 <CommandItem
                   key={account.id}
@@ -128,6 +153,28 @@ export function CommandMenu() {
               ))}
           </CommandGroup>
         )}
+        <CommandGroup heading="View">
+          <CommandItem value="Hide or show amounts" onSelect={run(toggleAmounts)}>
+            {amountsHidden ? (
+              <Eye className="text-muted-foreground mr-2" />
+            ) : (
+              <EyeOff className="text-muted-foreground mr-2" />
+            )}
+            {amountsHidden ? "Show amounts" : "Hide amounts"}
+            <Shortcut keys={["h"]} />
+          </CommandItem>
+          <CommandItem
+            value="Switch to dark or light theme"
+            onSelect={run(() => setTheme(isDark ? "light" : "dark"))}
+          >
+            {isDark ? (
+              <Sun className="text-muted-foreground mr-2" />
+            ) : (
+              <Moon className="text-muted-foreground mr-2" />
+            )}
+            Switch to {isDark ? "light" : "dark"}
+          </CommandItem>
+        </CommandGroup>
         <CommandGroup heading="Settings">
           {SETTINGS_PAGES.map((item) => (
             <CommandItem

@@ -109,6 +109,16 @@ describe("Transaction tools", () => {
       await authedFetch("/api/insights/cash-flow?from=2026-01-01&to=2026-01-31", token)
     ).json()) as { income: number; spending: number };
     expect(flow).toMatchObject({ income: 3000, spending: 112 });
+
+    const pace = (await (
+      await authedFetch("/api/insights/spending-pace?month=2026-02", token)
+    ).json()) as { month: number[]; previous: number[] };
+    expect(pace.month).toHaveLength(28);
+    expect(pace.previous).toHaveLength(31);
+    expect(pace.previous.at(-1)).toBe(112);
+    expect((await authedFetch("/api/insights/spending-pace?month=2026-13", token)).status).toBe(
+      400,
+    );
   });
 
   it("searches names and amounts, and treats % as text", async () => {
