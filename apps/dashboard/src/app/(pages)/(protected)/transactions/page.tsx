@@ -70,6 +70,11 @@ export const Route = createFileRoute("/(pages)/(protected)/transactions/")({
 
 function TransactionsPage() {
   const filters = Route.useSearch();
+  // Finding none of these is good news, as long as nothing else narrows the list.
+  const looksForUnsorted =
+    filters.review ||
+    (filters.category === NO_CATEGORY &&
+      Object.entries(filters).every(([name, value]) => name === "category" || value == null));
   const navigate = Route.useNavigate();
   const {
     data: feed,
@@ -182,13 +187,16 @@ function TransactionsPage() {
             ) : isError ? (
               <ErrorState what="your transactions" onRetry={refetch} />
             ) : items.length === 0 ? (
-              filters.review ? (
+              looksForUnsorted ? (
                 <EmptyState
                   icon={Sparkles}
                   title="All sorted"
                   description="Every transaction has a category. New ones that need a look will show up here."
                 >
-                  <Button variant="outline" onClick={() => setFilters({ review: undefined })}>
+                  <Button
+                    variant="outline"
+                    onClick={() => setFilters({ review: undefined, category: undefined })}
+                  >
                     See all transactions
                   </Button>
                 </EmptyState>

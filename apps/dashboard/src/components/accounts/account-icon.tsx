@@ -44,7 +44,11 @@ export function AccountIcon({
         alt=""
         loading="lazy"
         onError={() => setFailedImage(account.image!)}
-        className={cn("bg-muted size-8 shrink-0 rounded-full object-cover", className)}
+        className={cn(
+          // Many logos are drawn in black.
+          "bg-muted size-8 shrink-0 rounded-full object-cover dark:bg-white",
+          className,
+        )}
       />
     );
   }
