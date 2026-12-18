@@ -45,6 +45,7 @@ export function CategorySelector({
         type="button"
         variant="outline"
         role="combobox"
+        data-category
         disabled={disabled}
         className={cn(
           inputTriggerStyles,

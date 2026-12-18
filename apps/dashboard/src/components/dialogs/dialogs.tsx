@@ -23,6 +23,8 @@ const DIALOGS: Record<DialogState["type"], LazyExoticComponent<ComponentType>> =
     import("./confirmation-dialog").then((m) => ({ default: m.ConfirmationDialog })),
   ),
   mfa: lazy(() => import("./mfa-dialog").then((m) => ({ default: m.MFADialog }))),
+  shortcuts: lazy(() => import("./shortcuts-dialog").then((m) => ({ default: m.ShortcutsDialog }))),
+  recurring: lazy(() => import("./recurring-sheet").then((m) => ({ default: m.RecurringSheet }))),
   inputPrompt: lazy(() =>
     import("./input-prompt-dialog").then((m) => ({ default: m.InputPromptDialog })),
   ),

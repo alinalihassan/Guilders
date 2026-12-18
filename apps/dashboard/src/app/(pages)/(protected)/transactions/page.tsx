@@ -1,18 +1,6 @@
-import type { TransactionKind } from "@guilders/api/types";
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  ArrowLeftRight,
-  ChevronLeft,
-  ChevronRight,
-  FileUp,
-  ReceiptText,
-  Search,
-  Sparkles,
-  Tag,
-  X,
-} from "lucide-react";
+import { FileUp, ReceiptText, Search, Sparkles, Tag, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { z } from "zod";
 
 import { CategoryPicker } from "@/components/common/category-picker";
@@ -20,18 +8,14 @@ import { DateRangePicker } from "@/components/common/date-range-picker";
 import { EmptyState, ErrorState } from "@/components/common/empty-state";
 import { Money } from "@/components/common/money";
 import { PageHeader } from "@/components/common/page-header";
+import { SelectionBar } from "@/components/transactions/selection-bar";
 import {
   TransactionList,
   TransactionListSkeleton,
 } from "@/components/transactions/transaction-list";
+import { useTransactionSelection } from "@/components/transactions/use-selection";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -45,10 +29,8 @@ import { useAccounts } from "@/lib/queries/useAccounts";
 import { useCategories } from "@/lib/queries/useCategories";
 import { useReviewCount } from "@/lib/queries/useInsights";
 import { useMerchants } from "@/lib/queries/useMerchants";
-import { useBulkUpdateTransactions, useTransactionSearch } from "@/lib/queries/useTransactions";
+import { useTransactionFeed } from "@/lib/queries/useTransactions";
 import { cn } from "@/lib/utils";
-
-const PAGE_SIZE = 50;
 
 const searchSchema = z.object({
   q: z.string().optional().catch(undefined),
@@ -59,7 +41,6 @@ const searchSchema = z.object({
   merchant: z.number().optional().catch(undefined),
   type: z.enum(["spending", "income", "transfer", "refund"]).optional().catch(undefined),
   review: z.boolean().optional().catch(undefined),
-  page: z.number().int().min(1).optional().catch(undefined),
 });
 type Filters = z.infer<typeof searchSchema>;
 
@@ -69,32 +50,32 @@ export const Route = createFileRoute("/(pages)/(protected)/transactions/")({
   component: TransactionsPage,
 });
 
-const KIND_LABELS: { value: TransactionKind; label: string; done: string }[] = [
-  { value: "transfer", label: "Transfer between my accounts", done: "marked as transfers" },
-  { value: "refund", label: "Money back for a purchase", done: "marked as money back" },
-  { value: "standard", label: "Ordinary income or spending", done: "marked as ordinary" },
-];
-
 function TransactionsPage() {
-  const { page = 1, ...filters } = Route.useSearch();
+  const filters = Route.useSearch();
   const navigate = Route.useNavigate();
-  const { data, isLoading, isPlaceholderData, isError, refetch } = useTransactionSearch(filters, {
-    limit: PAGE_SIZE,
-    offset: (page - 1) * PAGE_SIZE,
-  });
+  const {
+    data: feed,
+    isLoading,
+    isPlaceholderData,
+    isError,
+    refetch,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useTransactionFeed(filters);
   const { data: reviewCount = 0 } = useReviewCount();
   const { open: openAddTransaction } = useDialog("addTransaction");
   const { open: openImport } = useDialog("import");
-  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const data = feed?.pages[0];
+  const items = feed?.pages.flatMap((page) => page.items) ?? [];
+  const selection = useTransactionSelection(items, data?.total ?? 0, filters);
 
   const setFilters = (next: Partial<Filters>) => {
-    setSelected(new Set());
-    navigate({ search: (current) => ({ ...current, page: undefined, ...next }), replace: true });
+    selection.clear();
+    navigate({ search: (current) => ({ ...current, ...next }), replace: true });
   };
-  const items = data?.items ?? [];
   const isFiltered = Object.values(filters).some((value) => value != null && value !== "");
   const isEmptyLedger = !isFiltered && data?.total === 0;
-  const allSelected = items.length > 0 && items.every((item) => selected.has(item.id));
 
   return (
     <>
@@ -125,12 +106,14 @@ function TransactionsPage() {
 
           <div className="text-muted-foreground flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-b py-3 text-sm">
             <Checkbox
-              aria-label="Select everything on this page"
-              className="hidden sm:block"
+              aria-label="Select all"
+              className="max-md:hidden"
               disabled={!items.length}
-              checked={allSelected}
-              onCheckedChange={(checked) =>
-                setSelected(new Set(checked === true ? items.map((item) => item.id) : []))
+              checked={
+                selection.size === 0 ? false : selection.coversLoaded ? true : "indeterminate"
+              }
+              onCheckedChange={() =>
+                selection.coversLoaded ? selection.clear() : selection.selectAll()
               }
             />
             {data && (
@@ -193,75 +176,51 @@ function TransactionsPage() {
                 </EmptyState>
               )
             ) : (
-              <TransactionList
-                items={items}
-                showAccount={!filters.account}
-                selected={selected}
-                onSelect={(id, checked) => {
-                  const next = new Set(selected);
-                  if (checked) next.add(id);
-                  else next.delete(id);
-                  setSelected(next);
-                }}
-              />
+              <>
+                <TransactionList
+                  items={items}
+                  showAccount={!filters.account}
+                  hasMore={hasNextPage}
+                  selection={selection}
+                />
+                {hasNextPage && (
+                  <LoadMore
+                    key={items.length}
+                    loading={isFetchingNextPage}
+                    onVisible={() => void fetchNextPage()}
+                  />
+                )}
+              </>
             )}
           </div>
-
-          {data && data.total > PAGE_SIZE && (
-            <nav
-              aria-label="Pages"
-              className="text-muted-foreground mt-6 flex items-center justify-between border-t pt-4 text-sm"
-            >
-              <span>
-                {((page - 1) * PAGE_SIZE + 1).toLocaleString()}–
-                {Math.min(page * PAGE_SIZE, data.total).toLocaleString()} of{" "}
-                {data.total.toLocaleString()}
-              </span>
-              <div className="flex gap-2">
-                <PageButton page={page - 1} disabled={page <= 1}>
-                  <ChevronLeft /> Newer
-                </PageButton>
-                <PageButton page={page + 1} disabled={page * PAGE_SIZE >= data.total}>
-                  Older <ChevronRight />
-                </PageButton>
-              </div>
-            </nav>
-          )}
         </>
       )}
 
-      {selected.size > 0 && (
-        <SelectionBar ids={[...selected]} onClear={() => setSelected(new Set())} />
-      )}
+      {selection.size > 0 && data && <SelectionBar selection={selection} totals={data} />}
     </>
   );
 }
 
-function PageButton({
-  page,
-  disabled,
-  children,
-}: {
-  page: number;
-  disabled: boolean;
-  children: React.ReactNode;
-}) {
-  const navigate = Route.useNavigate();
+/** Fetches the next rows a little before the end of the list comes into view. */
+function LoadMore({ loading, onVisible }: { loading: boolean; onVisible: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const load = useRef(onVisible);
+  useEffect(() => {
+    load.current = onVisible;
+  });
+  useEffect(() => {
+    if (!ref.current) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => entry?.isIntersecting && load.current(),
+      { rootMargin: "900px" },
+    );
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      disabled={disabled}
-      onClick={async (event) => {
-        const top = event.currentTarget.closest("main");
-        await navigate({
-          search: (current) => ({ ...current, page: page > 1 ? page : undefined }),
-        });
-        top?.scrollIntoView();
-      }}
-    >
-      {children}
-    </Button>
+    <div ref={ref} className="min-h-24 pt-3" aria-busy={loading}>
+      <TransactionListSkeleton rows={3} />
+    </div>
   );
 }
 
@@ -302,6 +261,7 @@ function SearchBox({ value, onSearch }: { value: string; onSearch: (text: string
         }}
         placeholder="Name, note or amount"
         aria-label="Search transactions"
+        data-search
         className="h-9 pl-9"
       />
     </div>
@@ -407,76 +367,6 @@ function FilterBar({
           <span className="tabular-nums opacity-70">{reviewCount}</span>
         </Button>
       )}
-    </div>
-  );
-}
-
-function SelectionBar({ ids, onClear }: { ids: number[]; onClear: () => void }) {
-  const { mutate, isPending } = useBulkUpdateTransactions();
-  const count = `${ids.length} ${ids.length === 1 ? "transaction" : "transactions"}`;
-
-  return (
-    <div
-      role="toolbar"
-      aria-label="Change selected transactions"
-      className="bg-popover fixed bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-xl border p-1.5 pl-4 text-sm shadow-lg"
-    >
-      <span className="mr-2 font-medium whitespace-nowrap">{ids.length} selected</span>
-      <CategoryPicker
-        onSelect={(category) =>
-          mutate(
-            { ids, category_id: category?.id ?? null },
-            {
-              onSuccess: () => {
-                toast(`${count} moved to ${category?.name ?? "no category"}`);
-                onClear();
-              },
-            },
-          )
-        }
-      >
-        <Button size="sm" variant="secondary" disabled={isPending}>
-          <Tag />
-          Set category
-        </Button>
-      </CategoryPicker>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="secondary" disabled={isPending}>
-            <ArrowLeftRight />
-            Mark as
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent side="top">
-          {KIND_LABELS.map((kind) => (
-            <DropdownMenuItem
-              key={kind.value}
-              onSelect={() =>
-                mutate(
-                  { ids, kind: kind.value },
-                  {
-                    onSuccess: () => {
-                      toast(`${count} ${kind.done}`);
-                      onClear();
-                    },
-                  },
-                )
-              }
-            >
-              {kind.label}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <Button
-        size="icon"
-        variant="ghost"
-        className="size-9"
-        onClick={onClear}
-        aria-label="Clear selection"
-      >
-        <X />
-      </Button>
     </div>
   );
 }

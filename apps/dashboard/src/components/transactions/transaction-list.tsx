@@ -1,6 +1,5 @@
 import type { Category, ListedTransaction } from "@guilders/api/types";
 import { ArrowLeftRight, ChevronDown, CornerDownLeft, StickyNote } from "lucide-react";
-import { Fragment } from "react";
 
 import { CategoryColorIcon } from "@/components/common/category-color-icon";
 import { CategoryPicker } from "@/components/common/category-picker";
@@ -12,6 +11,7 @@ import { useDialog } from "@/hooks/useDialog";
 import { formatDay, today, toDay } from "@/lib/date-range";
 import { useAccounts } from "@/lib/queries/useAccounts";
 import { useCategories } from "@/lib/queries/useCategories";
+import { hasMod } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 
 import { useCategorize } from "./use-categorize";
@@ -20,43 +20,89 @@ type TransactionListProps = {
   items: ListedTransaction[];
   /** Leave out where every row is from the same account. */
   showAccount?: boolean;
-  selected?: Set<number>;
-  onSelect?: (id: number, selected: boolean) => void;
+  /** More rows follow, so the last day may not be complete. */
+  hasMore?: boolean;
+  selection?: {
+    has: (id: number) => boolean;
+    isEmpty: boolean;
+    toggle: (id: number, options: { range: boolean }) => void;
+  };
 };
+
+type DayGroup = { day: string; items: ListedTransaction[] };
+
+function groupByDay(items: ListedTransaction[]): DayGroup[] {
+  const groups: DayGroup[] = [];
+  for (const item of items) {
+    const day = String(item.timestamp).slice(0, 10);
+    const last = groups.at(-1);
+    if (last?.day === day) last.items.push(item);
+    else groups.push({ day, items: [item] });
+  }
+  return groups;
+}
+
+/** What the day came to. Nothing for a single payment, where it would only repeat the amount. */
+function dayTotal(items: ListedTransaction[]): { value: number; currency: string } | null {
+  const counted = items.filter((item) => item.kind !== "transfer");
+  const currency = counted[0]?.currency;
+  if (counted.length < 2 || counted.some((item) => item.currency !== currency)) return null;
+  return {
+    value: counted.reduce((sum, item) => sum + Number(item.amount), 0),
+    currency: currency!,
+  };
+}
 
 export function TransactionList({
   items,
   showAccount = false,
-  selected,
-  onSelect,
+  hasMore = false,
+  selection,
 }: TransactionListProps) {
   const { data: accounts } = useAccounts();
   const { data: categories } = useCategories();
   const accountById = new Map(accounts?.map((account) => [account.id, account]));
   const categoryById = new Map(categories?.map((category) => [category.id, category]));
-  let lastDay = "";
+  const groups = groupByDay(items);
 
   return (
-    <div>
-      {items.map((item) => {
-        const day = String(item.timestamp).slice(0, 10);
-        const isNewDay = day !== lastDay;
-        lastDay = day;
+    <div className="grid grid-cols-1 gap-3">
+      {groups.map((group, index) => {
+        const total = hasMore && index === groups.length - 1 ? null : dayTotal(group.items);
         return (
-          <Fragment key={item.id}>
-            {isNewDay && (
-              <h3 className="text-muted-foreground pt-5 pb-1.5 text-xs font-medium first:pt-0">
-                {dayHeading(day)}
-              </h3>
-            )}
-            <TransactionRow
-              item={item}
-              category={item.category_id != null ? categoryById.get(item.category_id) : undefined}
-              accountName={showAccount ? accountById.get(item.account_id)?.name : undefined}
-              selected={selected?.has(item.id)}
-              onSelect={onSelect}
-            />
-          </Fragment>
+          <section
+            key={group.day}
+            className={cn("-mx-2", selection && "md:-ml-8")}
+            // Days far off screen aren't laid out, which keeps a long list quick.
+            style={
+              selection && {
+                contentVisibility: "auto",
+                containIntrinsicSize: `auto ${32 + group.items.length * 52}px`,
+              }
+            }
+          >
+            <h3
+              className={cn(
+                "text-muted-foreground flex items-center justify-between px-2 py-1.5 text-xs font-medium",
+                selection && "bg-background/95 sticky top-14 z-10 backdrop-blur md:pl-8",
+              )}
+            >
+              {dayHeading(group.day)}
+              {total && (
+                <Money value={total.value} currency={total.currency} className="font-normal" />
+              )}
+            </h3>
+            {group.items.map((item) => (
+              <TransactionRow
+                key={item.id}
+                item={item}
+                siblings={items}
+                category={item.category_id != null ? categoryById.get(item.category_id) : undefined}
+                accountName={showAccount ? accountById.get(item.account_id)?.name : undefined}
+                selection={selection}
+              />
+            ))}
+          </section>
         );
       })}
     </div>
@@ -73,17 +119,18 @@ function dayHeading(day: string): string {
 
 function TransactionRow({
   item,
+  siblings,
   category,
   accountName,
-  selected = false,
-  onSelect,
+  selection,
 }: {
   item: ListedTransaction;
+  siblings: ListedTransaction[];
   category?: Category;
   accountName?: string;
-  selected?: boolean;
-  onSelect?: (id: number, selected: boolean) => void;
+  selection?: TransactionListProps["selection"];
 }) {
+  const selected = selection?.has(item.id) ?? false;
   const { open: openEdit } = useDialog("editTransaction");
   const categorize = useCategorize();
   const details = [
@@ -95,23 +142,44 @@ function TransactionRow({
 
   return (
     <div
+      data-transaction={item.id}
+      data-selected={selected || undefined}
+      onMouseDown={(event) => {
+        // Holding shift would otherwise select the text in between.
+        if (selection && event.shiftKey) event.preventDefault();
+      }}
       className={cn(
-        "group -mx-2 flex items-center gap-3 rounded-lg px-2 transition-colors hover:bg-muted/70",
-        selected && "bg-accent hover:bg-accent",
+        "group hover:bg-muted/70 relative flex items-center gap-3 rounded-lg px-2 transition-colors duration-100",
+        "ring-ring ring-inset has-[[data-row]:focus-visible]:ring-2",
+        selection && "md:pl-8",
+        selected &&
+          "bg-primary/[0.07] hover:bg-primary/10 has-[+[data-selected]]:rounded-b-none [[data-selected]+&]:rounded-t-none",
       )}
     >
-      {onSelect && (
+      {selection && (
         <Checkbox
           checked={selected}
-          onCheckedChange={(checked) => onSelect(item.id, checked === true)}
+          onClick={(event) => {
+            event.preventDefault();
+            selection.toggle(item.id, { range: event.shiftKey });
+          }}
+          tabIndex={-1}
           aria-label={`Select ${item.title}`}
-          className="hidden sm:block"
+          className={cn(
+            "group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100 md:absolute md:left-1.5",
+            selection.isEmpty ? "hidden opacity-0 md:block" : "opacity-100",
+          )}
         />
       )}
       <button
         type="button"
-        onClick={() => openEdit({ transaction: item })}
-        className="focus-visible:ring-ring flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md py-2 text-left outline-none focus-visible:ring-2"
+        data-row
+        onClick={(event) => {
+          if (selection && (event.shiftKey || hasMod(event))) {
+            selection.toggle(item.id, { range: event.shiftKey });
+          } else openEdit({ transaction: item, siblings });
+        }}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-2 text-left outline-none"
       >
         <MerchantLogo
           key={item.merchant?.logo_url}
@@ -152,6 +220,7 @@ function TransactionRow({
         >
           <button
             type="button"
+            data-category
             aria-label={`Category: ${category?.name ?? "none"}. Change it.`}
             className="hover:bg-background focus-visible:ring-ring flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-md px-1 text-sm outline-none focus-visible:ring-2 sm:w-44 sm:px-2"
           >

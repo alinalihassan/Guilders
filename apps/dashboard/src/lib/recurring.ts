@@ -1,6 +1,6 @@
 import type { Recurring } from "@guilders/api/types";
 
-import { type Day, fromDay, toDay } from "./date-range";
+import { type Day, fromDay, toDay, today } from "./date-range";
 
 export const CADENCE_LABEL: Record<Recurring["cadence"], string> = {
   weekly: "Every week",
@@ -33,4 +33,35 @@ export function expectedDays(item: Pick<Recurring, "next_date" | "cadence">, mon
     if (day.slice(0, 7) === month) days.push(day);
   }
   return days;
+}
+
+export type Occurrence = { day: Day; amount: number; paid: boolean };
+
+/** What was paid in a month (YYYY-MM) and what is still expected in it. */
+export function occurrencesIn(item: Recurring, month: string): Occurrence[] {
+  const paid = item.history
+    .filter((payment) => payment.date.startsWith(month))
+    .map(({ date, amount }) => ({ day: date, amount, paid: true }));
+  const expected = expectedDays(item, month).map((day) => ({
+    day,
+    amount: item.last_amount,
+    paid: false,
+  }));
+  return [...paid, ...expected];
+}
+
+/** The latest amount against the usual one, when they differ enough to mention. */
+export function priceChange(
+  item: Pick<Recurring, "amount" | "last_amount">,
+): { difference: number } | null {
+  const difference = item.last_amount - item.amount;
+  const enough = Math.abs(difference) > Math.abs(item.amount) * 0.05 + 0.2;
+  return enough ? { difference } : null;
+}
+
+export function daysUntil(day: Day, now = today()): string {
+  const days = Math.round((fromDay(day).getTime() - fromDay(now).getTime()) / 86_400_000);
+  if (days <= 0) return "today";
+  if (days === 1) return "tomorrow";
+  return `in ${days} days`;
 }

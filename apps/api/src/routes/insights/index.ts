@@ -43,6 +43,7 @@ const recurringSchema = z.object({
   last_date: z.string(),
   next_date: z.string(),
   status: z.enum(["detected", "confirmed"]),
+  history: z.array(z.object({ date: z.string(), amount: z.number() })),
 });
 
 export type CashFlow = z.infer<typeof cashFlowSchema>;

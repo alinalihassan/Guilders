@@ -17,6 +17,10 @@ import {
 import { Label } from "@/components/ui/label";
 import { useDialog } from "@/hooks/useDialog";
 import { useAccounts } from "@/lib/queries/useAccounts";
+import { useBulkDeleteTransactions } from "@/lib/queries/useTransactions";
+import { toastWithUndo } from "@/lib/undo";
+
+const DELETE_BATCH = 1000;
 
 export function ImportDialog() {
   const { isOpen, data, close } = useDialog("import");
@@ -24,6 +28,14 @@ export function ImportDialog() {
   const { data: accounts, isLoading } = useAccounts();
   const [chosen, setChosen] = useState<number | undefined>();
   const navigate = useNavigate();
+  const { mutateAsync: remove } = useBulkDeleteTransactions();
+
+  const undoImport = async (ids: number[], updateBalance: boolean) => {
+    for (let i = 0; i < ids.length; i += DELETE_BATCH) {
+      await remove({ target: { ids: ids.slice(i, i + DELETE_BATCH) }, updateBalance });
+    }
+    toast("Import undone");
+  };
 
   const everyday = accounts?.filter((account) => account.subtype === "depository") ?? [];
   const accountId =
@@ -58,14 +70,16 @@ export function ImportDialog() {
           <StatementImport
             accountId={account?.id}
             currency={account?.currency ?? "EUR"}
-            onDone={({ imported, skipped }) => {
+            onDone={({ imported, skipped, ids, changedBalance }) => {
               close();
-              toast.success(
-                imported ? `${imported} transactions imported` : "Nothing new in that statement",
-                {
-                  description: skipped ? `${skipped} were already there.` : undefined,
-                },
-              );
+              const description = skipped ? `${skipped} were already there.` : undefined;
+              if (imported) {
+                toastWithUndo(
+                  `${imported.toLocaleString()} ${imported === 1 ? "transaction" : "transactions"} imported`,
+                  () => void undoImport(ids, changedBalance),
+                  { description },
+                );
+              } else toast("Nothing new in that statement", { description });
               if (imported) navigate({ to: "/transactions", search: { account: account?.id } });
             }}
           >

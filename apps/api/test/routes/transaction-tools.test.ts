@@ -64,13 +64,13 @@ describe("Transaction tools", () => {
       account_id: accountId,
       rows: ROWS,
     });
-    expect(await first.json()).toEqual({ imported: 9, skipped: 0 });
+    expect(await first.json()).toMatchObject({ imported: 9, skipped: 0 });
 
     const again = await send("/api/transaction/import", "POST", {
       account_id: accountId,
       rows: [...ROWS, { date: "2026-01-28", amount: -5, description: "Something new" }],
     });
-    expect(await again.json()).toEqual({ imported: 1, skipped: 9 });
+    expect(await again.json()).toMatchObject({ imported: 1, skipped: 9 });
   });
 
   it("won't import into someone else's account", async () => {
@@ -131,7 +131,7 @@ describe("Transaction tools", () => {
       category_id,
       apply_to_similar: true,
     });
-    expect(await res.json()).toEqual({ updated: 1, similar: 1 });
+    expect(await res.json()).toMatchObject({ updated: 1, similar: 1 });
 
     await send("/api/transaction/import", "POST", {
       account_id: accountId,
@@ -221,5 +221,62 @@ describe("Transaction tools", () => {
 
   it("keeps chat and billing paused", async () => {
     expect((await send("/api/chat", "POST", { messages: [] })).status).toBe(403);
+  });
+
+  it("changes everything that matches, then puts it back", async () => {
+    const before = await search("&q=corner");
+    expect(before.total).toBeGreaterThan(1);
+    const changed = (await (
+      await send("/api/transaction/bulk", "PATCH", {
+        filter: { q: "corner" },
+        category_id: categoryId("Fitness"),
+      })
+    ).json()) as { updated: number; previous: unknown[] };
+    expect(changed.updated).toBe(before.total);
+    expect(
+      (await search("&q=corner")).items.every((i) => i.category_id === categoryId("Fitness")),
+    ).toBe(true);
+
+    const theirs = await send(
+      "/api/transaction/bulk/restore",
+      "PATCH",
+      { previous: changed.previous },
+      otherToken,
+    );
+    expect(await theirs.json()).toEqual({ restored: 0 });
+    const undone = await send("/api/transaction/bulk/restore", "PATCH", {
+      previous: changed.previous,
+    });
+    expect(await undone.json()).toEqual({ restored: before.total });
+    const fields = ({ items }: Search) =>
+      items.map(({ id, category_id, kind, reviewed_at }) => ({
+        id,
+        category_id,
+        kind,
+        reviewed_at,
+      }));
+    expect(fields(await search("&q=corner"))).toEqual(fields(before));
+  });
+
+  it("deletes several at once and corrects the balance", async () => {
+    const balance = async () => {
+      const res = await authedFetch(`/api/account/${accountId}`, token);
+      return Number(((await res.json()) as { account: { value: string } }).account.value);
+    };
+    const start = await balance();
+    const { items } = await search("&q=corner");
+    const ids = items.map((item) => item.id);
+    const denied = await send("/api/transaction/bulk/delete", "POST", { ids }, otherToken);
+    expect(denied.status).toBe(404);
+    const res = await send("/api/transaction/bulk/delete", "POST", { ids });
+    expect(await res.json()).toEqual({ deleted: ids.length });
+    expect((await search("&q=corner")).total).toBe(0);
+    expect(await balance()).toBeCloseTo(
+      start - items.reduce((sum, item) => sum + Number(item.amount), 0),
+    );
+  });
+
+  it("wants either ids or a filter", async () => {
+    expect((await send("/api/transaction/bulk", "PATCH", { kind: "refund" })).status).toBe(400);
   });
 });

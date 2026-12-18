@@ -37,7 +37,7 @@ function RootLayout() {
       <body className="bg-background text-foreground">
         <Providers>
           <Outlet />
-          <Toaster />
+          <Toaster position="bottom-center" mobileOffset={{ bottom: 76 }} />
         </Providers>
         <Scripts />
       </body>

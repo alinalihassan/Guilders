@@ -305,6 +305,22 @@ export async function getRecurring(
     }));
 }
 
+/** Every transaction that matches, for changing more than fits on a page. */
+export async function matchingTransactionIds(
+  db: Database,
+  userId: string,
+  filters: TransactionFilters,
+): Promise<number[]> {
+  const rows = await db
+    .select({ id: transaction.id })
+    .from(transaction)
+    .innerJoin(account, eq(transaction.account_id, account.id))
+    .leftJoin(category, eq(transaction.category_id, category.id))
+    .leftJoin(merchant, eq(transaction.merchant_id, merchant.id))
+    .where(whereFor(userId, filters));
+  return rows.map((row) => row.id);
+}
+
 /** Ids from the list that really belong to this user. */
 export async function ownedTransactionIds(
   db: Database,

@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { AccountIcon } from "@/components/accounts/account-icon";
 import { Money } from "@/components/common/money";
+import { Shortcut } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDialog } from "@/hooks/useDialog";
@@ -82,6 +83,7 @@ function Navigation({ collapsed }: { collapsed: boolean }) {
             aria-current={active ? "page" : undefined}
             className={cn(
               ITEM,
+              "group/nav",
               active && "bg-sidebar-accent text-foreground hover:bg-sidebar-accent",
             )}
           >
@@ -94,9 +96,13 @@ function Navigation({ collapsed }: { collapsed: boolean }) {
             ) : (
               <>
                 <span className="flex-1">{item.label}</span>
+                <Shortcut
+                  keys={["g", item.key]}
+                  className="hidden transition-opacity delay-300 duration-200 group-hover/nav:flex starting:opacity-0"
+                />
                 {item.to === "/transactions" && reviewCount > 0 && (
                   <span
-                    className="text-muted-foreground text-xs tabular-nums"
+                    className="text-muted-foreground text-xs tabular-nums group-hover/nav:hidden"
                     title={`${reviewCount} to review`}
                   >
                     {reviewCount}
@@ -110,7 +116,10 @@ function Navigation({ collapsed }: { collapsed: boolean }) {
         return (
           <Tooltip key={item.to}>
             <TooltipTrigger asChild>{link}</TooltipTrigger>
-            <TooltipContent side="right">{item.label}</TooltipContent>
+            <TooltipContent side="right" className="flex items-center">
+              {item.label}
+              <Shortcut keys={["g", item.key]} />
+            </TooltipContent>
           </Tooltip>
         );
       })}

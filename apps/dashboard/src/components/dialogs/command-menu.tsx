@@ -13,6 +13,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { Shortcut } from "@/components/ui/kbd";
 import { useDialog } from "@/hooks/useDialog";
 import { formatDay } from "@/lib/date-range";
 import { NAVIGATION, SETTINGS_PAGES } from "@/lib/navigation";
@@ -88,10 +89,12 @@ export function CommandMenu() {
           <CommandItem onSelect={run(() => openAddTransaction({}))}>
             <ReceiptText className="text-muted-foreground mr-2" />
             Add transaction
+            <Shortcut keys={["n"]} />
           </CommandItem>
           <CommandItem onSelect={run(() => openImport({}))}>
             <FileUp className="text-muted-foreground mr-2" />
             Import a statement
+            <Shortcut keys={["i"]} />
           </CommandItem>
           <CommandItem onSelect={run(() => openAddAccount())}>
             <Landmark className="text-muted-foreground mr-2" />
@@ -103,6 +106,7 @@ export function CommandMenu() {
             <CommandItem key={item.to} onSelect={run(() => navigate({ to: item.to }))}>
               <item.icon className="text-muted-foreground mr-2" />
               {item.label}
+              <Shortcut keys={["g", item.key]} />
             </CommandItem>
           ))}
         </CommandGroup>

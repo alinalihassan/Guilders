@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 
 import { Dialogs } from "@/components/dialogs/dialogs";
 import { MobileNav } from "@/components/shell/mobile-nav";
+import { Shortcuts } from "@/components/shell/shortcuts";
 import { Sidebar } from "@/components/shell/sidebar";
 import { TopBar } from "@/components/shell/top-bar";
 import { getSession } from "@/lib/session.functions";
@@ -47,6 +48,7 @@ function ProtectedLayout() {
         <MobileNav />
       </div>
       <Dialogs />
+      <Shortcuts />
     </div>
   );
 }

@@ -1,8 +1,9 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import { account } from "../../db/schema/accounts";
+import { DocumentEntityTypeEnum } from "../../db/schema/enums";
 import { selectMerchantSchema } from "../../db/schema/merchants";
 import { selectTagSchema } from "../../db/schema/tags";
 import {
@@ -13,13 +14,19 @@ import {
 } from "../../db/schema/transactions";
 import { applyRulesToTransactions } from "../../lib/apply-rules";
 import { parseUtcDate } from "../../lib/calendar-dates";
+import { cleanupEntityDocuments } from "../../lib/cleanup-documents";
+import type { Database } from "../../lib/db";
 import { enrichUserTransactions } from "../../lib/enrichment/run";
 import { documented, jsonError, validate } from "../../lib/http";
-import { ownedTransactionIds, searchTransactions } from "../../lib/transaction-query";
+import {
+  matchingTransactionIds,
+  ownedTransactionIds,
+  searchTransactions,
+} from "../../lib/transaction-query";
 import { requireAuth, type AuthEnv } from "../../middleware/auth";
 import { errorSchema } from "../../utils/error";
 
-const searchQuerySchema = z.object({
+const filterShape = {
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
   q: z.string().trim().max(200).optional(),
@@ -28,6 +35,10 @@ const searchQuerySchema = z.object({
   merchant: z.coerce.number().int().optional(),
   type: z.enum(["spending", "income", "transfer", "refund"]).optional(),
   review: z.enum(["true"]).optional(),
+};
+
+const searchQuerySchema = z.object({
+  ...filterShape,
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 });
@@ -50,14 +61,42 @@ const searchResultSchema = z.object({
   currency: z.string(),
 });
 
-const bulkSchema = z.object({
-  ids: z.array(z.number().int()).min(1).max(500),
-  category_id: z.number().int().nullable().optional(),
-  merchant_id: z.number().int().nullable().optional(),
-  kind: z.enum(TRANSACTION_KINDS).optional(),
-  /** Also use this category for other unreviewed payments at the same merchants. */
-  apply_to_similar: z.boolean().default(false),
+/** Either a list of transactions, or everything that matches a search. */
+const targetShape = {
+  ids: z.array(z.number().int()).min(1).max(1000).optional(),
+  filter: z.object(filterShape).optional(),
+};
+const hasOneTarget = (body: { ids?: unknown; filter?: unknown }) => !body.ids !== !body.filter;
+const ONE_TARGET = "Pass either ids or filter";
+
+/** What a bulk change overwrote, so it can be put back. */
+const snapshotSchema = z.object({
+  id: z.number().int(),
+  category_id: z.number().int().nullable(),
+  category_source: z.enum(CATEGORY_SOURCES).nullable(),
+  merchant_id: z.number().int().nullable(),
+  kind: z.enum(TRANSACTION_KINDS),
+  reviewed_at: z.coerce.date().nullable(),
 });
+
+const bulkSchema = z
+  .object({
+    ...targetShape,
+    category_id: z.number().int().nullable().optional(),
+    merchant_id: z.number().int().nullable().optional(),
+    kind: z.enum(TRANSACTION_KINDS).optional(),
+    /** Also use this category for other unreviewed payments at the same merchants. */
+    apply_to_similar: z.boolean().default(false),
+  })
+  .refine(hasOneTarget, ONE_TARGET);
+
+const bulkDeleteSchema = z
+  .object({
+    ...targetShape,
+    /** Take the amounts out of the account balance as well. */
+    update_balance: z.boolean().default(true),
+  })
+  .refine(hasOneTarget, ONE_TARGET);
 
 const importSchema = z.object({
   account_id: z.number().int(),
@@ -111,7 +150,11 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
       summary: "Update several transactions",
       description: "Set the category, merchant or kind, and mark the transactions as reviewed",
       responses: {
-        200: z.object({ updated: z.number(), similar: z.number() }),
+        200: z.object({
+          updated: z.number(),
+          similar: z.number(),
+          previous: z.array(snapshotSchema),
+        }),
         404: errorSchema,
       },
     }),
@@ -121,10 +164,9 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
       const user = c.get("user");
       const db = c.get("db");
 
-      const ids = await ownedTransactionIds(db, user.id, body.ids);
-      if (ids.length !== new Set(body.ids).size) {
-        return jsonError(c, 404, "One or more transactions were not found");
-      }
+      const ids = await targetIds(db, user.id, body);
+      if (!ids) return jsonError(c, 404, "One or more transactions were not found");
+      if (!ids.length) return c.json({ updated: 0, similar: 0, previous: [] }, 200);
       if (body.category_id != null) {
         const found = await db.query.category.findFirst({
           where: { id: body.category_id, user_id: user.id },
@@ -139,6 +181,7 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
       }
 
       const now = new Date();
+      const previous = await snapshot(db, inArray(transaction.id, ids));
       await db
         .update(transaction)
         .set({
@@ -164,27 +207,133 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
           .where(inArray(transaction.id, ids));
         for (const item of edited) {
           if (item.merchantId == null) continue;
-          const rows = await db
+          const where = and(
+            eq(transaction.merchant_id, item.merchantId),
+            eq(transaction.kind, item.kind),
+            isNull(transaction.reviewed_at),
+            item.isSpending ? sql`${transaction.amount} < 0` : sql`${transaction.amount} > 0`,
+            inArray(
+              transaction.account_id,
+              db.select({ id: account.id }).from(account).where(eq(account.user_id, user.id)),
+            ),
+          );
+          const rows = await snapshot(db, where);
+          await db
             .update(transaction)
             .set({ category_id: body.category_id, category_source: "history", updated_at: now })
-            .where(
-              and(
-                eq(transaction.merchant_id, item.merchantId),
-                eq(transaction.kind, item.kind),
-                isNull(transaction.reviewed_at),
-                item.isSpending ? sql`${transaction.amount} < 0` : sql`${transaction.amount} > 0`,
-                inArray(
-                  transaction.account_id,
-                  db.select({ id: account.id }).from(account).where(eq(account.user_id, user.id)),
-                ),
-              ),
-            )
-            .returning({ id: transaction.id });
+            .where(where);
+          previous.push(...rows);
           similar += rows.length;
         }
       }
 
-      return c.json({ updated: ids.length, similar }, 200);
+      return c.json({ updated: ids.length, similar, previous }, 200);
+    },
+  )
+  .patch(
+    "/bulk/restore",
+    documented({
+      tags: ["Transactions"],
+      summary: "Undo a bulk change",
+      description: "Put back the values returned as `previous` by a bulk update",
+      responses: { 200: z.object({ restored: z.number() }), 404: errorSchema },
+    }),
+    validate("json", z.object({ previous: z.array(snapshotSchema).min(1).max(20_000) })),
+    async (c) => {
+      const { previous } = c.req.valid("json");
+      const user = c.get("user");
+      const db = c.get("db");
+      const owned = new Set(
+        await ownedTransactionIds(
+          db,
+          user.id,
+          previous.map((item) => item.id),
+        ),
+      );
+      const [categories, merchants] = await Promise.all([
+        db.query.category.findMany({ where: { user_id: user.id }, columns: { id: true } }),
+        db.query.merchant.findMany({ where: { user_id: user.id }, columns: { id: true } }),
+      ]);
+      const categoryIds = new Set(categories.map((item) => item.id));
+      const merchantIds = new Set(merchants.map((item) => item.id));
+
+      // Rows that go back to the same values are updated together.
+      const groups = new Map<string, typeof previous>();
+      for (const item of previous) {
+        if (!owned.has(item.id)) continue;
+        if (item.category_id != null && !categoryIds.has(item.category_id)) continue;
+        if (item.merchant_id != null && !merchantIds.has(item.merchant_id)) continue;
+        const { id: _id, ...values } = item;
+        const key = JSON.stringify(values);
+        groups.set(key, [...(groups.get(key) ?? []), item]);
+      }
+      let restored = 0;
+      await db.transaction(async (tx) => {
+        for (const group of groups.values()) {
+          const { id: _id, ...values } = group[0]!;
+          await tx
+            .update(transaction)
+            .set({ ...values, updated_at: new Date() })
+            .where(
+              inArray(
+                transaction.id,
+                group.map((item) => item.id),
+              ),
+            );
+          restored += group.length;
+        }
+      });
+      return c.json({ restored }, 200);
+    },
+  )
+  .post(
+    "/bulk/delete",
+    documented({
+      tags: ["Transactions"],
+      summary: "Delete several transactions",
+      responses: { 200: z.object({ deleted: z.number() }), 404: errorSchema },
+    }),
+    validate("json", bulkDeleteSchema),
+    async (c) => {
+      const body = c.req.valid("json");
+      const user = c.get("user");
+      const db = c.get("db");
+      const ids = await targetIds(db, user.id, body);
+      if (!ids) return jsonError(c, 404, "One or more transactions were not found");
+      if (!ids.length) return c.json({ deleted: 0 }, 200);
+
+      const documents = await db.query.document.findMany({
+        where: {
+          user_id: user.id,
+          entity_type: DocumentEntityTypeEnum.transaction,
+          entity_id: { in: ids },
+        },
+        columns: { entity_id: true },
+      });
+      for (const id of new Set(documents.map((item) => item.entity_id))) {
+        await cleanupEntityDocuments(db, user.id, "transaction", id);
+      }
+      await db.transaction(async (tx) => {
+        const removed = await tx
+          .delete(transaction)
+          .where(inArray(transaction.id, ids))
+          .returning({ accountId: transaction.account_id, amount: transaction.amount });
+        if (!body.update_balance) return;
+        const totals = new Map<number, number>();
+        for (const row of removed) {
+          totals.set(row.accountId, (totals.get(row.accountId) ?? 0) + Number(row.amount));
+        }
+        for (const [accountId, total] of totals) {
+          await tx
+            .update(account)
+            .set({
+              value: sql`${account.value} - ${total.toFixed(4)}::numeric`,
+              updated_at: new Date(),
+            })
+            .where(eq(account.id, accountId));
+        }
+      });
+      return c.json({ deleted: ids.length }, 200);
     },
   )
   .post(
@@ -195,7 +344,11 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
       description:
         "Add rows from a bank statement. Rows already in the account are skipped, so overlapping statements are safe to import.",
       responses: {
-        200: z.object({ imported: z.number(), skipped: z.number() }),
+        200: z.object({
+          imported: z.number(),
+          skipped: z.number(),
+          ids: z.array(z.number()),
+        }),
         404: errorSchema,
       },
     }),
@@ -267,7 +420,7 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
         await applyRulesToTransactions(db, user.id, ids);
         await enrichUserTransactions(db, user.id);
       }
-      return c.json({ imported: ids.length, skipped: body.rows.length - ids.length }, 200);
+      return c.json({ imported: ids.length, skipped: body.rows.length - ids.length, ids }, 200);
     },
   )
   .post(
@@ -288,6 +441,36 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
     }),
     async (c) => c.json(await enrichUserTransactions(c.get("db"), c.get("user").id), 200),
   );
+
+/** The transactions a bulk request is about, or null when it names ones the user doesn't have. */
+async function targetIds(
+  db: Database,
+  userId: string,
+  { ids, filter }: { ids?: number[]; filter?: z.infer<z.ZodObject<typeof filterShape>> },
+): Promise<number[] | null> {
+  if (filter) {
+    const { review, ...filters } = filter;
+    return matchingTransactionIds(db, userId, { ...filters, review: review === "true" });
+  }
+  const owned = await ownedTransactionIds(db, userId, ids ?? []);
+  return owned.length === new Set(ids).size ? owned : null;
+}
+
+function snapshot(db: Database, where: SQL | undefined) {
+  return db
+    .select({
+      id: transaction.id,
+      category_id: transaction.category_id,
+      category_source: transaction.category_source,
+      merchant_id: transaction.merchant_id,
+      kind: transaction.kind,
+      reviewed_at: transaction.reviewed_at,
+    })
+    .from(transaction)
+    .where(where);
+}
+
+export type TransactionSnapshot = z.infer<typeof snapshotSchema>;
 
 function rowKey(date: string, amount: number, description: string): string {
   return `${date}|${amount.toFixed(2)}|${description.replace(/\s+/g, " ").trim().toLowerCase()}`;

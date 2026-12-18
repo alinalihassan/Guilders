@@ -18,7 +18,11 @@ export type { Provider, Providers } from "./routes/provider/types";
 export type { Webhook, WebhookCreateResponse } from "./routes/webhook/types";
 export type { Rate, Rates } from "./routes/rate/types";
 export type { Transaction, TransactionInsert } from "./routes/transaction/types";
-export type { ListedTransaction, TransactionSearchResult } from "./routes/transaction/tools";
+export type {
+  ListedTransaction,
+  TransactionSearchResult,
+  TransactionSnapshot,
+} from "./routes/transaction/tools";
 export type { CashFlow, Recurring } from "./routes/insights";
 export type { TransactionKind } from "./db/schema/transactions";
 export type { Tag, Tags, TagInsert } from "./routes/tag/types";

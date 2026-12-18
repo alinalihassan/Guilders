@@ -5,13 +5,16 @@ import { MerchantLogo } from "@/components/common/merchant-logo";
 import { Money } from "@/components/common/money";
 import { Panel } from "@/components/common/panel";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useDialog } from "@/hooks/useDialog";
 import { formatDay, today, toDay } from "@/lib/date-range";
 import { useRecurring } from "@/lib/queries/useInsights";
 import { useMerchants } from "@/lib/queries/useMerchants";
+import { daysUntil } from "@/lib/recurring";
 
 export function UpcomingPanel() {
   const { data: recurring, isLoading } = useRecurring();
   const { data: merchants } = useMerchants();
+  const { open } = useDialog("recurring");
   const limit = new Date();
   limit.setDate(limit.getDate() + 31);
   const upcoming = (recurring ?? [])
@@ -39,23 +42,29 @@ export function UpcomingPanel() {
           repeated a few times.
         </p>
       ) : (
-        <ul className="grid gap-1">
+        <ul className="grid gap-0.5">
           {upcoming.map((item) => {
             const merchant = merchants?.find((candidate) => candidate.id === item.merchant_id);
             return (
-              <li key={item.key} className="flex items-center gap-3 py-1.5 text-sm">
-                <MerchantLogo
-                  key={merchant?.logo_url}
-                  name={merchant?.name ?? ""}
-                  logoUrl={merchant?.logo_url}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{merchant?.name}</span>
-                  <span className="text-muted-foreground text-xs">
-                    {formatDay(item.next_date, { weekday: true })}
+              <li key={item.key}>
+                <button
+                  type="button"
+                  onClick={() => open({ id: item.key })}
+                  className="hover:bg-muted/70 focus-visible:ring-ring -mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm transition-colors outline-none focus-visible:ring-2"
+                >
+                  <MerchantLogo
+                    key={merchant?.logo_url}
+                    name={merchant?.name ?? ""}
+                    logoUrl={merchant?.logo_url}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{merchant?.name}</span>
+                    <span className="text-muted-foreground text-xs">
+                      {formatDay(item.next_date, { weekday: true })}, {daysUntil(item.next_date)}
+                    </span>
                   </span>
-                </span>
-                <Money value={item.last_amount} currency={item.currency} signed />
+                  <Money value={item.last_amount} currency={item.currency} signed />
+                </button>
               </li>
             );
           })}

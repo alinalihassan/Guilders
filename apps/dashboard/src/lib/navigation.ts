@@ -1,11 +1,12 @@
 import { CalendarSync, ChartPie, House, Landmark, ReceiptText } from "lucide-react";
 
+/** `key` opens the page after pressing G. */
 export const NAVIGATION = [
-  { label: "Home", to: "/", icon: House },
-  { label: "Transactions", to: "/transactions", icon: ReceiptText },
-  { label: "Analysis", to: "/analysis", icon: ChartPie },
-  { label: "Recurring", to: "/recurring", icon: CalendarSync },
-  { label: "Accounts", to: "/accounts", icon: Landmark },
+  { label: "Home", to: "/", icon: House, key: "h" },
+  { label: "Transactions", to: "/transactions", icon: ReceiptText, key: "t" },
+  { label: "Analysis", to: "/analysis", icon: ChartPie, key: "n" },
+  { label: "Recurring", to: "/recurring", icon: CalendarSync, key: "r" },
+  { label: "Accounts", to: "/accounts", icon: Landmark, key: "a" },
 ] as const;
 
 export const SETTINGS_PAGES = [

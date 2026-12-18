@@ -26,6 +26,7 @@ type CategoryPickerProps = {
   allowClear?: boolean;
   matchTriggerWidth?: boolean;
   align?: "start" | "end";
+  side?: "top" | "bottom";
 };
 
 /** A searchable list of categories behind any trigger. Typing a new name offers to create it. */
@@ -37,6 +38,7 @@ export function CategoryPicker({
   allowClear = false,
   matchTriggerWidth = false,
   align = "start",
+  side,
 }: CategoryPickerProps) {
   const { categoryTree } = useCategories();
   const { mutate: addCategory, isPending } = useAddCategory();
@@ -62,6 +64,7 @@ export function CategoryPicker({
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent
         align={align}
+        side={side}
         className={cn("p-0", matchTriggerWidth ? "w-(--radix-popover-trigger-width)" : "w-64")}
       >
         <Command>

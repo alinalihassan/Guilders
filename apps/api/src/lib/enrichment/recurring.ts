@@ -23,9 +23,12 @@ export type RecurringPayment = {
   occurrences: number;
   last_date: string;
   next_date: string;
+  /** The latest payments, oldest first. */
+  history: { date: string; amount: number }[];
 };
 
 const DAY = 86_400_000;
+const HISTORY = 24;
 const CADENCES: { cadence: Cadence; days: number; slack: number; min: number; perMonth: number }[] =
   [
     { cadence: "weekly", days: 7, slack: 1, min: 5, perMonth: 52 / 12 },
@@ -109,6 +112,7 @@ function schedule(
     occurrences: sorted.length,
     last_date: last.date,
     next_date: nextDate(last.date, match.cadence, today),
+    history: sorted.slice(-HISTORY).map(({ date, amount }) => ({ date, amount })),
   };
 }
 

@@ -32,6 +32,14 @@ const NONE = "none";
 
 type Statement = { name: string; table: CsvTable };
 
+export type ImportResult = {
+  imported: number;
+  skipped: number;
+  /** The new transactions, and whether they moved the balance, for taking it all back. */
+  ids: number[];
+  changedBalance: boolean;
+};
+
 /** Pick a CSV, check how it was read, then add it to an account. */
 export function StatementImport({
   accountId,
@@ -41,7 +49,7 @@ export function StatementImport({
 }: {
   accountId: number | undefined;
   currency: string;
-  onDone: (result: { imported: number; skipped: number }) => void;
+  onDone: (result: ImportResult) => void;
   /** Shown above the file, such as an account picker. */
   children?: React.ReactNode;
 }) {
@@ -126,7 +134,12 @@ export function StatementImport({
   const submit = async () => {
     if (!accountId || !rows.length) return;
     setError(null);
-    const total = { imported: 0, skipped: 0 };
+    const total: ImportResult = {
+      imported: 0,
+      skipped: 0,
+      ids: [],
+      changedBalance: updateBalance,
+    };
     try {
       for (let i = 0; i < rows.length; i += BATCH) {
         const result = await importRows({
@@ -135,6 +148,7 @@ export function StatementImport({
           rows: rows.slice(i, i + BATCH),
         });
         total.imported += result.imported;
+        total.ids.push(...result.ids);
         total.skipped += result.skipped;
       }
       onDone(total);

@@ -17,6 +17,8 @@ export type DialogState =
   | {
       type: "editTransaction";
       transaction: Transaction | null;
+      /** The list it was opened from, for going to the previous and next one. */
+      siblings?: Transaction[];
     }
   | {
       type: "addTransaction";
@@ -28,6 +30,14 @@ export type DialogState =
     }
   | {
       type: "mfa";
+    }
+  | {
+      type: "shortcuts";
+    }
+  | {
+      type: "recurring";
+      /** Which recurring payment, by its key. */
+      id: string;
     }
   | {
       type: "confirmation";

@@ -1,6 +1,6 @@
 import type { Merchant, Recurring } from "@guilders/api/types";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { CalendarSync, Check, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
+import { CalendarSync, Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 import { EmptyState, ErrorState } from "@/components/common/empty-state";
@@ -11,12 +11,13 @@ import { Panel } from "@/components/common/panel";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDialog } from "@/hooks/useDialog";
 import { formatDay, formatMonth, fromDay, today, toDay } from "@/lib/date-range";
-import { useDecideRecurring, useRecurring } from "@/lib/queries/useInsights";
+import { useRecurring } from "@/lib/queries/useInsights";
 import { useMerchants } from "@/lib/queries/useMerchants";
 import { useUser } from "@/lib/queries/useUser";
-import { CADENCE_LABEL, expectedDays } from "@/lib/recurring";
+import { CADENCE_LABEL, type Occurrence, occurrencesIn, priceChange } from "@/lib/recurring";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/(pages)/(protected)/recurring/")({
@@ -61,7 +62,7 @@ function RecurringPage() {
         </EmptyState>
       ) : (
         <div className="grid grid-cols-1 gap-5">
-          <Calendar items={items} />
+          <Calendar items={items} currency={currency} />
           <Panel
             title="Bills and subscriptions"
             action={
@@ -95,80 +96,56 @@ function RecurringPage() {
 }
 
 function RecurringList({ items }: { items: Item[] }) {
-  const { mutate: decide } = useDecideRecurring();
+  const { open } = useDialog("recurring");
   return (
-    <ul className="divide-y">
-      {items.map((item) => (
-        <li key={item.key} className="flex items-center gap-3 py-2.5 text-sm first:pt-0 last:pb-0">
-          <MerchantLogo
-            key={item.merchant?.logo_url}
-            name={item.merchant?.name ?? ""}
-            logoUrl={item.merchant?.logo_url}
-            className="size-9"
-          />
-          <div className="min-w-0 flex-1">
-            <Link
-              to="/transactions"
-              search={{ merchant: item.merchant_id }}
-              className="focus-visible:ring-ring block truncate rounded font-medium outline-none hover:underline focus-visible:ring-2"
+    <ul className="-mx-2">
+      {items.map((item) => {
+        const change = priceChange(item);
+        return (
+          <li key={item.key}>
+            <button
+              type="button"
+              onClick={() => open({ id: item.key })}
+              className="hover:bg-muted/70 focus-visible:ring-ring flex w-full cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-left text-sm transition-colors outline-none focus-visible:ring-2"
             >
-              {item.merchant?.name ?? "Unknown"}
-            </Link>
-            <span className="text-muted-foreground text-xs">
-              {CADENCE_LABEL[item.cadence]},{" "}
-              <span className="whitespace-nowrap">next {formatDay(item.next_date)}</span>
-            </span>
-          </div>
-          <div className="text-right">
-            <Money
-              value={item.last_amount}
-              currency={item.currency}
-              signed
-              className="font-medium"
-            />
-            {priceWentUp(item) && (
-              <span className="text-attention block text-xs">
-                Usually <Money value={Math.abs(item.amount)} currency={item.currency} />
+              <MerchantLogo
+                key={item.merchant?.logo_url}
+                name={item.merchant?.name ?? ""}
+                logoUrl={item.merchant?.logo_url}
+                className="size-9"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">
+                  {item.merchant?.name ?? "Unknown"}
+                </span>
+                <span className="text-muted-foreground block truncate text-xs">
+                  {CADENCE_LABEL[item.cadence]}, next {formatDay(item.next_date)}
+                </span>
               </span>
-            )}
-          </div>
-          <div className="flex justify-end max-sm:-mr-2 sm:w-[76px] sm:gap-1">
-            {item.status === "detected" && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="text-muted-foreground hover:text-positive size-9 max-sm:size-8"
-                title="Yes, this repeats"
-                aria-label={`Keep ${item.merchant?.name} as recurring`}
-                onClick={() => decide({ key: item.key, status: "confirmed" })}
-              >
-                <Check />
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="text-muted-foreground size-9 max-sm:size-8"
-              title="Not recurring"
-              aria-label={`${item.merchant?.name} isn't recurring`}
-              onClick={() => decide({ key: item.key, status: "dismissed" })}
-            >
-              <X />
-            </Button>
-          </div>
-        </li>
-      ))}
+              {change && item.amount < 0 && change.difference < 0 && (
+                <span className="text-attention bg-attention/10 rounded-full px-2 py-0.5 text-xs font-medium max-sm:hidden">
+                  Up <Money value={-change.difference} currency={item.currency} />
+                </span>
+              )}
+              <Money
+                value={item.last_amount}
+                currency={item.currency}
+                signed
+                className="font-medium"
+              />
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
-function priceWentUp(item: Recurring): boolean {
-  return item.amount < 0 && item.last_amount < item.amount * 1.05 - 0.2;
-}
-
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-function Calendar({ items }: { items: Item[] }) {
+type Entry = Occurrence & { item: Item };
+
+function Calendar({ items, currency }: { items: Item[]; currency: string }) {
   const [month, setMonth] = useState(today().slice(0, 7));
   const first = fromDay(`${month}-01`);
   const move = (by: number) =>
@@ -182,18 +159,46 @@ function Calendar({ items }: { items: Item[] }) {
     const number = index - offset + 1;
     return number >= 1 && number <= length ? `${month}-${String(number).padStart(2, "0")}` : null;
   });
-  const byDay = new Map<string, Item[]>();
-  for (const item of items) {
-    for (const day of expectedDays(item, month)) {
-      byDay.set(day, [...(byDay.get(day) ?? []), item]);
-    }
-  }
+
+  const entries: Entry[] = items.flatMap((item) =>
+    occurrencesIn(item, month).map((occurrence) => ({ ...occurrence, item })),
+  );
+  const byDay = Map.groupBy(entries, (entry) => entry.day);
+  // Amounts are in the payment's own currency; the monthly figure has the converted one.
+  const total = (paid: boolean) =>
+    entries
+      .filter((entry) => entry.paid === paid && entry.amount < 0)
+      .reduce((sum, { item, amount }) => {
+        const rate = item.monthly_amount ? item.monthly_converted / item.monthly_amount : 1;
+        return sum - amount * rate;
+      }, 0);
+  const paid = total(true);
+  const left = total(false);
 
   return (
     <Panel
       title={formatMonth(month)}
       action={
-        <div className="flex gap-1">
+        <div className="flex items-center gap-1">
+          <p className="text-muted-foreground mr-2 text-sm max-sm:hidden">
+            {left > 0 && (
+              <>
+                <Money
+                  value={left}
+                  currency={currency}
+                  cents="auto"
+                  className="text-foreground font-medium"
+                />{" "}
+                still to pay
+              </>
+            )}
+            {left > 0 && paid > 0 && ", "}
+            {paid > 0 && (
+              <>
+                <Money value={paid} currency={currency} cents="auto" /> paid
+              </>
+            )}
+          </p>
           {!isCurrent && (
             <Button variant="ghost" size="sm" onClick={() => setMonth(today().slice(0, 7))}>
               Today
@@ -204,7 +209,6 @@ function Calendar({ items }: { items: Item[] }) {
             size="icon"
             className="size-9"
             onClick={() => move(-1)}
-            disabled={isCurrent}
             aria-label="Previous month"
           >
             <ChevronLeft />
@@ -228,69 +232,125 @@ function Calendar({ items }: { items: Item[] }) {
       </div>
       <div className="bg-border grid grid-cols-7 gap-px overflow-hidden rounded-lg border">
         {cells.map((day, index) => (
-          <CalendarDay key={day ?? `empty-${index}`} day={day} items={byDay.get(day ?? "") ?? []} />
+          <CalendarDay
+            key={day ?? `empty-${index}`}
+            day={day}
+            entries={byDay.get(day ?? "") ?? []}
+          />
         ))}
       </div>
     </Panel>
   );
 }
 
-function CalendarDay({ day, items }: { day: string | null; items: Item[] }) {
-  if (!day) return <div className="bg-muted/60 min-h-16 sm:min-h-20" />;
+const SHOWN = 3;
+
+function CalendarDay({ day, entries }: { day: string | null; entries: Entry[] }) {
+  const { open } = useDialog("recurring");
+  const [listOpen, setListOpen] = useState(false);
+  if (!day) return <div className="bg-muted/30 min-h-16 sm:min-h-[92px]" />;
+
   const isToday = day === today();
-  const content = (
-    <>
+  const isPast = day < today();
+  return (
+    <div
+      className={cn(
+        "bg-card relative min-h-16 p-1.5 transition-colors sm:min-h-[92px]",
+        entries.length > 0 && "hover:bg-muted/60",
+      )}
+    >
+      {entries.length > 0 && (
+        // The whole day opens the list; the logos on top go straight to one payment.
+        <Popover open={listOpen} onOpenChange={setListOpen}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label={`${formatDay(day)}: ${entries.map(({ item }) => item.merchant?.name).join(", ")}`}
+              className="focus-visible:ring-ring absolute inset-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset"
+            />
+          </PopoverTrigger>
+          <PopoverContent className="w-80 p-1.5">
+            <p className="text-muted-foreground px-2 pt-1.5 pb-1 text-xs font-medium">
+              {formatDay(day, { weekday: true })}
+            </p>
+            {entries.map((entry) => (
+              <button
+                key={entry.item.key}
+                type="button"
+                onClick={() => {
+                  setListOpen(false);
+                  open({ id: entry.item.key });
+                }}
+                className="hover:bg-muted focus-visible:bg-muted flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-left text-sm transition-colors outline-none"
+              >
+                <MerchantLogo
+                  name={entry.item.merchant?.name ?? ""}
+                  logoUrl={entry.item.merchant?.logo_url}
+                  className="size-8"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{entry.item.merchant?.name}</span>
+                  <span className="text-muted-foreground block text-xs">
+                    {entry.paid ? "Paid" : "Expected"}
+                  </span>
+                </span>
+                <Money value={entry.amount} currency={entry.item.currency} signed />
+                <ChevronRight className="text-muted-foreground size-3.5" />
+              </button>
+            ))}
+          </PopoverContent>
+        </Popover>
+      )}
       <span
         className={cn(
-          "flex size-6 items-center justify-center rounded-full text-xs tabular-nums",
-          isToday ? "bg-primary text-primary-foreground font-medium" : "text-muted-foreground",
+          "pointer-events-none relative flex size-6 items-center justify-center rounded-full text-xs tabular-nums",
+          isToday
+            ? "bg-primary text-primary-foreground font-medium"
+            : isPast
+              ? "text-muted-foreground/70"
+              : "text-foreground",
         )}
       >
         {Number(day.slice(8))}
       </span>
-      <span className="mt-1 flex flex-wrap gap-1">
-        {items.slice(0, 3).map((item) => (
-          <MerchantLogo
-            key={item.key}
-            name={item.merchant?.name ?? ""}
-            logoUrl={item.merchant?.logo_url}
-            className="size-5 text-[10px] sm:size-7 sm:text-xs"
-          />
+      <span className="pointer-events-none relative mt-1 flex flex-wrap gap-1">
+        {entries.slice(0, SHOWN).map((entry) => (
+          <Tooltip key={entry.item.key}>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={entry.item.merchant?.name}
+                onClick={() => open({ id: entry.item.key })}
+                className="relative cursor-pointer rounded-full transition-transform duration-150 hover:scale-110 sm:pointer-events-auto"
+              >
+                <MerchantLogo
+                  name={entry.item.merchant?.name ?? ""}
+                  logoUrl={entry.item.merchant?.logo_url}
+                  className={cn(
+                    "size-5 text-[10px] sm:size-8 sm:text-xs",
+                    entry.paid && "opacity-60",
+                  )}
+                />
+                {entry.paid && (
+                  <span className="bg-positive text-background absolute -right-0.5 -bottom-0.5 hidden size-3.5 items-center justify-center rounded-full sm:flex">
+                    <Check className="size-2.5" strokeWidth={3.5} />
+                  </span>
+                )}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {entry.item.merchant?.name},{" "}
+              <Money value={Math.abs(entry.amount)} currency={entry.item.currency} />
+            </TooltipContent>
+          </Tooltip>
         ))}
-        {items.length > 3 && (
-          <span className="text-muted-foreground self-center text-xs">+{items.length - 3}</span>
+        {entries.length > SHOWN && (
+          <span className="text-muted-foreground self-center text-xs">
+            +{entries.length - SHOWN}
+          </span>
         )}
       </span>
-    </>
-  );
-  if (!items.length) return <div className="bg-card min-h-16 p-1.5 sm:min-h-20">{content}</div>;
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={`${formatDay(day)}: ${items.map((item) => item.merchant?.name).join(", ")}`}
-          className="bg-card hover:bg-muted focus-visible:ring-ring flex min-h-16 cursor-pointer flex-col items-start p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-inset sm:min-h-20"
-        >
-          {content}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-72 p-3">
-        <p className="mb-2 text-sm font-medium">{formatDay(day, { weekday: true })}</p>
-        <ul className="grid gap-2 text-sm">
-          {items.map((item) => (
-            <li key={item.key} className="flex items-center gap-2">
-              <MerchantLogo
-                name={item.merchant?.name ?? ""}
-                logoUrl={item.merchant?.logo_url}
-                className="size-6 text-xs"
-              />
-              <span className="min-w-0 flex-1 truncate">{item.merchant?.name}</span>
-              <Money value={item.last_amount} currency={item.currency} signed />
-            </li>
-          ))}
-        </ul>
-      </PopoverContent>
-    </Popover>
+    </div>
   );
 }

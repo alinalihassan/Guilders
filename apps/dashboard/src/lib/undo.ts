@@ -1,0 +1,31 @@
+import { toast } from "sonner";
+
+let pending: { run: () => void; toastId: string | number } | null = null;
+
+/** Says what happened and offers to take it back, from the message or with ⌘Z. */
+export function toastWithUndo(
+  message: string,
+  undo: () => void,
+  options: { description?: string; action?: { label: string; onClick: () => void } } = {},
+) {
+  const run = () => {
+    pending = null;
+    toast.dismiss(toastId);
+    undo();
+  };
+  const button = { label: "Undo", onClick: run };
+  const toastId = toast(message, {
+    description: options.description,
+    duration: 8000,
+    action: options.action ?? button,
+    cancel: options.action ? button : undefined,
+  });
+  pending = { run, toastId };
+}
+
+/** Takes back the last change, if there is one. */
+export function undoLast(): boolean {
+  if (!pending) return false;
+  pending.run();
+  return true;
+}
