@@ -2,8 +2,8 @@ import { and, desc, eq, gte, ilike, inArray, isNull, lt, notInArray, or, sql } f
 
 import { account } from "../db/schema/accounts";
 import { category } from "../db/schema/categories";
+import { currency } from "../db/schema/currencies";
 import { merchant } from "../db/schema/merchants";
-import { rate } from "../db/schema/rates";
 import { recurringDecision } from "../db/schema/recurring";
 import { transaction } from "../db/schema/transactions";
 import {
@@ -16,6 +16,7 @@ import {
 import type { Database } from "./db";
 import { parseDescription } from "./enrichment/parse-description";
 import { detectRecurring, type RecurringPayment } from "./enrichment/recurring";
+import { newestRates } from "./rates";
 
 export type TransactionFilters = {
   from?: string;
@@ -463,24 +464,20 @@ export async function ownedTransactionIds(
 }
 
 async function loadConverter(db: Database, userId: string, target: string) {
-  // The newest of each. Some currencies aren't published any more, and an old rate beats none.
-  const rows = await db
-    .selectDistinctOn([rate.currency_code], { code: rate.currency_code, rate: rate.rate })
-    .from(rate)
-    .where(
-      or(
-        eq(rate.currency_code, target),
-        inArray(
-          rate.currency_code,
-          db.select({ code: account.currency }).from(account).where(eq(account.user_id, userId)),
-        ),
+  // Some currencies aren't published any more, and an old rate beats none.
+  const rows = await newestRates(db, {
+    only: or(
+      eq(currency.code, target),
+      inArray(
+        currency.code,
+        db.select({ code: account.currency }).from(account).where(eq(account.user_id, userId)),
       ),
-    )
-    .orderBy(rate.currency_code, desc(rate.date));
-  const rates = new Map(rows.map((row) => [row.code, Number(row.rate)]));
-  return (amount: number, currency: string) => {
-    if (currency === target) return amount;
-    return (amount * (rates.get(target) ?? 1)) / (rates.get(currency) ?? 1);
+    ),
+  });
+  const rates = new Map(rows.map((row) => [row.currency_code, Number(row.rate)]));
+  return (amount: number, from: string) => {
+    if (from === target) return amount;
+    return (amount * (rates.get(target) ?? 1)) / (rates.get(from) ?? 1);
   };
 }
 

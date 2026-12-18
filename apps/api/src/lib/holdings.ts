@@ -1,12 +1,13 @@
-import { and, asc, desc, eq, inArray, isNull, isNotNull, gt, like } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, isNotNull, gt, like } from "drizzle-orm";
 
 import { type Account, account } from "../db/schema/accounts";
+import { currency as currencyTable } from "../db/schema/currencies";
 import { AccountSubtypeEnum } from "../db/schema/enums";
-import { rate } from "../db/schema/rates";
 import { convertAmount } from "./balance-history";
 import { todayUtcDate } from "./calendar-dates";
 import type { Database } from "./db";
 import { getQuote, getQuotes, type Quote } from "./market";
+import { newestRates } from "./rates";
 import { readWallet, walletAddress } from "./wallets";
 
 /** Symbols refreshed in one run. The ones waiting longest go first, so every one gets a turn. */
@@ -17,15 +18,7 @@ const WALLETS_PER_RUN = 40;
 async function latestConverter(db: Database, currencies: string[]) {
   const codes = [...new Set(currencies)];
   if (codes.length < 2) return (amount: number) => amount;
-  const rows = await db
-    .selectDistinctOn([rate.currency_code], {
-      currency_code: rate.currency_code,
-      date: rate.date,
-      rate: rate.rate,
-    })
-    .from(rate)
-    .where(inArray(rate.currency_code, codes))
-    .orderBy(rate.currency_code, desc(rate.date));
+  const rows = await newestRates(db, { only: inArray(currencyTable.code, codes) });
   const rates = rows.map((row) => ({ ...row, rate: Number(row.rate) }));
   return (amount: number, from: string, to: string) =>
     convertAmount(amount, from, to, todayUtcDate(), rates);

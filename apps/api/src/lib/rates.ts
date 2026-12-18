@@ -1,10 +1,34 @@
-import { and, desc, eq, lte, sql } from "drizzle-orm";
+import { and, desc, eq, lte, type SQL, sql } from "drizzle-orm";
 
 import { currency } from "../db/schema/currencies";
 import { type Rate, rate } from "../db/schema/rates";
 import { todayUtcDate } from "./calendar-dates";
 import type { Database } from "./db";
 import type { DayRate } from "./frankfurter";
+
+/** The newest rate up to a day, for every currency or only some. One quick lookup for each. */
+export function newestRates(
+  db: Database,
+  { date = todayUtcDate(), only }: { date?: string; only?: SQL } = {},
+): Promise<Rate[]> {
+  const newest = db
+    .select()
+    .from(rate)
+    .where(and(eq(rate.currency_code, currency.code), lte(rate.date, date)))
+    .orderBy(desc(rate.date))
+    .limit(1)
+    .as("newest");
+  return db
+    .select({
+      currency_code: newest.currency_code,
+      date: newest.date,
+      rate: newest.rate,
+    })
+    .from(currency)
+    .innerJoinLateral(newest, sql`true`)
+    .where(only)
+    .orderBy(currency.code);
+}
 
 /**
  * The newest rate of every currency on a day, as how much of it one `base` buys. Not every
@@ -14,22 +38,7 @@ export async function ratesOn(
   db: Database,
   { date = todayUtcDate(), base = "EUR" }: { date?: string; base?: string } = {},
 ): Promise<Rate[] | null> {
-  const newest = db
-    .select()
-    .from(rate)
-    .where(and(eq(rate.currency_code, currency.code), lte(rate.date, date)))
-    .orderBy(desc(rate.date))
-    .limit(1)
-    .as("newest");
-  const found = await db
-    .select({
-      currency_code: newest.currency_code,
-      date: newest.date,
-      rate: newest.rate,
-    })
-    .from(currency)
-    .innerJoinLateral(newest, sql`true`)
-    .orderBy(currency.code);
+  const found = await newestRates(db, { date });
   if (base === "EUR" || found.length === 0) return found;
 
   const baseRate = Number(found.find((item) => item.currency_code === base)?.rate);
