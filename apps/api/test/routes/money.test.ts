@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { account } from "../../src/db/schema/accounts";
 import { institutionConnection } from "../../src/db/schema/institution-connections";
 import { institution } from "../../src/db/schema/institutions";
+import { merchant } from "../../src/db/schema/merchants";
 import { providerConnection } from "../../src/db/schema/provider-connections";
 import { provider } from "../../src/db/schema/providers";
 import { transaction } from "../../src/db/schema/transactions";
@@ -98,6 +99,8 @@ describe("Balances, valuations and transfers", () => {
 
   it("remembers what a house was worth", async () => {
     const house = await create({ name: "House", subtype: "property", value: "450000" });
+    const first = await (await send(`/api/account/${house}/valuation`, "GET")).json();
+    expect(first).toEqual([expect.objectContaining({ date: today })]);
     const save = (date: string, amount: string) =>
       send(`/api/account/${house}/valuation`, "PUT", { date, value: amount });
     expect((await save(addUtcDays(today, -4), "400000")).status).toBe(200);
@@ -106,7 +109,7 @@ describe("Balances, valuations and transfers", () => {
     ]);
     expect((await save(today, "460000")).status).toBe(200);
     expect(await value(house)).toBe(460_000);
-    expect((await save(addUtcDays(today, 1), "1")).status).toBe(400);
+    expect((await save(addUtcDays(today, 2), "1")).status).toBe(400);
 
     const list = (await (await send(`/api/account/${house}/valuation`, "GET")).json()) as {
       date: string;
@@ -123,6 +126,25 @@ describe("Balances, valuations and transfers", () => {
       value: "1",
     });
     expect(wrong.status).toBe(400);
+  });
+
+  it("puts every bank card check-in under one merchant", async () => {
+    const codes = ["NLOVA1B2C3D4E5F6G7", "NLOVH8J9K1L2M3N4P5"];
+    const id = await create({ name: "Trips" });
+    for (const code of codes) {
+      const trip = await pay(id, "-3.20", today, `${code} www.ovpay.nl, NL`);
+      const [made] = await db
+        .insert(merchant)
+        .values({ user_id: userId, name: code })
+        .returning({ id: merchant.id });
+      await db.update(transaction).set({ merchant_id: made!.id }).where(eq(transaction.id, trip));
+    }
+    await enrichUserTransactions(db, userId);
+    const names = (await db.select().from(merchant).where(eq(merchant.user_id, userId))).map(
+      (item) => item.name,
+    );
+    expect(names).toContain("OVpay");
+    expect(names.filter((name) => codes.includes(name))).toEqual([]);
   });
 
   it("links both sides of a transfer, and lets go when one is deleted", async () => {

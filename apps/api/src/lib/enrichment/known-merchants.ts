@@ -19,9 +19,10 @@ export const KNOWN_MERCHANTS: KnownMerchant[] = [
   m(/\bdeliveroo\b/i, "Deliveroo", "deliveroo.com", "Drinks & Dining"),
   m(/\bmc\s?donald'?s?\b/i, "McDonald's", "mcdonalds.com", "Drinks & Dining"),
   m(/\bdomino'?s\b/i, "Domino's Pizza", "dominos.com", "Drinks & Dining"),
-  m(/\bburger king\b/i, "Burger King", "burgerking.com", "Drinks & Dining"),
+  m(/\bburger king\b|^bk \d+\b/i, "Burger King", "burgerking.com", "Drinks & Dining"),
   m(/\bkfc\b/i, "KFC", "kfc.com", "Drinks & Dining"),
   m(/\bstarbucks\b/i, "Starbucks", "starbucks.com", "Drinks & Dining"),
+  m(/\bdirk v(an )?d(en )?\s?broek\b/i, "Dirk", "dirk.nl", "Groceries"),
   m(/\balbert heijn\b|^ah( to go)?( \d+)?$/i, "Albert Heijn", "ah.nl", "Groceries"),
   m(/\bjumbo\b/i, "Jumbo", "jumbo.com", "Groceries"),
   m(/\blidl\b/i, "Lidl", "lidl.com", "Groceries"),
@@ -50,6 +51,8 @@ export const KNOWN_MERCHANTS: KnownMerchant[] = [
   m(/\bryanair\b/i, "Ryanair", "ryanair.com", "Travel"),
   m(/\bklm\b/i, "KLM", "klm.com", "Travel"),
   m(/\bbolt(\.eu)?\b/i, "Bolt", "bolt.eu", "Transport"),
+  // Checking in with a bank card: every trip has its own code instead of a name.
+  m(/\bovpay\b|^nlov[a-z\d]{8,}/i, "OVpay", "ovpay.nl", "Transport"),
   m(/\bq-?park\b/i, "Q-Park", "q-park.com", "Transport"),
   m(/\beasypark\b/i, "EasyPark", "easypark.com", "Transport"),
   m(/\btotal ?energies\b/i, "TotalEnergies", "totalenergies.com", "Transport"),
@@ -89,23 +92,50 @@ function m(match: RegExp, name: string, domain: string, category: string): Known
   return { match, name, domain, category };
 }
 
-/** Plain-language hints for payment notes such as "Burgers n drinks" or "HUUR MEI". */
+/**
+ * Words that give a payment away, in notes such as "Burgers n drinks" or "HUUR MEI" and in names
+ * such as "Stadsbakkerij". First match wins.
+ */
 const CATEGORY_KEYWORDS: [RegExp, string][] = [
-  [/\b(huur|rent|hypotheek|mortgage)\b/i, "Rent & Mortgage"],
-  [/\b(groceries|boodschappen|supermarkt|supermarket)\b/i, "Groceries"],
+  [/\b(huur|rent|hypotheek|mortgage|miete|loyer|alquiler|affitto|chirie)\b/i, "Rent & Mortgage"],
+  [/\b(dieren(arts|kliniek|winkel)\w*|tierarzt|veterinar\w*|vet|pet\s?shop|trimsalon)\b/i, "Pets"],
   [
-    /\b(pizza|burgers?|burrito|lunch|dinner|diner|breakfast|ontbijt|brunch|food|eten|drinks?|coffee|koffie|cafe|café|restaurant|sushi|gelato|ramen|borrel|bar)\b/i,
+    /\b(groceries|boodschappen|super(markt|market|marche|marché|mercado|mercato)|minimarket|alimentari?|slijterij)\b|\w*(slagerij|bakkerij|boulangerie|bäckerei|metzgerei|groenteboer)\b/i,
+    "Groceries",
+  ],
+  [
+    /\b(pizza|burgers?|burrito|lunch|dinner|diner|breakfast|ontbijt|brunch|food|eten|drinks?|coffee|koffie|caff?[eè]|café|cafenea|espresso|restaurante?|ristorante|trattoria|osteria|bistro|brasserie|pizzeria|sushi|gelato|gelateria|ijssalon|ramen|tapas|kebab|snackbar|borrel|pub|bar)\b|\w*(restaurant|eetcafe|eetcafé|pizzeria)\b/i,
     "Drinks & Dining",
   ],
-  [/\b(gemeente|taxes|belasting|municipality)\b/i, "Taxes"],
-  [/\b(flights?|hotel|novotel|hostel|airport|trip|vacation|vakantie)\b/i, "Travel"],
-  [/\b(parking|parkeren|charging|laden|benzine|fuel|taxi|train|trein)\b/i, "Transport"],
-  [/\b(movies?|cinema|bioscoop|concert|festival|tickets?)\b/i, "Entertainment"],
-  [/\b(insurance|verzekering)\b/i, "Insurance"],
-  [/\b(gift|cadeau)\b/i, "Gifts & Donations"],
-  [/\b(kapper|kapsalon|barber|hairdresser|salon)\b/i, "Personal Care"],
-  [/\b(apotheek|pharmacy|tandarts|dentist|huisarts|hospital|ziekenhuis)\b/i, "Healthcare"],
-  [/\b(gym|sportschool|fitness)\b/i, "Fitness"],
+  [/\b(gemeente|taxes|belasting\w*|municipality|finanzamt)\b/i, "Taxes"],
+  [
+    /\b(flights?|hotels?|novotel|hostel|airport|airlines?|camping|trip|vacation|vakantie)\b/i,
+    "Travel",
+  ],
+  [
+    /\b(parking|parkeren|parkhaus|charging|laden|benzine|fuel|tankstation|tankstelle|taxi|train|trein|carwash)\b|\bfietsen?(winkel|maker)\w*\b/i,
+    "Transport",
+  ],
+  [
+    /\b(movies?|cinema|bioscoop|kino|concert|festival|tickets?|theater|theatre|museum|musée|museo)\b/i,
+    "Entertainment",
+  ],
+  [/\b(insurance|\w*verzekering(en)?|versicherung|assurances?|asigurari)\b/i, "Insurance"],
+  [/\b(gift|cadeau|donatie|donation)\b/i, "Gifts & Donations"],
+  [
+    /\b(kapper|kapsalon|barber(shop)?|hairdresser|coiffeur|friseur|salon|nails)\b/i,
+    "Personal Care",
+  ],
+  [
+    /\b(apothee?ke?|pharmac(y|ie)|farmaci[ae]|tandarts\w*|dentist|dental|huisarts\w*|hospital|ziekenhuis|fysio\w*)\b/i,
+    "Healthcare",
+  ],
+  [/\b(gym|sportschool|fitness|yoga|pilates|padel|zwembad)\b/i, "Fitness"],
+  [
+    /\b(kinderopvang|kinderdagverblijf|universiteit|university|hogeschool|rijschool)\b/i,
+    "Childcare & Education",
+  ],
+  [/\b(bouwmarkt|tuincentrum|meubelen|bloemist)\b/i, "Household"],
 ];
 
 export function findKnownMerchant(text: string): KnownMerchant | null {

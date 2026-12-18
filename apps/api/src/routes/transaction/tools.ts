@@ -15,6 +15,7 @@ import { applyRulesToTransactions } from "../../lib/apply-rules";
 import { changeBalance } from "../../lib/balances";
 import { parseUtcDate } from "../../lib/calendar-dates";
 import type { Database } from "../../lib/db";
+import { queueCategories } from "../../lib/enrichment/ask-model";
 import { enrichUserTransactions } from "../../lib/enrichment/run";
 import { documented, jsonError, validate } from "../../lib/http";
 import {
@@ -400,6 +401,7 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
       if (ids.length) {
         await applyRulesToTransactions(db, user.id, ids);
         await enrichUserTransactions(db, user.id);
+        await queueCategories(user.id);
       }
       return c.json({ imported: ids.length, skipped: body.rows.length - ids.length, ids }, 200);
     },
@@ -420,7 +422,11 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
         }),
       },
     }),
-    async (c) => c.json(await enrichUserTransactions(c.get("db"), c.get("user").id), 200),
+    async (c) => {
+      const result = await enrichUserTransactions(c.get("db"), c.get("user").id);
+      await queueCategories(c.get("user").id);
+      return c.json(result, 200);
+    },
   );
 
 /** The transactions a bulk request is about, or null when it names ones the user doesn't have. */

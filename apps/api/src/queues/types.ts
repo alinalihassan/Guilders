@@ -94,6 +94,13 @@ export type ConnectionSyncEvent = {
   };
 };
 
+/** Ask the model about shops that nothing else recognised. */
+export type CategoriesEvent = {
+  source: "categories";
+  eventType: "ask";
+  payload: { userId: string };
+};
+
 // --- Union ---
 
 export type WebhookEvent =
@@ -102,4 +109,5 @@ export type WebhookEvent =
   | TellerWebhookEvent
   | ProviderUserCleanupEvent
   | UserFilesCleanupEvent
-  | ConnectionSyncEvent;
+  | ConnectionSyncEvent
+  | CategoriesEvent;

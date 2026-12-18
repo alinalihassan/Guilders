@@ -12,6 +12,7 @@ import {
 import { transfer } from "../../db/schema/transfers";
 import type { Database } from "../db";
 import { websiteToLogoUrl } from "../enrich-transaction";
+import { brandCategory } from "./brands";
 import { classifyKind, findTransferPairs, INVESTMENT_INCOME, SALARY } from "./classify";
 import { categoryFromKeywords, findKnownMerchant } from "./known-merchants";
 import { merchantNameFrom } from "./merchant-name";
@@ -19,6 +20,8 @@ import { parseDescription } from "./parse-description";
 
 /** Names banks and earlier syncs used in place of the real merchant. */
 const PLACEHOLDER_MERCHANTS = new Set(["refund", "betaalverzoek", "tikkie", "payment request"]);
+/** The code OVpay gives a trip, which used to make a new merchant every time. */
+const TRIP_CODE = /^nlov[a-z\d]{8,}$/i;
 const UPDATE_CHUNK = 1000;
 
 export type EnrichmentResult = {
@@ -136,7 +139,8 @@ export async function enrichUserTransactions(
     const amount = Number(row.amount);
     const merchantName = row.merchantId != null ? (merchantById.get(row.merchantId) ?? null) : null;
     const isPlaceholder =
-      merchantName != null && PLACEHOLDER_MERCHANTS.has(merchantName.toLowerCase());
+      merchantName != null &&
+      (PLACEHOLDER_MERCHANTS.has(merchantName.toLowerCase()) || TRIP_CODE.test(merchantName));
     const seen = row.merchantId != null ? direction.get(row.merchantId) : undefined;
 
     const classified = classifyKind({
@@ -236,6 +240,7 @@ export async function enrichUserTransactions(
       if (learned != null) {
         useCategory(learned, "history");
       } else if (isSpending && needsCategory) {
+        const brand = brandCategory(parsed.text) ?? (merchantName && brandCategory(merchantName));
         const keyword = categoryFromKeywords(parsed.text);
         const found =
           useCategory(
@@ -243,6 +248,7 @@ export async function enrichUserTransactions(
             "history",
           ) ||
           useCategory(known && categoryIdByName.get(known.category), "known") ||
+          useCategory(brand ? categoryIdByName.get(brand) : null, "known") ||
           useCategory(keyword ? categoryIdByName.get(keyword) : null, "known");
         // A refund never belongs in an income category, even when we can't place it.
         if (!found && categoryId != null && !isExpenseCategory(categoryId)) {
@@ -363,6 +369,19 @@ export async function enrichUserTransactions(
         .set({ ...patch, updated_at: now })
         .where(inArray(transaction.id, ids.slice(i, i + UPDATE_CHUNK)));
     }
+  }
+
+  const inUse = new Set(
+    rows.map((row) => plannedById.get(row.id)?.patch.merchant_id ?? row.merchantId),
+  );
+  const trips = merchants.filter((item) => TRIP_CODE.test(item.name) && !inUse.has(item.id));
+  if (trips.length) {
+    await db.delete(merchant).where(
+      inArray(
+        merchant.id,
+        trips.map((item) => item.id),
+      ),
+    );
   }
   return result;
 }

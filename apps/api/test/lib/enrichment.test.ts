@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { brandCategory } from "../../src/lib/enrichment/brands";
 import { classifyKind, findTransferPairs } from "../../src/lib/enrichment/classify";
+import { categoryFromKeywords, findKnownMerchant } from "../../src/lib/enrichment/known-merchants";
 import { merchantNameFrom } from "../../src/lib/enrichment/merchant-name";
 import { parseDescription } from "../../src/lib/enrichment/parse-description";
+import { looksPersonal } from "../../src/lib/enrichment/personal-name";
 import { detectRecurring, nextDate } from "../../src/lib/enrichment/recurring";
 
 const classify = (description: string, amount: number, extra = {}) =>
@@ -132,5 +135,42 @@ describe("detectRecurring", () => {
   it("keeps month ends in short months", () => {
     expect(nextDate("2026-01-31", "monthly", "2026-02-01")).toBe("2026-02-28");
     expect(nextDate("2026-01-31", "monthly", "2026-03-01")).toBe("2026-03-31");
+  });
+});
+
+describe("brandCategory", () => {
+  it.each([
+    ["Mercadona 4411", "Groceries"],
+    ["SumUp *Mercadona", "Groceries"],
+    ["De Bijenkorf Amsterdam", "Shopping"],
+    ["Wizz Air Hungary", "Travel"],
+  ])("%s is %s", (text, category) => {
+    expect(brandCategory(text)).toBe(category);
+  });
+
+  it("doesn't guess", () => {
+    expect(brandCategory("Zorblat")).toBeNull();
+    expect(brandCategory("")).toBeNull();
+  });
+});
+
+describe("categoryFromKeywords", () => {
+  it("reads words inside longer ones", () => {
+    expect(categoryFromKeywords("Stadsbakkerij Zuid")).toBe("Groceries");
+    expect(categoryFromKeywords("Dierenarts Oost")).toBe("Pets");
+    expect(categoryFromKeywords("Barcelona Trading")).toBeNull();
+  });
+
+  it("knows a bank card check-in", () => {
+    expect(findKnownMerchant("NLOVA1B2C3D4E5F6G7 www.ovpay.nl")?.name).toBe("OVpay");
+  });
+});
+
+describe("looksPersonal", () => {
+  it.each(["Jan de Vries", "J. Smit", "JP Smit", "Hr K Aydin", "Doe Holding"])("%s is", (name) => {
+    expect(looksPersonal(name, "Jane Doe")).toBe(true);
+  });
+  it.each(["Winkel 43", "Max Burgers BV", "H&M", "Blauwe Theehuis"])("%s isn't", (name) => {
+    expect(looksPersonal(name, "Jane Doe")).toBe(false);
   });
 });

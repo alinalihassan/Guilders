@@ -8,6 +8,7 @@ import {
   cleanupInstitutionConnectionDocuments,
 } from "../lib/cleanup-documents";
 import { createDb } from "../lib/db";
+import { askModelForCategories } from "../lib/enrichment/ask-model";
 import { pullSnapTradeConnectionHoldings, syncSnapTradeHoldings } from "../lib/snaptrade-holdings";
 import { syncConnection } from "../lib/sync-jobs";
 import { getProvider } from "../providers";
@@ -50,6 +51,9 @@ export async function handleWebhookQueue(
           break;
         case "connection-sync":
           await syncConnection(event.payload);
+          break;
+        case "categories":
+          await askModelForCategories(createDb(), event.payload.userId);
           break;
         default:
           console.error("Unknown webhook source:", event);

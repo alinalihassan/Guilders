@@ -5,6 +5,7 @@ import type { ProviderTransaction } from "../providers/types";
 import { applyRulesToTransactions } from "./apply-rules";
 import type { Database } from "./db";
 import { enrichSyncedAccountTransactions, toInsertTransaction } from "./enrich-transaction";
+import { queueCategories } from "./enrichment/ask-model";
 import { enrichUserTransactions } from "./enrichment/run";
 import { isFieldLocked, SYNCED_TRANSACTION_LOCKED_ATTRIBUTES } from "./locked-attributes";
 
@@ -106,6 +107,7 @@ export async function persistProviderTransactions(
   if (changed.length) {
     await applyRulesToTransactions(db, userId, changed);
     await enrichUserTransactions(db, userId);
+    await queueCategories(userId);
   }
 
   return { newTransactions: added.length };
