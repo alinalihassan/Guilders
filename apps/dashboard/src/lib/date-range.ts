@@ -82,15 +82,23 @@ export function presetRange(preset: RangePreset, now = new Date()): DateRange {
   }
 }
 
-export function formatDay(day: Day, options?: { year?: boolean; weekday?: boolean }): string {
+/** "Fri 25 Dec". The year is only there when the day is far enough away to need it. */
+export function formatDay(
+  day: Day,
+  options?: { year?: boolean; weekday?: boolean },
+  now = new Date(),
+): string {
   const date = fromDay(day);
-  const showYear = options?.year ?? date.getFullYear() !== new Date().getFullYear();
-  return date.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    ...(showYear ? { year: "numeric" } : {}),
-    ...(options?.weekday ? { weekday: "short" } : {}),
-  });
+  const isNear = Math.abs(date.getTime() - now.getTime()) < 183 * 24 * 60 * 60 * 1000;
+  const showYear = options?.year ?? (date.getFullYear() !== now.getFullYear() && !isNear);
+  return date
+    .toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "short",
+      ...(showYear ? { year: "numeric" } : {}),
+      ...(options?.weekday ? { weekday: "short" } : {}),
+    })
+    .replace(",", "");
 }
 
 export function formatMonth(month: string, style: "long" | "short" = "long"): string {

@@ -2,7 +2,7 @@ import type { CashFlow } from "@guilders/api/types";
 import { useState } from "react";
 
 import { Money, useMoneyText } from "@/components/common/money";
-import { formatMonth } from "@/lib/date-range";
+import { formatMonth, today } from "@/lib/date-range";
 import { cn } from "@/lib/utils";
 
 import { niceTicks } from "./scale";
@@ -96,7 +96,10 @@ export function CashFlowChart({
             className="bg-popover pointer-events-none absolute top-0 z-10 w-44 -translate-x-1/2 rounded-lg border p-3 text-sm shadow-md"
             style={{ left: Math.max(92, Math.min(width - 92, AXIS + slot * (current + 0.5))) }}
           >
-            <p className="mb-1.5 font-medium">{formatMonth(months[current]!.month)}</p>
+            <p className="mb-1.5 font-medium">
+              {formatMonth(months[current]!.month)}
+              {today().startsWith(months[current]!.month) && " so far"}
+            </p>
             <Row label="In" color="bg-chart-income">
               <Money value={months[current]!.income} currency={currency} cents={false} />
             </Row>

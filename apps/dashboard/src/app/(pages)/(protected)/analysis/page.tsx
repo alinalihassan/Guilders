@@ -16,6 +16,7 @@ import { Segmented } from "@/components/common/segmented";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDialog } from "@/hooks/useDialog";
+import { monthsWithData, overspentMonths } from "@/lib/cash-flow";
 import { type DateRange, monthOf, monthSoFar, presetRange } from "@/lib/date-range";
 import { formatPercent } from "@/lib/money";
 import { useCategories } from "@/lib/queries/useCategories";
@@ -90,7 +91,7 @@ function AnalysisPage() {
             ) : (
               <div className="mt-6">
                 <CashFlowChart
-                  months={data.months}
+                  months={monthsWithData(data.months)}
                   currency={data.currency}
                   onSelect={(picked) => setRange(monthSoFar(picked))}
                 />
@@ -129,7 +130,7 @@ function Headline({
 }) {
   const kept = data.income - data.spending;
   const spendingChange = data.spending - data.previous_spending;
-  const overspent = data.months.filter((item) => item.spending > item.income).length;
+  const { over, of } = overspentMonths(data.months);
 
   return (
     <>
@@ -167,9 +168,7 @@ function Headline({
             {spendingChange > 0 ? "higher" : "lower"} than the period before.
           </>
         )}
-        {data.months.length > 1 &&
-          overspent > 0 &&
-          ` You overspent in ${overspent} of ${data.months.length} months.`}
+        {of > 1 && over > 0 && ` You overspent in ${over} of ${of} full months.`}
       </p>
     </>
   );
