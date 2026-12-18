@@ -85,7 +85,7 @@ export class LunchFlowProvider implements IProvider {
         continue;
       }
 
-      let value = "0";
+      let value: string | undefined;
       let currency = normalizeCurrency(lunchFlowAccount.currency);
       try {
         const balance = await client.getAccountBalance(apiKey, lunchFlowAccount.id);
@@ -94,7 +94,7 @@ export class LunchFlowProvider implements IProvider {
           currency = normalizeCurrency(balance.currency ?? lunchFlowAccount.currency);
         }
       } catch {
-        // Some Lunch Flow accounts do not expose a balance.
+        // Some Lunch Flow accounts do not expose a balance, and any request can fail.
       }
 
       const mapped = mapLunchFlowAccountType(lunchFlowAccount.provider, lunchFlowAccount.name);
@@ -103,7 +103,8 @@ export class LunchFlowProvider implements IProvider {
         name: truncateName(lunchFlowAccount.name, 100),
         type: mapped.type,
         subtype: mapped.subtype,
-        value: signedBalance(mapped.type, value),
+        value: signedBalance(mapped.type, value ?? "0"),
+        balance_unknown: value == null,
         currency,
         institution_connection_id: params.connectionId,
         provider_account_id: String(lunchFlowAccount.id),

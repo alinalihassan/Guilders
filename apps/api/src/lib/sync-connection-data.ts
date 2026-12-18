@@ -179,7 +179,7 @@ async function syncPullBasedConnection(
       .map((a) => [a.provider_account_id!, a.id]),
   );
 
-  for (const providerAcc of accounts) {
+  for (const { balance_unknown, ...providerAcc } of accounts) {
     if (!providerAcc.provider_account_id) continue;
 
     let currency = providerAcc.currency;
@@ -190,7 +190,10 @@ async function syncPullBasedConnection(
     if (existingId) {
       await db
         .update(account)
-        .set({ value: providerAcc.value, currency, updated_at: new Date() })
+        .set({
+          ...(!balance_unknown && { value: providerAcc.value, currency }),
+          updated_at: new Date(),
+        })
         .where(eq(account.id, existingId));
     } else {
       const [inserted] = await db

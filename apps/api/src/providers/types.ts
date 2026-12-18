@@ -48,6 +48,8 @@ export type TransactionParams = {
 
 export type ProviderAccount = InsertAccount & {
   user_id: string;
+  /** Set when the balance couldn't be read, so a sync keeps the one it has. */
+  balance_unknown?: boolean;
 };
 
 export type ProviderTransaction = InsertTransaction & {
