@@ -245,24 +245,48 @@ export function detectDateOrder(values: string[]): DateOrder {
   return "dmy";
 }
 
-export function parseAmount(value: string): number | null {
+export type DecimalMark = "," | ".";
+
+/**
+ * Reads an amount of money as people and banks write it. With a single separator and exactly three
+ * digits after it, "1.234" and "1,234" are both a thousand; give the mark when it is known.
+ */
+export function parseAmount(value: string, decimal?: DecimalMark): number | null {
   let text = value.trim().replace(/[\u2212\u2013]/g, "-");
   if (!/\d/.test(text)) return null;
   const negative = /^\(.*\)$/.test(text) || /^[^\d]*-/.test(text) || /-\s*$/.test(text);
   text = text.replace(/\p{Sc}|\b[A-Za-z]{3}\b|[\s'()+-]/gu, "");
   if (!/^[\d.,]+$/.test(text)) return null;
-  const comma = text.lastIndexOf(",");
-  const dot = text.lastIndexOf(".");
-  if (comma >= 0 && dot >= 0) {
-    text = comma > dot ? text.replace(/\./g, "").replace(",", ".") : text.replace(/,/g, "");
-  } else if (comma >= 0) {
-    // "1,234" is a thousand; "12,34" and "1234,5" are decimals.
-    text = /^\d{1,3}(,\d{3})+$/.test(text) ? text.replace(/,/g, "") : text.replace(",", ".");
-  } else if (/^\d{1,3}(\.\d{3}){2,}$/.test(text)) {
-    text = text.replace(/\./g, "");
-  }
-  const amount = Number(text);
+  const mark = decimal ?? decimalMark(text);
+  text = [...text].filter((char) => /\d/.test(char) || char === mark).join("");
+  const amount = Number(text.replace(",", "."));
   return Number.isFinite(amount) ? (negative ? -amount : amount) : null;
+}
+
+/** How many of something. Nobody groups these, so any single separator is a decimal one. */
+export function parseQuantity(value: string): number | null {
+  const marks = value.match(/[.,]/g) ?? [];
+  return parseAmount(value, marks.length === 1 ? (marks[0] as DecimalMark) : undefined);
+}
+
+/** What separates the cents, if this number tells. "1.234" doesn't. */
+function decimalMark(text: string): DecimalMark | null {
+  const marks = text.match(/[.,]/g) ?? [];
+  const last = marks.at(-1) as DecimalMark | undefined;
+  if (!last) return null;
+  if (marks.some((mark) => mark !== last)) return last;
+  return marks.length === 1 && !/^[1-9]\d{0,2}[.,]\d{3}$/.test(text) ? last : null;
+}
+
+/** A whole column tells more than one cell: next to "12,50", "1.200" is a thousand. */
+function columnMark(table: CsvTable, columns: (number | null)[]): DecimalMark | undefined {
+  for (const row of table.rows) {
+    for (const column of columns) {
+      const mark = decimalMark((column == null ? "" : (row[column] ?? "")).replace(/[^\d.,]/g, ""));
+      if (mark) return mark;
+    }
+  }
+  return undefined;
 }
 
 /** The currency a statement says it is in, from a currency column or a heading like "Bedrag (EUR)". */
@@ -293,6 +317,7 @@ export function readStatement(
 ): ParsedStatement {
   const cell = (row: string[], index: number | null) => (index == null ? "" : (row[index] ?? ""));
   const order = detectDateOrder(table.rows.map((row) => cell(row, mapping.date)));
+  const mark = columnMark(table, [mapping.amount, mapping.debit, mapping.credit]);
   const status = table.headers.findIndex((header) => /^(state|status)$/i.test(header));
   const rows: ParsedRow[] = [];
   const skipped: ParsedStatement["skipped"] = [];
@@ -305,11 +330,11 @@ export function readStatement(
 
     let amount: number | null;
     if (mapping.debit != null && mapping.credit != null) {
-      const out = parseAmount(cell(row, mapping.debit));
-      const back = parseAmount(cell(row, mapping.credit));
+      const out = parseAmount(cell(row, mapping.debit), mark);
+      const back = parseAmount(cell(row, mapping.credit), mark);
       amount = out == null && back == null ? null : Math.abs(back ?? 0) - Math.abs(out ?? 0);
     } else {
-      amount = parseAmount(cell(row, mapping.amount));
+      amount = parseAmount(cell(row, mapping.amount), mark);
       if (amount != null && mapping.direction != null) {
         const isOut = MONEY_OUT.test(cell(row, mapping.direction));
         amount = isOut ? -Math.abs(amount) : Math.abs(amount);

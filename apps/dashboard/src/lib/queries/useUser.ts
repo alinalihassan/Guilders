@@ -2,6 +2,7 @@ import type { UpdateUser, User } from "@guilders/api/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { authClient } from "../auth-client";
+import { invalidateMoney } from "./invalidate";
 
 export const queryKey = ["user"] as const;
 
@@ -58,8 +59,10 @@ export function useUpdateUserSettings() {
       const user = payload?.user as Record<string, unknown> | undefined;
       return mapRawToUser(user);
     },
-    onSuccess: (data) => {
+    onSuccess: (data, input) => {
       queryClient.setQueryData(queryKey, data);
+      // Every total is in this currency.
+      if (input.currency) void invalidateMoney(queryClient);
     },
   });
 }

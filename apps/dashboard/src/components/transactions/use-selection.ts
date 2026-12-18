@@ -15,6 +15,9 @@ const rows = () => [...document.querySelectorAll<HTMLElement>("[data-transaction
 const idOf = (row: Element | null | undefined) =>
   Number(row?.closest<HTMLElement>("[data-transaction]")?.dataset.transaction) || null;
 
+type Selected = { list: string; ids: ReadonlySet<number>; everything: boolean };
+const NOTHING = { ids: new Set<number>() as ReadonlySet<number>, everything: false };
+
 export type TransactionSelection = ReturnType<typeof useTransactionSelection>;
 
 /**
@@ -26,8 +29,10 @@ export function useTransactionSelection(
   total: number,
   filters: TransactionFilters,
 ) {
-  const [ids, setIds] = useState<ReadonlySet<number>>(new Set());
-  const [everything, setEverything] = useState(false);
+  // A selection belongs to the list it was made in, however that list changes.
+  const list = JSON.stringify(filters);
+  const [selected, setSelected] = useState<Selected>({ list, ids: new Set(), everything: false });
+  const { ids, everything } = selected.list === list ? selected : NOTHING;
   const anchor = useRef<number | null>(null);
   const { change } = useChangeTransactions();
   const { mutate: remove } = useBulkDeleteTransactions();
@@ -39,16 +44,14 @@ export function useTransactionSelection(
   const count = `${size.toLocaleString()} ${size === 1 ? "transaction" : "transactions"}`;
 
   const clear = () => {
-    setIds(new Set());
-    setEverything(false);
+    setSelected({ list, ids: new Set(), everything: false });
     anchor.current = null;
   };
   const select = (next: Iterable<number>) => {
-    setIds(new Set(next));
-    setEverything(false);
+    setSelected({ list, ids: new Set(next), everything: false });
   };
   const selectAll = () => {
-    if (coversLoaded && items.length < total) setEverything(true);
+    if (coversLoaded && items.length < total) setSelected({ list, ids, everything: true });
     else select(items.map((item) => item.id));
   };
   const range = (from: number, to: number) => {

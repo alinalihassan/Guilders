@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { parseAmount } from "@/lib/csv";
+import { parseAmount, parseQuantity } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 
 /** For pickers that look like text until you point at them, and open right where they are. */
@@ -63,13 +63,14 @@ export function InlineNumber({
       </button>
     );
   }
-  const parsed = parseAmount(draft);
+  const parsed = decimals === 2 ? parseAmount(draft) : parseQuantity(draft);
   const isCleared = onClear != null && draft.trim() === "";
   const valid = isCleared || (parsed != null && (!positive || parsed > 0));
   return (
     <input
       // Opened by a click on the number itself.
       autoFocus
+      data-keeps-escape
       inputMode="decimal"
       aria-label={label}
       aria-invalid={!valid}

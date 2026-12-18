@@ -1,5 +1,5 @@
 import { Check, ChevronsUpDown, Loader2, Plus, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,9 +32,19 @@ export function TagSelector({
   className,
 }: TagSelectorProps) {
   const { data: tags, isLoading } = useTags();
-  const { mutate: addTag, isPending: isCreating } = useAddTag();
+  const { mutateAsync: addTag, isPending: isCreating } = useAddTag();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+
+  // Several new tags can be on their way at once, each adds to what is picked by then.
+  const picked = useRef(value);
+  useEffect(() => {
+    picked.current = value;
+  }, [value]);
+  const change = (ids: number[]) => {
+    picked.current = ids;
+    onChange(ids);
+  };
 
   const selectedTags = (tags ?? []).filter((tag) => value.includes(tag.id));
 
@@ -44,24 +54,20 @@ export function TagSelector({
     !tags?.some((tag) => tag.name.toLowerCase() === trimmedSearch.toLowerCase());
 
   const toggleTag = (tagId: number) => {
-    if (value.includes(tagId)) {
-      onChange(value.filter((id) => id !== tagId));
-    } else {
-      onChange([...value, tagId]);
-    }
+    const ids = picked.current;
+    change(ids.includes(tagId) ? ids.filter((id) => id !== tagId) : [...ids, tagId]);
   };
 
-  const handleCreateTag = () => {
+  const handleCreateTag = async () => {
     if (!trimmedSearch) return;
-    addTag(
-      { name: trimmedSearch },
-      {
-        onSuccess: (createdTag) => {
-          onChange([...value, createdTag.id]);
-          setSearch("");
-        },
-      },
-    );
+    setSearch("");
+    try {
+      const tag = await addTag({ name: trimmedSearch });
+      change([...picked.current, tag.id]);
+    } catch {
+      // The message is already on screen, give the name back to try again.
+      setSearch((typed) => typed || trimmedSearch);
+    }
   };
 
   return (
@@ -113,29 +119,11 @@ export function TagSelector({
             value={search}
             onValueChange={setSearch}
             placeholder="Search tags..."
-            disabled={disabled || isCreating}
+            disabled={disabled}
           />
           <CommandList className="max-h-[300px] overflow-x-hidden overflow-y-auto">
-            <CommandEmpty className="p-2">
-              {canCreate ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="w-full justify-start"
-                  onClick={handleCreateTag}
-                  disabled={isCreating}
-                >
-                  {isCreating ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <Plus className="mr-2 h-4 w-4" />
-                  )}
-                  Add "{trimmedSearch}"
-                </Button>
-              ) : (
-                "No tags found."
-              )}
+            <CommandEmpty className="text-muted-foreground p-4 text-center text-sm">
+              {canCreate ? null : "No tags found."}
             </CommandEmpty>
             <CommandGroup>
               {isLoading ? (
@@ -154,6 +142,22 @@ export function TagSelector({
                 })
               )}
             </CommandGroup>
+            {canCreate && (
+              <CommandGroup forceMount>
+                <CommandItem
+                  forceMount
+                  value={`create-${trimmedSearch}`}
+                  onSelect={handleCreateTag}
+                >
+                  {isCreating ? (
+                    <Loader2 className="mr-2 size-4 animate-spin" />
+                  ) : (
+                    <Plus className="text-muted-foreground mr-2 size-4" />
+                  )}
+                  Add “{trimmedSearch}”
+                </CommandItem>
+              </CommandGroup>
+            )}
           </CommandList>
         </Command>
       </PopoverContent>

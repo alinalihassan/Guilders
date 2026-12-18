@@ -1,5 +1,5 @@
 import type { Merchant } from "@guilders/api/types";
-import { ChevronsUpDown, Loader2, Plus } from "lucide-react";
+import { ChevronsUpDown, CircleSlash, Loader2, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -101,46 +101,25 @@ export function MerchantSelector({
             value={search}
             onValueChange={setSearch}
             placeholder="Search merchants..."
-            disabled={disabled || isCreating}
+            disabled={disabled}
           />
           <CommandList className="max-h-[300px] overflow-x-hidden overflow-y-auto">
-            <CommandEmpty className="p-2">
-              {canCreate ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="w-full justify-start"
-                  onClick={handleCreateMerchant}
-                  disabled={isCreating}
-                >
-                  {isCreating ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <Plus className="mr-2 h-4 w-4" />
-                  )}
-                  Add "{trimmedSearch}"
-                </Button>
-              ) : (
-                "No merchants found."
-              )}
+            <CommandEmpty className="text-muted-foreground p-4 text-center text-sm">
+              {canCreate ? null : "No merchants found."}
             </CommandEmpty>
             <CommandGroup>
               {value != null && (
-                // We're using button since selecting No Merchant doesn't update the input field
-                <button
-                  type="button"
-                  className="hover:bg-accent hover:text-accent-foreground relative flex w-full cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none select-none"
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
+                <CommandItem
+                  value="No merchant"
+                  onSelect={() => {
                     onChange(undefined);
                     setOpen(false);
                     setSearch("");
                   }}
                 >
-                  <span className="text-muted-foreground">No merchant</span>
-                </button>
+                  <CircleSlash className="text-muted-foreground mr-2 size-4" />
+                  No merchant
+                </CommandItem>
               )}
               {isLoading ? (
                 <CommandItem disabled>Loading merchants...</CommandItem>
@@ -163,6 +142,23 @@ export function MerchantSelector({
                 ))
               )}
             </CommandGroup>
+            {canCreate && (
+              <CommandGroup forceMount>
+                <CommandItem
+                  forceMount
+                  value={`create-${trimmedSearch}`}
+                  disabled={isCreating}
+                  onSelect={handleCreateMerchant}
+                >
+                  {isCreating ? (
+                    <Loader2 className="mr-2 size-4 animate-spin" />
+                  ) : (
+                    <Plus className="text-muted-foreground mr-2 size-4" />
+                  )}
+                  Add “{trimmedSearch}”
+                </CommandItem>
+              </CommandGroup>
+            )}
           </CommandList>
         </Command>
       </PopoverContent>

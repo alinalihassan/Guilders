@@ -190,6 +190,14 @@ describe("Transaction tools", () => {
     expect((await search("&q=%25")).total).toBe(0);
   });
 
+  it("finds payments without a category", async () => {
+    const { items, total } = await search();
+    const without = await search("&category=0");
+    expect(without.total).toBe(items.filter((item) => item.category_id == null).length);
+    expect(without.total).toBeGreaterThan(0);
+    expect(without.total).toBeLessThan(total);
+  });
+
   it("doesn't change anything on a second run", async () => {
     await send("/api/transaction/enrich", "POST", {});
     const res = await send("/api/transaction/enrich", "POST", {});

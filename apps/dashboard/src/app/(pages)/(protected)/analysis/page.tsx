@@ -21,6 +21,7 @@ import { formatPercent } from "@/lib/money";
 import { useCategories } from "@/lib/queries/useCategories";
 import { useBudgets, useCashFlow, useSpendingPace } from "@/lib/queries/useInsights";
 import { useMerchants } from "@/lib/queries/useMerchants";
+import { NO_CATEGORY } from "@/lib/queries/useTransactions";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/(pages)/(protected)/analysis/")({
@@ -222,7 +223,7 @@ function Categories({
               <li key={item.id ?? "none"}>
                 <Link
                   to="/transactions"
-                  search={{ ...range, category: item.id ?? undefined }}
+                  search={{ ...range, category: item.id ?? NO_CATEGORY }}
                   className="hover:bg-muted focus-visible:ring-ring -mx-2 flex items-center gap-3 rounded-lg px-2 py-2 text-sm outline-none focus-visible:ring-2"
                 >
                   <CategoryColorIcon category={category} size="lg" />

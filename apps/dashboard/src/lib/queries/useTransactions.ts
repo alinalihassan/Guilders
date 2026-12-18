@@ -1,4 +1,5 @@
 import type {
+  Tag,
   Transaction,
   TransactionInsert,
   TransactionKind,
@@ -18,6 +19,7 @@ import { toast } from "sonner";
 
 import { api, rpcJson, toastApiError } from "../api";
 import { invalidateMoney } from "./invalidate";
+import { queryKey as tagsKey } from "./useTags";
 
 export const queryKey = ["transactions"] as const;
 
@@ -30,6 +32,9 @@ function toTransactionJson(transaction: TransactionInsert) {
         : new Date(transaction.timestamp).toISOString(),
   };
 }
+
+/** Filters on payments without a category. */
+export const NO_CATEGORY = 0;
 
 export type TransactionFilters = {
   from?: string;
@@ -243,26 +248,52 @@ export function useTransaction(initial: Transaction) {
 export function useSaveTransaction(transaction: Transaction) {
   const queryClient = useQueryClient();
   const key = [...queryKey, "one", transaction.id];
+  const mutationKey = ["save-transaction", transaction.id];
+  // Quick changes wait for each other, and only the last answer is the whole story.
+  const isLast = () => queryClient.isMutating({ mutationKey }) <= 1;
   return useMutation({
-    mutationFn: async (change: Partial<TransactionInsert>) =>
-      rpcJson<Transaction>(
+    mutationKey,
+    scope: { id: mutationKey.join("-") },
+    mutationFn: async (change: Partial<TransactionInsert>) => {
+      const latest = queryClient.getQueryData<Transaction>(key) ?? transaction;
+      return rpcJson<Transaction>(
         await api.transaction[":id"].$put({
           param: { id: String(transaction.id) },
           json: toTransactionJson({
-            account_id: transaction.account_id,
-            amount: transaction.amount,
-            currency: transaction.currency,
-            description: transaction.description,
-            timestamp: transaction.timestamp,
+            account_id: latest.account_id,
+            amount: latest.amount,
+            currency: latest.currency,
+            description: latest.description,
+            timestamp: latest.timestamp,
             ...change,
           }),
         }),
-      ),
-    onMutate: ({ tag_ids: _tags, ...change }) =>
-      queryClient.setQueryData<Transaction>(key, (old) => old && { ...old, ...change }),
-    onSuccess: (saved) => queryClient.setQueryData(key, saved),
+      );
+    },
+    onMutate: async ({ tag_ids, timestamp, ...change }) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const tags = queryClient.getQueryData<Tag[]>(tagsKey);
+      queryClient.setQueryData<Transaction>(
+        key,
+        (old) =>
+          old && {
+            ...old,
+            ...change,
+            // Days are read from the text, the way the API sends it.
+            ...(timestamp && {
+              timestamp: new Date(timestamp).toISOString() as unknown as Transaction["timestamp"],
+            }),
+            ...(tag_ids && { tags: tags?.filter((tag) => tag_ids.includes(tag.id)) ?? old.tags }),
+          },
+      );
+    },
+    onSuccess: (saved) => {
+      if (isLast()) queryClient.setQueryData(key, saved);
+    },
     onError: (error) => toastApiError("That change wasn't saved", error),
-    onSettled: () => invalidateMoney(queryClient),
+    onSettled: () => {
+      if (isLast()) return invalidateMoney(queryClient);
+    },
   });
 }
 

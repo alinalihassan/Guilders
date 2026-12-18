@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { api, rpcJson, toastApiError } from "../api";
-import { queryKey as transactionQueryKey } from "./useTransactions";
+import { invalidateMoney } from "./invalidate";
 
 export const queryKey = ["rules"] as const;
 
@@ -103,7 +103,7 @@ export function useApplyRule() {
       toastApiError("Failed to apply rule", error);
     },
     onSuccess: (result) => {
-      queryClient.invalidateQueries({ queryKey: transactionQueryKey });
+      void invalidateMoney(queryClient);
       toast.success(
         result.updated === 1
           ? "Applied to 1 transaction"

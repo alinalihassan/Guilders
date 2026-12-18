@@ -5,6 +5,7 @@ import {
   parseAmount,
   parseCsv,
   parseDate,
+  parseQuantity,
   readStatement,
   statementCurrency,
 } from "./csv";
@@ -15,6 +16,15 @@ function read(text: string) {
 }
 
 describe("readStatement", () => {
+  it("reads thousands by what the rest of the column looks like", () => {
+    const dutch = read(
+      "Datum;Bedrag;Omschrijving\n01-12-2026;-1.200;Huur\n02-12-2026;-12,50;Lunch",
+    );
+    expect(dutch.rows.map((row) => row.amount)).toEqual([-1200, -12.5]);
+    const exact = read("Date,Amount,Description\n2026-12-01,-1.200,Coin\n2026-12-02,-12.5,Lunch");
+    expect(exact.rows.map((row) => row.amount)).toEqual([-1.2, -12.5]);
+  });
+
   it("reads an ING export with Af/Bij and decimal commas", () => {
     const { rows } = read(
       [
@@ -95,10 +105,27 @@ describe("parseAmount", () => {
     ["€ -5,00", -5],
     ["12.30-", -12.3],
     ["1,234", 1234],
+    ["1.234", 1234],
+    ["385.000", 385_000],
+    ["1.234.567", 1_234_567],
+    ["0,125", 0.125],
+    ["1234,5", 1234.5],
+    ["1500", 1500],
+    ["1234.500", 1234.5],
     ["EUR 1 234,50", 1234.5],
     ["abc", null],
     ["", null],
   ])("%s", (text, expected) => expect(parseAmount(text)).toBe(expected));
+});
+
+describe("parseQuantity", () => {
+  it.each([
+    ["0,125", 0.125],
+    ["1.125", 1.125],
+    ["1,125", 1.125],
+    ["1.234,5", 1234.5],
+    ["12", 12],
+  ])("%s", (text, expected) => expect(parseQuantity(text)).toBe(expected));
 });
 
 describe("parseDate", () => {

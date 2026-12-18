@@ -8,15 +8,21 @@ export function toastWithUndo(
   undo: () => void,
   options: { description?: string; action?: { label: string; onClick: () => void } } = {},
 ) {
+  // Only as long as the message is there. A later ⌘Z must not take back something from long ago.
+  const forget = () => {
+    if (pending?.toastId === toastId) pending = null;
+  };
   const run = () => {
-    pending = null;
+    forget();
     toast.dismiss(toastId);
     undo();
   };
   const button = { label: "Undo", onClick: run };
   const toastId = toast(message, {
     description: options.description,
-    duration: 8000,
+    duration: 10_000,
+    onAutoClose: forget,
+    onDismiss: forget,
     action: options.action ?? button,
     cancel: options.action ? button : undefined,
   });

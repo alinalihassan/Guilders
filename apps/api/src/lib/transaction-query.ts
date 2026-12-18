@@ -22,6 +22,7 @@ export type TransactionFilters = {
   to?: string;
   q?: string;
   account?: number;
+  /** Zero finds the ones without a category. */
   category?: number;
   merchant?: number;
   type?: "spending" | "income" | "transfer" | "refund";
@@ -43,6 +44,7 @@ function whereFor(userId: string, filters: TransactionFilters) {
     filters.to ? lt(transaction.timestamp, parseUtcDate(addUtcDays(filters.to, 1))) : undefined,
     filters.account ? eq(transaction.account_id, filters.account) : undefined,
     filters.merchant ? eq(transaction.merchant_id, filters.merchant) : undefined,
+    filters.category === 0 ? isNull(transaction.category_id) : undefined,
     filters.category
       ? or(eq(category.id, filters.category), eq(category.parent_id, filters.category))
       : undefined,

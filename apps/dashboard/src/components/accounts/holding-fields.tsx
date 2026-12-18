@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Money } from "@/components/common/money";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { parseAmount } from "@/lib/csv";
+import { parseAmount, parseQuantity } from "@/lib/csv";
 import { formatUnits } from "@/lib/money";
 import { useQuote, type WalletSymbol } from "@/lib/queries/useMarket";
 
@@ -21,7 +21,7 @@ export function useNewHolding(currency?: string) {
   const [showErrors, setShowErrors] = useState(false);
   const { data: quote, isLoading: isLoadingQuote } = useQuote(symbol, currency);
 
-  const amount = wallet ? wallet.units : parseAmount(units);
+  const amount = wallet ? wallet.units : parseQuantity(units);
   const cost = paid.trim() ? parseAmount(paid) : null;
   const errors = {
     symbol: !symbol

@@ -29,7 +29,7 @@ import { useAccounts } from "@/lib/queries/useAccounts";
 import { useCategories } from "@/lib/queries/useCategories";
 import { useReviewCount } from "@/lib/queries/useInsights";
 import { useMerchants } from "@/lib/queries/useMerchants";
-import { useTransactionFeed } from "@/lib/queries/useTransactions";
+import { NO_CATEGORY, useTransactionFeed } from "@/lib/queries/useTransactions";
 import { cn } from "@/lib/utils";
 
 const searchSchema = z.object({
@@ -71,7 +71,6 @@ function TransactionsPage() {
   const selection = useTransactionSelection(items, data?.total ?? 0, filters);
 
   const setFilters = (next: Partial<Filters>) => {
-    selection.clear();
     navigate({ search: (current) => ({ ...current, ...next }), replace: true });
   };
   const isFiltered = Object.values(filters).some((value) => value != null && value !== "");
@@ -106,10 +105,7 @@ function TransactionsPage() {
           <FilterBar
             filters={filters}
             onChange={setFilters}
-            onClear={() => {
-              selection.clear();
-              navigate({ search: {}, replace: true });
-            }}
+            onClear={() => navigate({ search: {}, replace: true })}
             reviewCount={reviewCount}
           />
 
@@ -218,14 +214,15 @@ function LoadMore({ loading, onVisible }: { loading: boolean; onVisible: () => v
     load.current = onVisible;
   });
   useEffect(() => {
-    if (!ref.current) return;
+    // Looks again after every load, also one that was cut short by a change.
+    if (loading || !ref.current) return;
     const observer = new IntersectionObserver(
       ([entry]) => entry?.isIntersecting && load.current(),
       { rootMargin: "900px" },
     );
     observer.observe(ref.current);
     return () => observer.disconnect();
-  }, []);
+  }, [loading]);
   return (
     <div ref={ref} className="min-h-24 pt-3" aria-busy={loading}>
       <TransactionListSkeleton rows={3} />
@@ -291,7 +288,9 @@ function FilterBar({
   const { data: accounts } = useAccounts();
   const { data: categories } = useCategories();
   const { data: merchants } = useMerchants();
-  const active = Object.values({ ...filters, to: undefined }).filter(Boolean).length;
+  const active = Object.values({ ...filters, to: undefined }).filter(
+    (value) => value != null && value !== "" && value !== false,
+  ).length;
   // The ones worth choosing from, and the one chosen if that is inside another account.
   const choices =
     accounts?.filter((account) => account.parent == null || account.id === filters.account) ?? [];
@@ -313,9 +312,14 @@ function FilterBar({
           value={filters.category}
           onSelect={(next) => onChange({ category: next?.id })}
         >
-          <Button variant="outline" size="sm" className={cn(category && "border-primary")}>
+          <Button
+            variant="outline"
+            size="sm"
+            className={cn(filters.category != null && "border-primary")}
+          >
             <Tag className="text-muted-foreground" />
-            {category?.name ?? "All categories"}
+            {category?.name ??
+              (filters.category === NO_CATEGORY ? "No category" : "All categories")}
             <ChevronDown className="text-muted-foreground" />
           </Button>
         </CategoryPicker>
