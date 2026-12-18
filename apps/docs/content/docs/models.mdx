@@ -25,7 +25,11 @@ Guilders centers around `Account` as the primary finance entity, and links synce
 - `ProviderConnection`
   - User-authenticated provider link. `has_key` tells you if a key is saved; the key itself is never returned
 - `InstitutionConnection`
-  - Per-institution connection state (including `broken`)
+  - Per-institution connection state (including `broken`, `sync_status`, `sync_error` and `last_synced_at`)
+- `Trade`
+  - Something bought or sold in a holding: `side`, `units`, `amount`, `fee` and `traded_at`
+- `Valuation`
+  - What an account was worth on a day, as you said it
 
 ## Relationship Flow
 

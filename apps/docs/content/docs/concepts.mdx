@@ -26,15 +26,24 @@ A manual account with a `ticker` and `units` is worth units times today's price.
 - Stocks, funds and coins use Yahoo Finance symbols, such as `AAPL`, `VWCE.DE` or `BTC-EUR`. Find them with `GET /api/market/search?q=`.
 - Set `parent` to the id of an investment account to make them part of it. That account is then worth the total of what is in it.
 - Create an account with `wallet_address` to follow a public Bitcoin, Ethereum or Solana address. Its units are read from the network, so you leave out `ticker` and `units`.
+- Write down what you bought and sold with `POST /api/account/:id/trade`, and `GET /api/account/:id/performance` tells you what you earned, also per year. Trading 212 fills these in by itself.
 - A Dutch home can follow the price index of its region from Statistics Netherlands. `GET /api/market/house-prices/regions` lists them.
+
+## Balance History
+
+Guilders writes down every balance once a day, from the day you add an account. For a home or a car you can also say what it was worth on an earlier day, with `PUT /api/account/:id/valuation`. What you say always wins from what was written down automatically.
 
 ## Enrichment
 
 Each time transactions are added, Guilders works out what it can:
 
 - `merchant_id`: the shop or company behind the payment.
-- `category_id`: from your rules first, then your earlier choices for the same merchant, then known merchants and keywords. `category_source` tells you which one decided.
+- `category_id`: from your rules first, then your earlier choices for the same merchant, then a built-in list of brands and keywords, and last a model. `category_source` tells you which one decided.
 - `kind`: `standard`, `transfer` (money moved between your own accounts) or `refund`. Transfers never count as income or spending, and refunds lower spending in their category.
+
+Two sides of a transfer between your own accounts are linked, so each one can tell you the other (`other_side`).
+
+The model is [Clef](https://developers.cloudflare.com/workers-ai/concepts/decision-models/), which Cloudflare runs. It is only asked about shops that nothing else recognised, and gets the shop's name and the names of your categories: no amounts, dates, account numbers or full bank lines. Names that look like a person's are left out, though that check can miss some. When it isn't sure, the payment stays open for you. These categories arrive a few seconds later. If you host Guilders yourself, `AI_CATEGORIES=off` switches it off.
 
 A category you set yourself is never overwritten. Run enrichment again with `POST /api/transaction/enrich`.
 
@@ -53,4 +62,6 @@ A category you set yourself is never overwritten. Run enrichment again with `POS
 ## Connection Health
 
 - Institution connections can become broken (`broken: true`) when credentials expire.
+- `sync_status` is `queued`, `running`, `done` or `failed`, with the reason in `sync_error` and the last good update in `last_synced_at`.
+- `POST /api/institution-connection/:id/sync` updates one connection now.
 - Clients should surface reconnect flows when connections are broken.

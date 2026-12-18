@@ -47,9 +47,10 @@ Use the hosted version at [guilders.app](https://guilders.app) or self-host the 
 - **Spending analysis** — Where money comes from and goes, by month, category and merchant, and day by day against last month
 - **Monthly budgets** — Give a category a budget and see what is left of it
 - **Free bank and broker connections** — European banks through your own free [Enable Banking](https://enablebanking.com) app, and Trading 212 with an API key from its app. [Lunch Flow](https://lunchflow.app), a paid service, works with your own key too
+- **Investment performance** — Write down what you bought and sold, or let Trading 212 do it, and see what you earned
 - **Market prices** — Add a stock, fund or coin by name, ticker or ISIN and its value is updated every hour
 - **Crypto wallets** — Paste a public Bitcoin, Ethereum or Solana address and its balance is followed
-- **Dutch house prices** — A home can follow the official price index of its province or city
+- **Dutch house prices** — A home can follow the official price index of its province or city, or the values you write down yourself
 - **Manual accounts** — Track anything that doesn't have an API: cash, collectibles, real estate
 - **Categories, tags and rules** — Nested categories you can change, and rules that sort new transactions your way
 - **Multi-currency** — Over 150 currencies, with exchange rates that update by themselves
