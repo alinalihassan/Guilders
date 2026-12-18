@@ -26,7 +26,7 @@
     "auth:generate": "bun run --filter @guilders/api auth:generate"
   },
   "devDependencies": {
-    "oxfmt": "^0.67.0",
+    "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "typescript": "^7.1.2"
   },
@@ -36,10 +36,10 @@
     "react-dom": "19.3.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@types/node": "^25.9.13",
+    "@types/node": "^26.6.12",
     "typescript": "^7.1.2",
     "wrangler": "^4.176.0",
-    "next": "16.3.5",
+    "next": "16.5.3",
     "auth": "~1.7.30",
     "better-auth": "~1.7.30",
     "@better-auth/api-key": "~1.7.30",
@@ -53,8 +53,8 @@
     "@better-auth/stripe": "~1.7.30",
     "ai": "^7.1.15",
     "@ai-sdk/react": "^4.0.211",
-    "lucide-react": "1.45.0",
-    "lucide-static": "1.45.0",
+    "lucide-react": "1.94.0",
+    "lucide-static": "1.94.0",
     "tailwind-merge": "^3.7.3",
     "postcss": "^8.5.35"
   }

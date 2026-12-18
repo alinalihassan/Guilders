@@ -37,7 +37,7 @@
     "@better-auth/oauth-provider": "catalog:",
     "@better-auth/passkey": "catalog:",
     "@better-auth/stripe": "catalog:",
-    "@electric-sql/pglite": "^0.5.17",
+    "@electric-sql/pglite": "^0.6.3",
     "@guilders/transactional": "workspace:*",
     "@hono/standard-validator": "^0.4.2",
     "@modelcontextprotocol/server": "^2.6.0",
@@ -46,7 +46,7 @@
     "@scalar/hono-api-reference": "^0.12.34",
     "ai": "catalog:",
     "better-auth": "catalog:",
-    "drizzle-orm": "1.0.0-rc.5-ab785fc",
+    "drizzle-orm": "1.0.0-rc.6",
     "fast-json-stable-stringify": "^2.1.0",
     "fflate": "^0.8.4",
     "hono": "^4.13.27",
@@ -66,9 +66,9 @@
     "@types/pg": "^8.23.1",
     "@types/react": "catalog:",
     "auth": "catalog:",
-    "drizzle-kit": "1.0.0-rc.5-ab785fc",
+    "drizzle-kit": "1.0.0-rc.6",
     "vitest": "^5.1.2",
-    "vitest-websocket-mock": "^0.5.0",
+    "vitest-websocket-mock": "^0.8.0",
     "wrangler": "catalog:"
   }
 }
