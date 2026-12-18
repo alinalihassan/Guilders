@@ -1,10 +1,19 @@
-import { CalendarDays, ChevronDown } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { type DateRange, presetRange, RANGE_PRESETS, rangeLabel } from "@/lib/date-range";
+import {
+  addMonths,
+  type DateRange,
+  monthOf,
+  monthSoFar,
+  presetRange,
+  RANGE_PRESETS,
+  rangeLabel,
+  today,
+} from "@/lib/date-range";
 import { cn } from "@/lib/utils";
 
 export function DateRangePicker({
@@ -18,6 +27,23 @@ export function DateRangePicker({
 }) {
   const [open, setOpen] = useState(false);
   const label = rangeLabel(value);
+  const month = monthOf(value);
+  const step = (count: -1 | 1) => {
+    const isBack = count === -1;
+    const Icon = isBack ? ChevronLeft : ChevronRight;
+    return (
+      <Button
+        variant="ghost"
+        size="sm"
+        className="text-muted-foreground w-8 px-0"
+        aria-label={isBack ? "The month before" : "The month after"}
+        disabled={!isBack && month! >= today().slice(0, 7)}
+        onClick={() => onChange(monthSoFar(addMonths(month!, count)))}
+      >
+        <Icon />
+      </Button>
+    );
+  };
   const choose = (range: Partial<DateRange>) => {
     onChange(range);
     setOpen(false);
@@ -27,7 +53,7 @@ export function DateRangePicker({
     ...RANGE_PRESETS.map((preset) => ({ label: preset.label, range: presetRange(preset.value) })),
   ];
 
-  return (
+  const picker = (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
@@ -80,5 +106,13 @@ export function DateRangePicker({
         </form>
       </PopoverContent>
     </Popover>
+  );
+  if (!month) return picker;
+  return (
+    <div className="flex shrink-0 items-center gap-0.5">
+      {step(-1)}
+      {picker}
+      {step(1)}
+    </div>
   );
 }

@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ChartPie } from "lucide-react";
 import { z } from "zod";
 
 import { CashFlowChart } from "@/components/charts/cash-flow-chart";
+import { PaceChart } from "@/components/charts/pace-chart";
 import { CategoryColorIcon } from "@/components/common/category-color-icon";
 import { DateRangePicker } from "@/components/common/date-range-picker";
 import { EmptyState, ErrorState } from "@/components/common/empty-state";
@@ -15,10 +16,10 @@ import { Segmented } from "@/components/common/segmented";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDialog } from "@/hooks/useDialog";
-import { type DateRange, monthRange, presetRange, today } from "@/lib/date-range";
+import { type DateRange, monthOf, monthSoFar, presetRange } from "@/lib/date-range";
 import { formatPercent } from "@/lib/money";
 import { useCategories } from "@/lib/queries/useCategories";
-import { useBudgets, useCashFlow } from "@/lib/queries/useInsights";
+import { useBudgets, useCashFlow, useSpendingPace } from "@/lib/queries/useInsights";
 import { useMerchants } from "@/lib/queries/useMerchants";
 import { cn } from "@/lib/utils";
 
@@ -36,11 +37,14 @@ function AnalysisPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const { open: openImport } = useDialog("import");
-  const range: DateRange =
+  const chosen: DateRange =
     search.from && search.to && search.from <= search.to
       ? { from: search.from, to: search.to }
       : presetRange("12-months");
+  const month = monthOf(chosen);
+  const range = month ? monthSoFar(month) : chosen;
   const { data, isPlaceholderData, isError, refetch } = useCashFlow(range);
+  const { data: pace } = useSpendingPace(month);
   const setRange = (next: Partial<DateRange>) =>
     navigate({ search: (current) => ({ ...current, ...next }) });
   const isEmpty = data && data.income === 0 && data.spending === 0;
@@ -74,14 +78,23 @@ function AnalysisPage() {
           )}
         >
           <Panel>
-            <Headline data={data} />
-            <div className="mt-6">
-              <CashFlowChart
-                months={data.months}
-                currency={data.currency}
-                onSelect={(month) => setRange(monthRange(month))}
-              />
-            </div>
+            <Headline data={data} compare={!month} />
+            {month ? (
+              // One pair of bars says little; how the month went by says more.
+              pace ? (
+                <PaceChart pace={pace} month={month} height={220} />
+              ) : (
+                <Skeleton className="mt-4 h-[248px]" />
+              )
+            ) : (
+              <div className="mt-6">
+                <CashFlowChart
+                  months={data.months}
+                  currency={data.currency}
+                  onSelect={(picked) => setRange(monthSoFar(picked))}
+                />
+              </div>
+            )}
           </Panel>
           <div className="grid items-start gap-5 lg:grid-cols-[3fr_2fr]">
             <Categories
@@ -105,7 +118,14 @@ function AnalysisPage() {
   );
 }
 
-function Headline({ data }: { data: CashFlow }) {
+function Headline({
+  data,
+  compare,
+}: {
+  data: CashFlow;
+  /** Off when the chart below already does it. */
+  compare: boolean;
+}) {
   const kept = data.income - data.spending;
   const spendingChange = data.spending - data.previous_spending;
   const overspent = data.months.filter((item) => item.spending > item.income).length;
@@ -130,9 +150,15 @@ function Headline({ data }: { data: CashFlow }) {
         )}
       </p>
       <p className="text-muted-foreground mt-1.5 text-sm">
-        <Money value={data.income} currency={data.currency} cents="auto" /> in and{" "}
-        <Money value={data.spending} currency={data.currency} cents="auto" /> out.
-        {data.previous_spending > 0 && (
+        {data.income > 0 ? (
+          <>
+            <Money value={data.income} currency={data.currency} cents="auto" /> came in and{" "}
+          </>
+        ) : (
+          "Nothing came in and "
+        )}
+        <Money value={data.spending} currency={data.currency} cents="auto" /> went out.
+        {compare && data.previous_spending > 0 && (
           <>
             {" "}
             Spending is{" "}
@@ -160,11 +186,8 @@ function Categories({
   onShow: (show: "spending" | "income") => void;
 }) {
   const { data: categories } = useCategories();
-  const month = range.from.slice(0, 7);
-  const whole = monthRange(month);
-  // The month that is still going runs until today.
-  const isMonth = range.from === whole.from && (range.to === whole.to || range.to === today());
-  const { data: budgets } = useBudgets(isMonth ? month : undefined);
+  const month = monthOf(range);
+  const { data: budgets } = useBudgets(month);
   const buckets = show === "spending" ? data.spending_categories : data.income_categories;
   const total = show === "spending" ? data.spending : data.income;
   const rows = buckets.filter((item) => Math.abs(item.amount) >= 0.005);
@@ -193,7 +216,7 @@ function Categories({
           {rows.map((item) => {
             const category = categories?.find((candidate) => candidate.id === item.id);
             const budget =
-              isMonth && budgets?.budgets.find((candidate) => candidate.category_id === item.id);
+              month && budgets?.budgets.find((candidate) => candidate.category_id === item.id);
             const left = budget ? budget.budget - budget.spent : 0;
             return (
               <li key={item.id ?? "none"}>
@@ -208,18 +231,16 @@ function Categories({
                       <span className="truncate font-medium">
                         {category?.name ?? "No category"}
                       </span>
-                      <span className="text-muted-foreground text-xs">
-                        {total > 0 && item.amount > 0 && formatPercent(item.amount / total)}
+                      <span className="text-muted-foreground shrink-0 text-xs">
+                        <span className={cn(budget && "max-sm:hidden")}>
+                          {total > 0 && item.amount > 0 && formatPercent(item.amount / total)}
+                          {budget && " · "}
+                        </span>
                         {budget && (
                           <>
-                            {" · "}
-                            <Money
-                              value={Math.abs(left)}
-                              currency={data.currency}
-                              cents={false}
-                            />{" "}
+                            <Money value={Math.abs(left)} currency={data.currency} cents={false} />{" "}
                             <span className={cn(left < 0 && "text-destructive")}>
-                              {left < 0 ? "over budget" : "left"}
+                              {left < 0 ? "over" : "left"}
                             </span>
                           </>
                         )}

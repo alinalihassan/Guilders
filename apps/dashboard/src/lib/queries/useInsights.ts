@@ -22,6 +22,7 @@ export function useSpendingPace(month: string | undefined) {
     queryFn: async () =>
       rpcJson<SpendingPace>(await api.insights["spending-pace"].$get({ query: { month: month! } })),
     enabled: !!month,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -31,6 +32,7 @@ export function useBudgets(month: string | undefined) {
     queryFn: async () =>
       rpcJson<Budgets>(await api.insights.budgets.$get({ query: { month: month! } })),
     enabled: !!month,
+    placeholderData: keepPreviousData,
   });
 }
 

@@ -7,7 +7,7 @@ import { Money } from "@/components/common/money";
 import { Panel } from "@/components/common/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDialog } from "@/hooks/useDialog";
-import { formatMonth, fromDay, monthRange, presetRange, today } from "@/lib/date-range";
+import { formatMonth, fromDay, monthRange, monthSoFar, presetRange, today } from "@/lib/date-range";
 import { useCategories } from "@/lib/queries/useCategories";
 import { useBudgets, useCashFlow, useSpendingPace } from "@/lib/queries/useInsights";
 
@@ -57,6 +57,7 @@ export function MonthPanel() {
       action={
         <Link
           to="/analysis"
+          search={monthSoFar(month)}
           className="text-muted-foreground hover:text-foreground flex items-center gap-1 text-sm"
         >
           Analysis <ArrowRight className="size-3.5" />
@@ -84,13 +85,7 @@ export function MonthPanel() {
         )}
         , <Money value={data.spending} currency={data.currency} cents="auto" /> out
       </p>
-      {pace && data.spending > 0 && (
-        <PaceChart
-          pace={pace}
-          month={month}
-          until={month === thisMonth ? Number(today().slice(8)) : undefined}
-        />
-      )}
+      {pace && data.spending > 0 && <PaceChart pace={pace} month={month} />}
       {budgets?.budgets.length ? (
         <BudgetList
           budgets={budgets}

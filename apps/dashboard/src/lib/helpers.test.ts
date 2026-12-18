@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { monthRange, presetRange, rangeLabel } from "./date-range";
+import { addMonths, monthOf, monthRange, monthSoFar, presetRange, rangeLabel } from "./date-range";
 import { formatMoney, formatPercent, maskedMoney } from "./money";
 import { expectedDays } from "./recurring";
 
@@ -31,6 +31,19 @@ describe("date ranges", () => {
     expect(thisMonth.from).toBe("2026-12-01");
     expect(rangeLabel({}, now)).toBe("All time");
     expect(rangeLabel(monthRange("2025-03"), now)).toBe("March 2025");
+    expect(rangeLabel(monthRange("2026-12"), now)).toBe("This month");
+  });
+
+  it("steps through months and knows when a range is one", () => {
+    const now = new Date(2026, 11, 18);
+    expect(addMonths("2026-12", 1)).toBe("2027-01");
+    expect(addMonths("2027-01", -1)).toBe("2026-12");
+    expect(monthOf({ from: "2026-12-01", to: "2026-12-18" }, now)).toBe("2026-12");
+    expect(monthOf({ from: "2026-12-01", to: "2026-12-17" }, now)).toBeUndefined();
+    expect(monthOf({ from: "2026-02-01", to: "2026-02-28" }, now)).toBe("2026-02");
+    expect(monthSoFar("2026-12", now).to).toBe("2026-12-18");
+    expect(monthSoFar("2026-11", now).to).toBe("2026-11-30");
+    expect(monthOf({ from: "2026-01-01", to: "2026-12-18" }, now)).toBeUndefined();
   });
 });
 

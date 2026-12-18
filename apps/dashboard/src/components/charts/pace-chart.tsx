@@ -2,11 +2,10 @@ import type { SpendingPace } from "@guilders/api/types";
 import { useState } from "react";
 
 import { Money, useMoneyText } from "@/components/common/money";
-import { formatDay, formatMonth } from "@/lib/date-range";
+import { addMonths, formatDay, formatMonth, today } from "@/lib/date-range";
 
 import { useWidth } from "./use-width";
 
-const HEIGHT = 112;
 const TOP = 8;
 const BOTTOM = 20;
 const SIDE = 5;
@@ -15,28 +14,29 @@ const SIDE = 5;
 export function PaceChart({
   pace,
   month,
-  until,
+  height = 112,
 }: {
   pace: SpendingPace;
   /** As YYYY-MM. */
   month: string;
-  /** The last day that has happened, when the month isn't over. */
-  until?: number;
+  height?: number;
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [active, setActive] = useState<number | null>(null);
   const money = useMoneyText();
 
   const days = Math.max(pace.month.length, pace.previous.length);
+  // The last day that has happened, when the month isn't over.
+  const until = today().startsWith(month) ? Number(today().slice(8)) : undefined;
   const current = pace.month.slice(0, until);
   const last = current.length - 1;
   const high = Math.max(...current, ...pace.previous, 1);
   const x = (index: number) => SIDE + (index / (days - 1)) * (width - SIDE * 2);
-  const y = (value: number) => TOP + (1 - Math.max(value, 0) / high) * (HEIGHT - TOP - BOTTOM);
+  const y = (value: number) => TOP + (1 - Math.max(value, 0) / high) * (height - TOP - BOTTOM);
   const path = (values: number[]) =>
     values.map((value, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(value).toFixed(1)}`).join("");
 
-  const previousMonth = formatMonth(previousOf(month));
+  const previousMonth = formatMonth(addMonths(month, -1));
   // Compared up to the same day. A shorter month before stays at its last day.
   const then = pace.previous[Math.min(last, pace.previous.length - 1)] ?? 0;
   const difference = (current[last] ?? 0) - then;
@@ -58,7 +58,7 @@ export function PaceChart({
         tabIndex={0}
         aria-label={`Spending by day. ${money(current[last] ?? 0, pace.currency)} so far, ${money(then, pace.currency)} at this point in ${previousMonth}.`}
         className="focus-visible:ring-ring relative touch-pan-y rounded-lg outline-none focus-visible:ring-2"
-        style={{ height: HEIGHT }}
+        style={{ height }}
         onPointerMove={(event) => pointAt(event.clientX, event.currentTarget)}
         onPointerLeave={() => setActive(null)}
         onBlur={() => setActive(null)}
@@ -70,12 +70,12 @@ export function PaceChart({
         }}
       >
         {width > 0 && (
-          <svg width={width} height={HEIGHT} aria-hidden className="block">
+          <svg width={width} height={height} aria-hidden className="block">
             <line
               x1={0}
               x2={width}
-              y1={HEIGHT - BOTTOM}
-              y2={HEIGHT - BOTTOM}
+              y1={height - BOTTOM}
+              y2={height - BOTTOM}
               className="stroke-border"
             />
             {hasPrevious && (
@@ -102,7 +102,7 @@ export function PaceChart({
                 x1={x(active)}
                 x2={x(active)}
                 y1={TOP}
-                y2={HEIGHT - BOTTOM}
+                y2={height - BOTTOM}
                 className="stroke-muted-foreground/50"
               />
             )}
@@ -126,7 +126,7 @@ export function PaceChart({
               <text
                 key={index}
                 x={x(index)}
-                y={HEIGHT - 4}
+                y={height - 4}
                 textAnchor={i === 0 ? "start" : i === 2 ? "end" : "middle"}
                 className="fill-muted-foreground text-[11px] tabular-nums"
               >
@@ -179,9 +179,4 @@ export function PaceChart({
       </p>
     </div>
   );
-}
-
-function previousOf(month: string): string {
-  const [year, number] = month.split("-").map(Number) as [number, number];
-  return number === 1 ? `${year - 1}-12` : `${year}-${String(number - 1).padStart(2, "0")}`;
 }

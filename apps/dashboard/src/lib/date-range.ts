@@ -38,6 +38,27 @@ export function monthRange(month: string): DateRange {
   return { from: `${month.slice(0, 7)}-01`, to: toDay(new Date(year, number, 0, 12)) };
 }
 
+/** The month `count` months later, or earlier when negative, as YYYY-MM. */
+export function addMonths(month: string, count: number): string {
+  const [year, number] = month.split("-").map(Number) as [number, number];
+  return toDay(new Date(year, number - 1 + count, 1, 12)).slice(0, 7);
+}
+
+/** A month until today when it is still going, so it compares with as many days before. */
+export function monthSoFar(month: string, now = new Date()): DateRange {
+  const range = monthRange(month);
+  return toDay(now).startsWith(month) ? { ...range, to: toDay(now) } : range;
+}
+
+/** The month a range covers, as YYYY-MM. The month that is still going runs until today. */
+export function monthOf(range: Partial<DateRange>, now = new Date()): string | undefined {
+  if (!range.from || !range.to) return undefined;
+  const month = range.from.slice(0, 7);
+  const whole = monthRange(month);
+  const isSoFar = range.to === toDay(now) && range.to.startsWith(month);
+  return range.from === whole.from && (range.to === whole.to || isSoFar) ? month : undefined;
+}
+
 export function presetRange(preset: RangePreset, now = new Date()): DateRange {
   const year = now.getFullYear();
   const month = now.getMonth();
@@ -90,7 +111,7 @@ export function rangeLabel(range: Partial<DateRange>, now = new Date()): string 
     return candidate.from === range.from && candidate.to === range.to;
   });
   if (preset) return preset.label;
-  const month = monthRange(range.from.slice(0, 7));
-  if (month.from === range.from && month.to === range.to) return formatMonth(range.from);
+  const month = monthOf(range, now);
+  if (month) return month === toDay(now).slice(0, 7) ? "This month" : formatMonth(month);
   return `${formatDay(range.from)} – ${formatDay(range.to)}`;
 }
