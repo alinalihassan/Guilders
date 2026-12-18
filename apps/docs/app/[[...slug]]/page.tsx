@@ -1,5 +1,5 @@
 import type { LoaderConfig, LoaderOutput } from "fumadocs-core/source";
-import type { ApiPageProps } from "fumadocs-openapi/ui";
+import type { OpenAPIPageProps } from "fumadocs-openapi/ui";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import type { Metadata } from "next";
@@ -14,7 +14,7 @@ import { getMDXComponents } from "@/mdx-components";
 
 function hasOpenApiProps(
   data: unknown,
-): data is { title?: string; getOpenAPIPageProps: () => ApiPageProps } {
+): data is { title?: string; getOpenAPIPageProps: () => OpenAPIPageProps } {
   return (
     typeof data === "object" &&
     data !== null &&

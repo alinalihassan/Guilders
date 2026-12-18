@@ -55,8 +55,8 @@
     "lucide-static": "catalog:",
     "pg": "^8.23.1",
     "react": "catalog:",
-    "snaptrade-typescript-sdk": "^12.2.23",
-    "stripe": "^22.6.2",
+    "snaptrade-typescript-sdk": "^13.5.4",
+    "stripe": "^23.4.0",
     "workers-ai-provider": "^4.0.1",
     "yahoo-finance2": "^4.0.6",
     "zod": "^4.6.7"

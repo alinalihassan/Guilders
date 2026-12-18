@@ -45,7 +45,7 @@ guilders/
 | MCP           | `@modelcontextprotocol/server` — OAuth-authenticated (2026-07-28)                                          |
 | Dashboard     | TanStack Start + Vite, React 19, Tailwind CSS, shadcn/ui, hand-written SVG charts, Zustand, TanStack Query |
 | Mobile        | Expo 55, React Native 0.83, Expo Router                                                                    |
-| Docs          | Fumadocs 16 (Next.js), OpenAPI integration                                                                 |
+| Docs          | Fumadocs 17 (Next.js), OpenAPI integration                                                                 |
 | Email         | Cloudflare Email Sending + React Email                                                                     |
 | Payments      | Stripe (via Better Auth Stripe plugin)                                                                     |
 | Storage       | Cloudflare R2 (public + per-user buckets)                                                                  |

@@ -361,7 +361,7 @@ async function syncSnapTradeConnection(
           currency: symbol?.currency?.code?.toUpperCase() ?? totalCurrency,
           ticker: symbol?.symbol ?? symbol?.raw_symbol ?? null,
           institution_connection_id: institutionConnectionId,
-          image: symbol?.logo_url ?? null,
+          image: typeof symbol?.logo_url === "string" ? symbol.logo_url : null,
           provider_account_id: null,
           locked_attributes: SYNCED_ACCOUNT_LOCKED_ATTRIBUTES,
         });

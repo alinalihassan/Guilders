@@ -27,7 +27,6 @@ next-env.d.ts
 .react-email/
 
 # Fumadocs
-.source
 
 # Astro
 .astro/
