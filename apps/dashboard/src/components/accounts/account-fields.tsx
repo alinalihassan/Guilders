@@ -102,7 +102,7 @@ export function AccountFields({ form }: { form: ReturnType<typeof useNewAccount>
     <div className="grid gap-5">
       <fieldset>
         <legend className="mb-2 text-sm font-medium">What kind of account is it?</legend>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
           {accountSubtypes.map((type) => (
             <button
               key={type}
@@ -110,7 +110,7 @@ export function AccountFields({ form }: { form: ReturnType<typeof useNewAccount>
               aria-pressed={form.subtype === type}
               onClick={() => form.setSubtype(type)}
               className={cn(
-                "focus-visible:ring-ring flex cursor-pointer flex-col items-start gap-2 rounded-lg border p-3 text-left text-sm transition-colors outline-none focus-visible:ring-2",
+                "focus-visible:ring-ring flex cursor-pointer flex-col items-center gap-1.5 rounded-lg border px-1 py-2.5 text-center text-xs sm:items-start sm:gap-2 sm:p-3 sm:text-left sm:text-sm transition-colors outline-none focus-visible:ring-2",
                 form.subtype === type
                   ? "border-primary bg-primary/5 font-medium"
                   : "hover:bg-muted",

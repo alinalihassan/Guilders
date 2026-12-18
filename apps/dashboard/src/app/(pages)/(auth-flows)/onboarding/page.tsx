@@ -1,5 +1,5 @@
 import type { Account } from "@guilders/api/types";
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, CircleCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -232,6 +232,16 @@ function FirstAccount({
         text="Start with the one you use every day. You can add the rest later."
       />
       <AccountFields form={form} />
+      <p className="text-muted-foreground mt-6 text-center text-sm text-balance">
+        European bank or Trading 212?{" "}
+        <Link
+          to="/settings/connections"
+          className="text-primary focus-visible:ring-ring rounded font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-2"
+        >
+          Connect it for free
+        </Link>{" "}
+        and it stays up to date by itself.
+      </p>
       <div className="mt-8 flex items-center gap-2">
         <Button type="button" variant="ghost" onClick={onBack}>
           <ArrowLeft />

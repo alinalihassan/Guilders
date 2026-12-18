@@ -15,6 +15,7 @@ import { hasMod } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 
 import { useCategorize } from "./use-categorize";
+import { useHold } from "./use-hold";
 
 type TransactionListProps = {
   items: ListedTransaction[];
@@ -133,6 +134,7 @@ function TransactionRow({
   const selected = selection?.has(item.id) ?? false;
   const { open: openEdit } = useDialog("editTransaction");
   const categorize = useCategorize();
+  const hold = useHold(() => selection?.toggle(item.id, { range: false }));
   const details = [
     item.kind === "refund" && "Money back",
     item.counterparty && `${Number(item.amount) < 0 ? "To" : "From"} ${item.counterparty}`,
@@ -174,12 +176,16 @@ function TransactionRow({
       <button
         type="button"
         data-row
+        {...hold.handlers}
         onClick={(event) => {
-          if (selection && (event.shiftKey || hasMod(event))) {
+          if (hold.wasHeld()) return;
+          if (selection && !selection.isEmpty && hold.isTouch()) {
+            selection.toggle(item.id, { range: false });
+          } else if (selection && (event.shiftKey || hasMod(event))) {
             selection.toggle(item.id, { range: event.shiftKey });
           } else openEdit({ transaction: item, siblings });
         }}
-        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-2 text-left outline-none"
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-2 text-left outline-none select-none [-webkit-touch-callout:none]"
       >
         <MerchantLogo
           key={item.merchant?.logo_url}
