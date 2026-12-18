@@ -13,7 +13,7 @@ Guilders is an open-source, self-hostable personal finance platform. It brings m
 | Website   | https://guilders.app           |
 | Docs      | https://docs.guilders.app      |
 
-**Paused (no company behind the project):** EnableBanking, SnapTrade and Teller connections, the built-in AI chat and Stripe billing. `apps/api/src/lib/features.ts` is the switch; their routes answer 403 and scheduled syncs skip them. Code and data stay. The dashboard chat UI was removed and lives in git history. LunchFlow (the user's own key), CSV import and MCP work.
+**Paused (no company behind the project):** SnapTrade and Teller connections, the built-in AI chat and Stripe billing. `apps/api/src/lib/features.ts` is the switch; their routes answer 403 and scheduled syncs skip them. Code and data stay. The dashboard chat UI was removed and lives in git history. EnableBanking, Trading212 and LunchFlow work with the user's own key, and so do CSV import and MCP.
 
 ## Monorepo Structure
 
@@ -146,6 +146,7 @@ All routes live under `/api` (see `apps/api/src/routes/`).
 | `POST`   | `/api/transaction/import`      | Import statement rows, skip duplicates |
 | `POST`   | `/api/transaction/enrich`      | Re-run enrichment                      |
 | `GET`    | `/api/insights/cash-flow`      | Income and spending for a period       |
+| `GET`    | `/api/insights/spending-pace`  | Spending by day against last month     |
 | `GET`    | `/api/insights/recurring`      | Detected bills, subscriptions, income  |
 | `GET`    | `/api/insights/review-count`   | Transactions needing a category        |
 | `GET`    | `/api/account/:id/transaction` | Transactions for one account           |
@@ -171,6 +172,16 @@ All routes live under `/api` (see `apps/api/src/routes/`).
 | `GET`  | `/api/provider-connection`    | List provider connections    |
 | `GET`  | `/api/institution-connection` | List institution connections |
 | `*`    | `/api/connections`            | Connection management        |
+
+### Market
+
+| Method | Path                               | Purpose                            |
+| ------ | ---------------------------------- | ---------------------------------- |
+| `GET`  | `/api/market/search`               | Stocks, funds and coins            |
+| `GET`  | `/api/market/quote`                | Today's price                      |
+| `GET`  | `/api/market/wallet`               | What a public crypto address holds |
+| `GET`  | `/api/market/house-prices`         | Dutch house price index on a day   |
+| `GET`  | `/api/market/house-prices/regions` | Regions with an index              |
 
 ### Other
 
@@ -221,11 +232,20 @@ Chat is paused (see Overview), so the endpoint answers 403 and the dashboard has
 - Never change a reviewed transaction. Running it twice must change nothing the second time (tested).
 - Totals come from `lib/transaction-query.ts`. Transfers are never income or spending, and refunds lower spending. Don't add up amounts in the client.
 
+## Market prices
+
+An account with a `ticker` and `units` is worth `units × price`. `lib/holdings.ts` does all of it: `pricedValue`, parent totals (`refreshParentValue`) and the hourly refresh.
+
+- `lib/market.ts`: Yahoo Finance's public endpoints for stocks, funds and coins, with a short cache. Unofficial, so every caller copes with `null`.
+- `lib/house-prices.ts`: Statistics Netherlands table 85792ENG. Symbols look like `CBS:PV26`, units are `value / index`.
+- `lib/wallets.ts`: balances of public addresses from free nodes. The account's `provider_account_id` is `wallet:<chain>:<address>`.
+- The tests mock `fetch`; never call these services from a test.
+
 ## MCP Server
 
 Endpoint: `/mcp` (OAuth-authenticated via Better Auth as OAuth provider).
 
-**Tools:** `get_accounts`, `get_transactions`, `search_transactions`, `get_cash_flow`, `get_recurring`, `get_categories`, `get_tags`, `get_rules`, `get_merchants`, `get_documents`, `get_document_file`, `get_balance_history`, `get_exchange_rates`, `get_institutions`, plus create/update/delete for accounts, transactions, categories, merchants, tags, and rules (`apply_rule`, `preview_rule`).
+**Tools:** `get_accounts`, `get_transactions`, `search_transactions`, `get_cash_flow`, `get_recurring`, `get_categories`, `get_tags`, `get_rules`, `get_merchants`, `get_documents`, `get_document_file`, `get_balance_history`, `get_exchange_rates`, `get_institutions`, `search_symbols`, plus create/update/delete for accounts, transactions, categories, merchants, tags, and rules (`apply_rule`, `preview_rule`).
 
 Implementation: `apps/api/src/mcp/`
 
@@ -241,7 +261,9 @@ connect, reconnect, refreshConnection,
 getAccounts, getTransactions
 ```
 
-**Current providers:** EnableBanking (`apps/api/src/providers/enablebanking/`), SnapTrade (`apps/api/src/providers/snaptrade/`), Teller (`apps/api/src/providers/teller/`), LunchFlow (`apps/api/src/providers/lunchflow/`, personal API key from Settings → Connections).
+**Current providers:** EnableBanking (`apps/api/src/providers/enablebanking/`, the user's own app id and private key), Trading212 (`apps/api/src/providers/trading212/`, API key and secret), SnapTrade (`apps/api/src/providers/snaptrade/`), Teller (`apps/api/src/providers/teller/`), LunchFlow (`apps/api/src/providers/lunchflow/`, personal API key from Settings → Connections).
+
+Keys are saved with `sealSecret` from `lib/secrets.ts` (encrypted with `BETTER_AUTH_SECRET`) and read with `openSecret`. Never return `secret` from a route; `has_key` is enough.
 
 The provider interface is designed so developers can add their own integrations — build a custom bank scraper, crypto exchange connector, or anything else that implements `IProvider`, and push data into Guilders via the API.
 
@@ -250,6 +272,7 @@ The provider interface is designed so developers can add their own integrations 
 | Schedule | Job                    | Location                                |
 | -------- | ---------------------- | --------------------------------------- |
 | Hourly   | Sync exchange rates    | `apps/api/src/cron/`                    |
+| Hourly   | Wallets and prices     | `apps/api/src/cron/sync-prices.ts`      |
 | Daily    | Sync institution data  | `apps/api/src/cron/`                    |
 | Queue    | Process webhook events | `apps/api/src/queues/webhook-events.ts` |
 
@@ -352,17 +375,17 @@ POST /api/transaction
 
 **API:** One local file: `apps/api/.env` (see `.env.example`). Wrangler 4 loads `.env` into the Worker during `wrangler dev`. Bun scripts use `--env-file=.env`. Production CLI (`db:migrate:prod`, `db:studio:prod`) loads `apps/api/.env.production`. **Do not create `.dev.vars`** — if it exists, Wrangler ignores `.env`. Production Worker secrets live in Cloudflare. Prefer `wrangler secret put NAME` for one-off keys. Do not use `wrangler secret bulk` — it deploys the current working tree. Types in `apps/api/worker-configuration.d.ts`.
 
-| Group             | Variables                                                                                                                                           |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Database**      | `DATABASE_URL` (local Docker Postgres or Neon). Workers use the Neon HTTP driver when the host is `*.neon.tech`; local Docker uses `node-postgres`. |
-| **URLs**          | `BACKEND_URL`, `DASHBOARD_URL`                                                                                                                      |
-| **Secrets**       | `GUILDERS_SECRET` (provider state verification), `BETTER_AUTH_SECRET`, `BETTER_AUTH_API_KEY` (optional, Better Auth Infrastructure dash)            |
-| **Payments**      | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRO_PRICE_ID`, `PRO_FEATURES_FREE_FOR_ALL` (optional; `true` unlocks Pro for all)             |
-| **Email**         | None (Workers `EMAIL` binding — Cloudflare Email Sending). From: `noreply@guilders.app`                                                             |
-| **Cloudflare**    | None in the Worker. `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` are GitHub Actions secrets for deploy. R2 is `USER_BUCKET`.                    |
-| **Bindings**      | `AI` (Workers AI), `EMAIL` (send_email), `USER_BUCKET` (R2), `WEBHOOK_QUEUE` (Queue)                                                                |
-| **Dev tunnels**   | `DEV_TUNNEL_URL` (optional; Cloudflare Tunnel `local-dev` → `https://local-dev.guilders.app`)                                                       |
-| **SnapTrade**     | `SNAPTRADE_CLIENT_ID`, `SNAPTRADE_CLIENT_SECRET`                                                                                                    |
-| **EnableBanking** | `ENABLEBANKING_CLIENT_ID`, `ENABLEBANKING_CLIENT_PRIVATE_KEY`                                                                                       |
-| **Teller**        | `TELLER_APPLICATION_ID`, `TELLER_PRIVATE_KEY`, `TELLER_ENVIRONMENT`, `TELLER_WEBHOOK_SECRET`                                                        |
-| **LunchFlow**     | Per-user personal API key on Settings → Connections (`provider_connection.secret`). `LUNCHFLOW_API_KEY` is optional local reference only.           |
+| Group           | Variables                                                                                                                                           |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Database**    | `DATABASE_URL` (local Docker Postgres or Neon). Workers use the Neon HTTP driver when the host is `*.neon.tech`; local Docker uses `node-postgres`. |
+| **URLs**        | `BACKEND_URL`, `DASHBOARD_URL`                                                                                                                      |
+| **Secrets**     | `GUILDERS_SECRET` (provider state verification), `BETTER_AUTH_SECRET`, `BETTER_AUTH_API_KEY` (optional, Better Auth Infrastructure dash)            |
+| **Payments**    | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRO_PRICE_ID`, `PRO_FEATURES_FREE_FOR_ALL` (optional; `true` unlocks Pro for all)             |
+| **Email**       | None (Workers `EMAIL` binding — Cloudflare Email Sending). From: `noreply@guilders.app`                                                             |
+| **Cloudflare**  | None in the Worker. `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` are GitHub Actions secrets for deploy. R2 is `USER_BUCKET`.                    |
+| **Bindings**    | `AI` (Workers AI), `EMAIL` (send_email), `USER_BUCKET` (R2), `WEBHOOK_QUEUE` (Queue)                                                                |
+| **Dev tunnels** | `DEV_TUNNEL_URL` (optional; Cloudflare Tunnel `local-dev` → `https://local-dev.guilders.app`)                                                       |
+| **SnapTrade**   | `SNAPTRADE_CLIENT_ID`, `SNAPTRADE_CLIENT_SECRET`                                                                                                    |
+| **Teller**      | `TELLER_APPLICATION_ID`, `TELLER_PRIVATE_KEY`, `TELLER_ENVIRONMENT`, `TELLER_WEBHOOK_SECRET`                                                        |
+| **Own keys**    | EnableBanking and Trading212: per user on Settings → Connections, nothing in the environment.                                                       |
+| **LunchFlow**   | Per-user personal API key on Settings → Connections (`provider_connection.secret`). `LUNCHFLOW_API_KEY` is optional local reference only.           |

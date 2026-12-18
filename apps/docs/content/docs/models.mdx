@@ -11,17 +11,19 @@ Guilders centers around `Account` as the primary finance entity, and links synce
   - Belongs to a user (`user_id`)
   - Carries `type` (`asset` or `liability`) and `subtype` (`depository`, `brokerage`, `crypto`, `property`, `vehicle`, `creditcard`, `loan`, `stock`)
   - Stores `value` and `currency`
+  - Can follow a market price with `ticker` and `units`, see [Market Prices](/concepts#market-prices). `cost` is what was paid in total
+  - Can be part of an investment account with `parent`
   - Uses `institution_connection_id` when synced from a provider
 - `Transaction`
   - Belongs to one account (`account_id`)
   - Includes `amount`, `currency`, `timestamp`, `description`, `category_id`, `merchant_id`, `notes`
   - Carries `kind` (`standard`, `transfer` or `refund`), `category_source` and `reviewed_at`, see [Enrichment](/concepts#enrichment)
 - `Provider`
-  - Data aggregator source (for example EnableBanking, Teller, SnapTrade, LunchFlow)
+  - Data aggregator source (EnableBanking, Trading212, LunchFlow, SnapTrade, Teller)
 - `Institution`
   - Bank/brokerage/exchange connected through a provider
 - `ProviderConnection`
-  - User-authenticated provider link, includes encrypted secrets
+  - User-authenticated provider link. `has_key` tells you if a key is saved; the key itself is never returned
 - `InstitutionConnection`
   - Per-institution connection state (including `broken`)
 

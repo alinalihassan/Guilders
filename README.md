@@ -45,7 +45,10 @@ Use the hosted version at [guilders.app](https://guilders.app) or self-host the 
 - **Automatic enrichment** — Merchants, categories, transfers between your own accounts and refunds are worked out for you. Correct one and similar payments follow
 - **Bills and subscriptions** — Repeating payments are found in your history, with the next date and the monthly total
 - **Spending analysis** — Where money comes from and goes, by month, category and merchant
-- **Lunch Flow syncing** — Connect with your own [Lunch Flow](https://lunchflow.app) API key
+- **Free bank and broker connections** — European banks through your own free [Enable Banking](https://enablebanking.com) app, Trading 212 with an API key from its app, or your own [Lunch Flow](https://lunchflow.app) key
+- **Market prices** — Add a stock, fund or coin by name, ticker or ISIN and its value is updated every hour
+- **Crypto wallets** — Paste a public Bitcoin, Ethereum or Solana address and its balance is followed
+- **Dutch house prices** — A home can follow the official price index of its province or city
 - **Manual accounts** — Track anything that doesn't have an API: cash, collectibles, real estate
 - **Categories, tags and rules** — Nested categories you can change, and rules that sort new transactions your way
 - **Multi-currency** — Native support for any ISO currency with automatic exchange rate updates
@@ -53,7 +56,7 @@ Use the hosted version at [guilders.app](https://guilders.app) or self-host the 
 - **Open API** — Full REST API with OpenAPI docs, API key auth, and end-to-end type safety
 
 > [!NOTE]
-> **Paused for now:** direct bank and broker connections (EnableBanking, SnapTrade, Teller), the built-in AI chat and paid plans. They need commercial contracts, and Guilders has no company behind it. The code is still here: see `apps/api/src/lib/features.ts` if you self-host with your own contracts.
+> **Paused for now:** SnapTrade and Teller connections, the built-in AI chat and paid plans. They need commercial contracts, and Guilders has no company behind it. The code is still here: see `apps/api/src/lib/features.ts` if you self-host with your own contracts.
 
 ## Getting Started
 
@@ -130,7 +133,7 @@ Authenticates via OAuth — your AI agent requests access and you approve it thr
 The open API means you can extend Guilders however you like:
 
 - **Custom bank scrapers** — Push accounts and transactions on a schedule
-- **Crypto wallet sync** — Read on-chain balances and post them via the API
+- **Other coins and exchanges** — Read balances from anywhere and post them via the API
 
 If your bank or broker isn't supported, build a connector that calls the Guilders API to keep your data up to date. See [docs.guilders.app](https://docs.guilders.app) for guides.
 

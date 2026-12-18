@@ -9,7 +9,24 @@ description: Design concepts behind manual and synced financial data
 - Synced accounts come from provider/institution connections.
 - `institution_connection_id` on account indicates sync origin.
 
-New connections through EnableBanking, SnapTrade and Teller are paused on the hosted version. Lunch Flow works with your own API key, and any bank statement can be imported as CSV.
+You connect with your own key, so there is nothing to pay to Guilders:
+
+| Connection                                  | What you need                                                                                   |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [Enable Banking](https://enablebanking.com) | A free application in their control panel, restricted to your own accounts, and its private key |
+| Trading 212                                 | An API key and secret from the app, with read permissions only                                  |
+| [Lunch Flow](https://lunchflow.app)         | A personal API key                                                                              |
+
+**Settings → Connections** walks you through each one. Keys are stored encrypted and never returned by the API. SnapTrade and Teller are paused, and any bank statement can be imported as CSV.
+
+## Market Prices
+
+A manual account with a `ticker` and `units` is worth units times today's price. Prices are refreshed every hour.
+
+- Stocks, funds and coins use Yahoo Finance symbols, such as `AAPL`, `VWCE.DE` or `BTC-EUR`. Find them with `GET /api/market/search?q=`.
+- Set `parent` to the id of an investment account to make them part of it. That account is then worth the total of what is in it.
+- Create an account with `wallet_address` to follow a public Bitcoin, Ethereum or Solana address. Its units are read from the network, so you leave out `ticker` and `units`.
+- A Dutch home can follow the price index of its region from Statistics Netherlands. `GET /api/market/house-prices/regions` lists them.
 
 ## Enrichment
 
