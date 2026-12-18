@@ -1,6 +1,6 @@
 import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { KeyRound, ShieldCheck } from "lucide-react";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { PasswordInput } from "@/components/common/password-input";
@@ -35,6 +35,13 @@ function OAuthSignInForm() {
   // React empties a form to its defaults after it is sent, also when that fails.
   const [sentEmail, setSentEmail] = useState("");
   const [sentPassword, setSentPassword] = useState("");
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const [refusals, setRefusals] = useState(0);
+
+  useEffect(() => {
+    // So the right password can be typed straight over the wrong one.
+    if (refusals) passwordRef.current?.select();
+  }, [refusals]);
 
   const oauthQuery = toOAuthQuery(searchString);
   const clientId = searchParams.get("client_id");
@@ -66,6 +73,8 @@ function OAuthSignInForm() {
         toast.error("Sign-in failed", {
           description: error.message || "Please try again.",
         });
+        // Together with the form being emptied, which would undo it.
+        startTransition(() => setRefusals((count) => count + 1));
         return;
       }
 
@@ -146,6 +155,7 @@ function OAuthSignInForm() {
                   placeholder="********"
                   required
                   autoComplete="current-password"
+                  ref={passwordRef}
                   defaultValue={sentPassword}
                 />
               </div>
