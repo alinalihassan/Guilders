@@ -47,14 +47,14 @@ export function AddAccountDialog() {
         <DialogHeader>
           <DialogTitle>Add account</DialogTitle>
           <DialogDescription>
-            You keep its balance up to date yourself, or by importing statements. Already use Lunch
-            Flow?{" "}
+            You keep its balance up to date yourself, or by importing statements. Rather have it
+            done for you?{" "}
             <Link
               to="/settings/connections"
               onClick={close}
               className="text-primary font-medium underline-offset-4 hover:underline"
             >
-              Connect it instead
+              Connect a bank or broker
             </Link>
             .
           </DialogDescription>

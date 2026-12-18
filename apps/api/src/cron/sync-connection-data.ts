@@ -3,7 +3,7 @@ import { isProviderPaused } from "../lib/features";
 import { syncConnectionData } from "../lib/sync-connection-data";
 import type { ProviderName } from "../providers/types";
 
-const PULL_BASED_PROVIDERS: ProviderName[] = ["EnableBanking", "Teller", "LunchFlow"];
+const PULL_BASED_PROVIDERS: ProviderName[] = ["EnableBanking", "Teller", "LunchFlow", "Trading212"];
 
 export async function syncConnectionDataCron() {
   const db = createDb();
@@ -32,7 +32,8 @@ export async function syncConnectionDataCron() {
 
   for (const provConn of providerConnections) {
     const providerName = provConn.provider?.name as ProviderName | undefined;
-    if (!providerName) continue;
+    // Banks connected before people brought their own key wait until they add one.
+    if (!providerName || !provConn.secret) continue;
 
     for (const instConn of provConn.institutionConnections) {
       if (instConn.broken) continue;

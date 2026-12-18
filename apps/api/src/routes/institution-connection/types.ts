@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { InstitutionConnection as DbInstitutionConnection } from "../../db/schema/institution-connections";
 import type { Institution } from "../../db/schema/institutions";
-import type { ProviderConnection } from "../../db/schema/provider-connections";
+import type { ProviderConnection } from "../provider-connection/types";
 
 export const institutionConnectionWithRelationsSchema = z.object({
   id: z.number(),
@@ -29,7 +29,7 @@ export const institutionConnectionWithRelationsSchema = z.object({
 
 export type InstitutionConnection = DbInstitutionConnection & {
   institution: Institution;
-  provider_connection: ProviderConnection | null;
+  provider_connection: Omit<ProviderConnection, "has_key"> | null;
 };
 
 export type InstitutionConnections = InstitutionConnection[];

@@ -1,8 +1,5 @@
-import { eq } from "drizzle-orm";
-
-import { institutionConnection } from "../../db/schema/institution-connections";
 import { institution } from "../../db/schema/institutions";
-import { providerConnection } from "../../db/schema/provider-connections";
+import { saveInstitutionConnection, saveProviderConnection } from "../../lib/connections";
 import { createDb } from "../../lib/db";
 import { syncConnectionData } from "../../lib/sync-connection-data";
 import { LunchFlowApiError, listAccounts } from "./client";
@@ -28,20 +25,11 @@ export async function connectLunchFlow(params: {
   const activeAccounts = accounts.filter((account) => isActiveLunchFlowAccount(account.status));
 
   const db = createDb();
-  const [providerConn] = await db
-    .insert(providerConnection)
-    .values({
-      user_id: params.userId,
-      provider_id: params.providerId,
-      secret: params.apiKey,
-    })
-    .onConflictDoUpdate({
-      target: [providerConnection.provider_id, providerConnection.user_id],
-      set: { secret: params.apiKey, updated_at: new Date() },
-    })
-    .returning();
-
-  if (!providerConn) throw new Error("Failed to save Lunch Flow connection");
+  const providerConnectionId = await saveProviderConnection(db, {
+    userId: params.userId,
+    providerId: params.providerId,
+    secret: params.apiKey,
+  });
 
   const grouped = new Map<string, (typeof activeAccounts)[number]>();
   for (const account of activeAccounts) {
@@ -73,33 +61,13 @@ export async function connectLunchFlow(params: {
 
     if (!institutionRecord) continue;
 
-    const connectionId = `lunchflow:${params.userId}:${providerInstitutionId}`;
-    const existing = await db.query.institutionConnection.findFirst({
-      where: {
-        institution_id: institutionRecord.id,
-        provider_connection_id: providerConn.id,
-      },
-    });
-
-    if (existing) {
-      await db
-        .update(institutionConnection)
-        .set({ connection_id: connectionId, broken: false })
-        .where(eq(institutionConnection.id, existing.id));
-      institutionConnectionIds.push(existing.id);
-      continue;
-    }
-
-    const [created] = await db
-      .insert(institutionConnection)
-      .values({
-        institution_id: institutionRecord.id,
-        provider_connection_id: providerConn.id,
-        connection_id: connectionId,
-      })
-      .returning({ id: institutionConnection.id });
-
-    if (created) institutionConnectionIds.push(created.id);
+    institutionConnectionIds.push(
+      await saveInstitutionConnection(db, {
+        institutionId: institutionRecord.id,
+        providerConnectionId,
+        connectionId: `lunchflow:${params.userId}:${providerInstitutionId}`,
+      }),
+    );
   }
 
   for (const institutionConnectionId of institutionConnectionIds) {

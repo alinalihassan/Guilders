@@ -53,7 +53,7 @@ export function ShortcutsDialog() {
       <DialogContent
         // Nothing to fill in, so the focus ring needn't sit on the close button.
         onOpenAutoFocus={(event) => event.preventDefault()}
-        className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl"
+        className="sm:max-w-2xl"
       >
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>

@@ -11,7 +11,7 @@ import {
 } from "../../db/schema/transactions";
 import type { Database } from "../db";
 import { websiteToLogoUrl } from "../enrich-transaction";
-import { classifyKind, findTransferPairs, SALARY } from "./classify";
+import { classifyKind, findTransferPairs, INVESTMENT_INCOME, SALARY } from "./classify";
 import { categoryFromKeywords, findKnownMerchant } from "./known-merchants";
 import { merchantNameFrom } from "./merchant-name";
 import { parseDescription } from "./parse-description";
@@ -142,6 +142,7 @@ export async function enrichUserTransactions(
       merchantIsUsuallyExpense:
         !isPlaceholder && seen != null && seen.out >= 2 && seen.out > seen.in * 2,
     });
+    const isInvestmentIncome = amount > 0 && INVESTMENT_INCOME.test(row.description);
     let { kind } = classified;
     const { parsed } = classified;
 
@@ -151,7 +152,13 @@ export async function enrichUserTransactions(
     const mentioned = () => namedMerchants.find((item) => item.match.test(parsed.text))?.id ?? null;
 
     // Someone paying you back through their own bank, with only a note such as "Uber Eats".
-    if (kind === "standard" && amount > 0 && isOther(row.categoryId) && (known || mentioned())) {
+    if (
+      kind === "standard" &&
+      amount > 0 &&
+      !isInvestmentIncome &&
+      isOther(row.categoryId) &&
+      (known || mentioned())
+    ) {
       kind = "refund";
     }
 
@@ -166,7 +173,13 @@ export async function enrichUserTransactions(
     }
 
     // Imported rows arrive without a merchant. One-off names are left as plain descriptions.
-    if (merchantId == null && newMerchant == null && kind !== "transfer" && !parsed.via) {
+    if (
+      merchantId == null &&
+      newMerchant == null &&
+      kind !== "transfer" &&
+      !parsed.via &&
+      !isInvestmentIncome
+    ) {
       const derived = merchantNameFrom(parsed.text);
       const key = known?.name.toLowerCase() ?? derived?.toLowerCase();
       merchantId = key ? (merchantIdByName.get(key) ?? null) : null;
@@ -197,6 +210,8 @@ export async function enrichUserTransactions(
       useCategory(categoryIdByName.get("Transfers"), "known");
     } else if (kind === "standard" && amount > 0 && SALARY.test(row.description)) {
       if (isOther(categoryId)) useCategory(categoryIdByName.get("Salary"), "known");
+    } else if (isInvestmentIncome) {
+      if (isOther(categoryId)) useCategory(categoryIdByName.get("Investments"), "known");
     } else if (source !== "rule") {
       const isSpending = amount < 0 || kind === "refund";
       const learned =

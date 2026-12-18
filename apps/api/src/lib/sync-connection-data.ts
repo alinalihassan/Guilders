@@ -1,25 +1,19 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { account } from "../db/schema/accounts";
 import { AccountSubtypeEnum, AccountTypeEnum } from "../db/schema/enums";
-import { transaction } from "../db/schema/transactions";
 import { getProvider } from "../providers";
-import { EnableBankingClient } from "../providers/enablebanking/client";
+import { syncEnableBankingConnection } from "../providers/enablebanking/sync";
 import * as lunchFlowClient from "../providers/lunchflow/client";
 import { getSnapTradeClient } from "../providers/snaptrade/client";
 import * as tellerClient from "../providers/teller/client";
-import type { ProviderName, ProviderTransaction } from "../providers/types";
-import { applyRulesToTransactions } from "./apply-rules";
-import { createDb, type Database } from "./db";
-import { enrichSyncedAccountTransactions, toInsertTransaction } from "./enrich-transaction";
-import { enqueueAccountEnrichment } from "./enrich-transaction-ai";
-import { enrichUserTransactions } from "./enrichment/run";
+import { syncTrading212Connection } from "../providers/trading212/sync";
+import type { ProviderName } from "../providers/types";
+import { createDb } from "./db";
 import { isProviderPaused, PAUSED_PROVIDER_MESSAGE } from "./features";
-import {
-  SYNCED_ACCOUNT_LOCKED_ATTRIBUTES,
-  SYNCED_TRANSACTION_LOCKED_ATTRIBUTES,
-  isFieldLocked,
-} from "./locked-attributes";
+import { SYNCED_ACCOUNT_LOCKED_ATTRIBUTES } from "./locked-attributes";
+import { persistProviderTransactions } from "./persist-transactions";
+import { openSecret } from "./secrets";
 
 export async function syncConnectionData(params: {
   providerName: ProviderName;
@@ -30,7 +24,12 @@ export async function syncConnectionData(params: {
     case "SnapTrade":
       await syncSnapTradeConnection(params.userId, params.institutionConnectionId);
       break;
+    case "Trading212":
+      await syncTrading212Connection(params.userId, params.institutionConnectionId);
+      break;
     case "EnableBanking":
+      await syncEnableBankingConnection(params.userId, params.institutionConnectionId);
+      break;
     case "Teller":
     case "LunchFlow":
       await syncPullBasedConnection(
@@ -76,22 +75,12 @@ export async function syncAccountData(accountId: number): Promise<void> {
   const providerAccountId = accountRecord.provider_account_id;
 
   switch (providerName) {
-    case "EnableBanking": {
-      const clientId = process.env.ENABLEBANKING_CLIENT_ID;
-      const privateKey = process.env.ENABLEBANKING_CLIENT_PRIVATE_KEY;
-      if (!clientId || !privateKey) throw new Error("EnableBanking not configured");
-
-      const ebClient = new EnableBankingClient(clientId, privateKey);
-      const balances = await ebClient.getAccountBalances(providerAccountId);
-      const balance = balances[0];
-      if (balance) {
-        await db
-          .update(account)
-          .set({ value: balance.balance_amount.amount, updated_at: new Date() })
-          .where(eq(account.id, accountId));
-      }
-      break;
-    }
+    case "EnableBanking":
+      await syncEnableBankingConnection(
+        accountRecord.user_id,
+        accountRecord.institution_connection_id!,
+      );
+      return;
     case "Teller": {
       const secret = accountRecord.institutionConnection.providerConnection?.secret;
       if (!secret) throw new Error("Teller access token not found");
@@ -117,9 +106,16 @@ export async function syncAccountData(accountId: number): Promise<void> {
       await syncSnapTradeConnection(provConn.user_id, accountRecord.institution_connection_id!);
       return;
     }
+    case "Trading212":
+      await syncTrading212Connection(
+        accountRecord.user_id,
+        accountRecord.institution_connection_id!,
+      );
+      return;
     case "LunchFlow": {
-      const secret = accountRecord.institutionConnection.providerConnection?.secret;
-      if (!secret) throw new Error("Lunch Flow API key not found");
+      const stored = accountRecord.institutionConnection.providerConnection?.secret;
+      if (!stored) throw new Error("Lunch Flow API key not found");
+      const secret = await openSecret(stored);
 
       try {
         const balance = await lunchFlowClient.getAccountBalance(secret, providerAccountId);
@@ -151,7 +147,7 @@ export async function syncAccountData(accountId: number): Promise<void> {
 }
 
 /**
- * Sync accounts and transactions for pull-based providers (EnableBanking, Teller, LunchFlow).
+ * Sync accounts and transactions for pull-based providers (Teller, LunchFlow).
  * Fetches accounts via the provider, upserts them, then syncs transactions per account.
  */
 async function syncPullBasedConnection(
@@ -375,136 +371,4 @@ async function syncSnapTradeConnection(
   }
 
   console.log("[SnapTrade sync] complete", { userId, institutionConnectionId });
-}
-
-async function persistProviderTransactions(
-  db: Database,
-  userId: string,
-  accountId: number,
-  providerTxns: ProviderTransaction[],
-): Promise<{ newTransactions: number }> {
-  if (!providerTxns.length) return { newTransactions: 0 };
-
-  const existingTxnRows = await db
-    .select({
-      id: transaction.id,
-      provider_transaction_id: transaction.provider_transaction_id,
-      description: transaction.description,
-      locked_attributes: transaction.locked_attributes,
-    })
-    .from(transaction)
-    .where(eq(transaction.account_id, accountId));
-
-  const knownIds = new Set(existingTxnRows.map((t) => t.provider_transaction_id).filter(Boolean));
-
-  const newTxns = providerTxns.filter(
-    (t) => t.provider_transaction_id && !knownIds.has(t.provider_transaction_id),
-  );
-
-  if (newTxns.length) {
-    await db.insert(transaction).values(
-      newTxns.map((t) => {
-        const row = toInsertTransaction(t);
-        let currency = row.currency;
-        if (currency === "RUR") currency = "RUB";
-        return {
-          ...row,
-          currency,
-          locked_attributes: SYNCED_TRANSACTION_LOCKED_ATTRIBUTES,
-        };
-      }),
-    );
-  }
-
-  await refreshSyncedTransactionDescriptions(db, existingTxnRows, providerTxns);
-
-  await enrichSyncedAccountTransactions(
-    db,
-    userId,
-    accountId,
-    providerTxns.map((t) => ({
-      provider_transaction_id: t.provider_transaction_id,
-      merchant_name: t.merchant_name,
-      provider_category: t.provider_category,
-      description: t.description,
-      amount: t.amount,
-    })),
-  );
-
-  if (newTxns.length) {
-    const providerIds = newTxns
-      .map((t) => t.provider_transaction_id)
-      .filter((id): id is string => !!id);
-    if (providerIds.length) {
-      const inserted = await db
-        .select({ id: transaction.id })
-        .from(transaction)
-        .where(
-          and(
-            eq(transaction.account_id, accountId),
-            inArray(transaction.provider_transaction_id, providerIds),
-          ),
-        );
-      await applyRulesToTransactions(
-        db,
-        userId,
-        inserted.map((row) => row.id),
-      );
-    }
-  }
-
-  if (newTxns.length) await enrichUserTransactions(db, userId);
-
-  try {
-    await enqueueAccountEnrichment(userId, accountId);
-  } catch (error) {
-    console.error("[sync] failed to enqueue AI enrichment", { userId, accountId, error });
-  }
-
-  return { newTransactions: newTxns.length };
-}
-
-async function refreshSyncedTransactionDescriptions(
-  db: Database,
-  existingRows: {
-    id: number;
-    provider_transaction_id: string | null;
-    description: string;
-    locked_attributes: Record<string, boolean> | null;
-  }[],
-  providerTxns: ProviderTransaction[],
-): Promise<void> {
-  const existingByProviderId = new Map(
-    existingRows
-      .filter((row) => row.provider_transaction_id)
-      .map((row) => [row.provider_transaction_id!, row]),
-  );
-  const now = new Date();
-  const recategorizeByDescription = new Map<string, number[]>();
-  const keepCategoryByDescription = new Map<string, number[]>();
-
-  for (const txn of providerTxns) {
-    if (!txn.provider_transaction_id) continue;
-    const existing = existingByProviderId.get(txn.provider_transaction_id);
-    if (!existing || existing.description === txn.description) continue;
-    const target = isFieldLocked(existing.locked_attributes, "category_id")
-      ? keepCategoryByDescription
-      : recategorizeByDescription;
-    const ids = target.get(txn.description) ?? [];
-    ids.push(existing.id);
-    target.set(txn.description, ids);
-  }
-
-  for (const [description, ids] of recategorizeByDescription) {
-    await db
-      .update(transaction)
-      .set({ description, category_id: null, updated_at: now })
-      .where(inArray(transaction.id, ids));
-  }
-  for (const [description, ids] of keepCategoryByDescription) {
-    await db
-      .update(transaction)
-      .set({ description, updated_at: now })
-      .where(inArray(transaction.id, ids));
-  }
 }

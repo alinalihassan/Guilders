@@ -8,10 +8,10 @@ export const CHAT_PAUSED = true;
 export const BILLING_PAUSED = true;
 
 /** Bank connections that need a commercial contract. Bring-your-own-key providers keep working. */
-const PAUSED_PROVIDERS = new Set<ProviderName>(["EnableBanking", "SnapTrade", "Teller"]);
+const PAUSED_PROVIDERS = new Set<ProviderName>(["SnapTrade", "Teller"]);
 
 export const PAUSED_PROVIDER_MESSAGE =
-  "This bank connection is paused. Import a CSV file or use Lunch Flow instead.";
+  "This bank connection is paused. Import a CSV file, or use a connection with your own key.";
 
 export function isProviderPaused(name: string | null | undefined): boolean {
   return PAUSED_PROVIDERS.has(name as ProviderName);

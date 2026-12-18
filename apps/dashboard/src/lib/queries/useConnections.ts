@@ -1,4 +1,5 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { Institution, InstitutionConnections } from "@guilders/api/types";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { api, rpcJson } from "@/lib/api";
@@ -7,68 +8,127 @@ import { invalidateMoney } from "./invalidate";
 import { queryKey as categoryQueryKey } from "./useCategories";
 import { queryKey as providerConnectionQueryKey } from "./useProviderConnections";
 
-export function useConnectApiKey() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ providerId, apiKey }: { providerId: string; apiKey: string }) =>
-      rpcJson<{ success: boolean; accounts: number; institutions: number }>(
-        await api.connections["api-key"].$post({
-          json: { provider_id: providerId, api_key: apiKey },
-        }),
-      ),
-    onSuccess: (result) => {
-      queryClient.invalidateQueries({ queryKey: providerConnectionQueryKey });
-      invalidateMoney(queryClient);
-      toast.success("Lunch Flow connected", {
-        description:
-          result.accounts > 0
-            ? `Imported ${result.accounts} account${result.accounts === 1 ? "" : "s"}.`
-            : "API key saved. No active accounts were found yet.",
-      });
-    },
-    onError: (error) => {
-      console.error("Failed to connect Lunch Flow:", error);
-      toast.error("Failed to connect Lunch Flow", {
-        description: error.message,
-      });
-    },
+const institutionConnectionQueryKey = ["institution-connections"] as const;
+
+export type Connection = InstitutionConnections[number];
+
+export function useInstitutionConnections() {
+  return useQuery<InstitutionConnections, Error>({
+    queryKey: institutionConnectionQueryKey,
+    queryFn: async () => rpcJson(await api["institution-connection"].$get()),
   });
 }
 
-export function useDeregisterConnection() {
+/** Everything that changes when a connection comes or goes. */
+export function useRefreshConnections() {
   const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: institutionConnectionQueryKey }),
+      queryClient.invalidateQueries({ queryKey: providerConnectionQueryKey }),
+      queryClient.invalidateQueries({ queryKey: ["institutions"] }),
+      invalidateMoney(queryClient),
+    ]);
+}
+
+/** Saves a key. What went wrong is shown by the form, next to the fields to fix. */
+export function useConnectApiKey() {
+  const refresh = useRefreshConnections();
   return useMutation({
-    mutationFn: async (providerId: string) =>
-      rpcJson(await api.connections.deregister.$post({ json: { provider_id: providerId } })),
-    onSuccess: () => {
-      invalidateMoney(queryClient);
+    mutationFn: async (input: { providerId: number; apiKey: string; apiSecret?: string }) =>
+      rpcJson<{ success: boolean; accounts: number; institutions: number }>(
+        await api.connections["api-key"].$post({
+          json: {
+            provider_id: String(input.providerId),
+            api_key: input.apiKey,
+            api_secret: input.apiSecret,
+          },
+        }),
+      ),
+    onSuccess: refresh,
+  });
+}
+
+export function useEnableBankingSetup() {
+  return useQuery({
+    queryKey: ["enable-banking-setup"],
+    staleTime: Infinity,
+    queryFn: async () =>
+      rpcJson<{ redirect_url: string | null }>(await api.connections["enable-banking"].$get()),
+  });
+}
+
+export function useBanks(providerId: number, country: string) {
+  return useQuery<Institution[], Error>({
+    queryKey: ["institutions", providerId, country],
+    enabled: !!country,
+    staleTime: 60 * 60 * 1000,
+    queryFn: async () =>
+      rpcJson(await api.institution.$get({ query: { country, provider_id: String(providerId) } })),
+  });
+}
+
+/** Leaves the app for the bank, which sends you back to the connections page. */
+export function useConnectBank() {
+  return useMutation({
+    mutationFn: async (input: { providerId: number; institutionId: number }) =>
+      rpcJson<{ redirectURI: string }>(
+        await api.connections.$post({
+          json: {
+            provider_id: String(input.providerId),
+            institution_id: String(input.institutionId),
+          },
+        }),
+      ),
+    onSuccess: ({ redirectURI }) => window.location.assign(redirectURI),
+    onError: (error) => toast.error("Couldn't open your bank", { description: error.message }),
+  });
+}
+
+export function useDisconnect() {
+  const refresh = useRefreshConnections();
+  return useMutation({
+    mutationFn: async (connection: Connection) =>
+      rpcJson(
+        await api.connections.institution[":id"].$delete({ param: { id: String(connection.id) } }),
+      ),
+    onSuccess: async (_result, connection) => {
+      await refresh();
+      toast.success(`${connection.institution.name} disconnected`);
     },
-    onError: (error) => {
-      console.error("Failed to deregister connection:", error);
-      toast.error("Failed to deregister connection", {
-        description: error.message,
-      });
-    },
+    onError: (error) => toast.error("That didn't work", { description: error.message }),
+  });
+}
+
+/** Removes a provider's key and everything that came in through it. */
+export function useDeregisterConnection() {
+  const refresh = useRefreshConnections();
+  return useMutation({
+    mutationFn: async (providerId: number) =>
+      rpcJson(
+        await api.connections.deregister.$post({ json: { provider_id: String(providerId) } }),
+      ),
+    onSuccess: refresh,
+    onError: (error) => toast.error("That didn't work", { description: error.message }),
   });
 }
 
 export function useSyncAccount() {
   const queryClient = useQueryClient();
-
+  const refresh = useRefreshConnections();
   return useMutation({
-    mutationFn: async ({ accountId }: { accountId: string }): Promise<void> => {
-      await rpcJson(await api.connections.sync.$post({ json: { account_id: accountId } }));
+    mutationFn: async ({ accountId }: { accountId: number }): Promise<void> => {
+      await rpcJson(await api.connections.sync.$post({ json: { account_id: String(accountId) } }));
     },
-    onSuccess: () => {
-      invalidateMoney(queryClient);
-      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
-      toast.success("Account data synced");
+    onSuccess: async () => {
+      await refresh();
+      void queryClient.invalidateQueries({ queryKey: categoryQueryKey });
+      toast.success("Up to date");
     },
     onError: (error) => {
-      console.error("Failed to sync account data:", error);
-      toast.error("Failed to sync data", {
-        description: error.message,
-      });
+      // A key or approval that ran out also changes how the connection is shown.
+      void refresh();
+      toast.error("Couldn't update this account", { description: error.message });
     },
   });
 }

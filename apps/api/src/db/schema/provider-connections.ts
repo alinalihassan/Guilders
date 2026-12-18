@@ -3,11 +3,13 @@ import {
   integer,
   pgTable,
   serial,
+  text,
   timestamp,
   uniqueIndex,
   varchar,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-orm/zod";
+import { z } from "zod";
 
 import { user } from "./auth";
 import { provider } from "./providers";
@@ -23,7 +25,7 @@ export const providerConnection = pgTable(
         onDelete: "cascade",
         onUpdate: "cascade",
       }),
-    secret: varchar("secret", { length: 255 }),
+    secret: text("secret"),
     updated_at: timestamp("updated_at").notNull().defaultNow(),
     user_id: varchar("user_id", { length: 255 })
       .notNull()
@@ -42,5 +44,8 @@ export const providerConnection = pgTable(
 export type ProviderConnection = typeof providerConnection.$inferSelect;
 export type InsertProviderConnection = typeof providerConnection.$inferInsert;
 
-export const selectProviderConnectionSchema = createSelectSchema(providerConnection);
+/** What leaves the API. The secret is a key to someone's bank or broker, so it never does. */
+export const selectProviderConnectionSchema = createSelectSchema(providerConnection)
+  .omit({ secret: true })
+  .extend({ has_key: z.boolean() });
 export const insertProviderConnectionSchema = createInsertSchema(providerConnection);

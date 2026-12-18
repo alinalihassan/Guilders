@@ -16,11 +16,24 @@ export const institutionRoutes = new Hono<AuthEnv>()
       description: "Retrieve a list of all enabled financial institutions",
       responses: { 200: z.array(selectInstitutionSchema) },
     }),
+    validate(
+      "query",
+      z.object({
+        country: z.string().length(2).optional(),
+        provider_id: z.coerce.number().int().positive().optional(),
+      }),
+    ),
     async (c) => {
       const db = c.get("db");
+      const { country, provider_id } = c.req.valid("query");
       return c.json(
         await db.query.institution.findMany({
-          where: { enabled: true },
+          where: {
+            enabled: true,
+            ...(country && { country: country.toUpperCase() }),
+            ...(provider_id && { provider_id }),
+          },
+          orderBy: { name: "asc" },
         }),
         200,
       );

@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, getColumns, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -9,6 +9,8 @@ import { documented, idParamSchema, jsonError, validate } from "../../lib/http";
 import { requireAuth, type AuthEnv } from "../../middleware/auth";
 import { errorSchema } from "../../utils/error";
 import { institutionConnectionWithRelationsSchema } from "./types";
+
+const { secret: _secret, ...publicProviderConnection } = getColumns(providerConnection);
 
 export const institutionConnectionRoutes = new Hono<AuthEnv>()
   .use(requireAuth)
@@ -39,7 +41,7 @@ export const institutionConnectionRoutes = new Hono<AuthEnv>()
         .select({
           institutionConnection: institutionConnection,
           institution: institution,
-          provider_connection: providerConnection,
+          provider_connection: publicProviderConnection,
         })
         .from(institutionConnection)
         .innerJoin(institution, eq(institutionConnection.institution_id, institution.id))
@@ -92,7 +94,7 @@ export const institutionConnectionRoutes = new Hono<AuthEnv>()
         .select({
           institutionConnection: institutionConnection,
           institution: institution,
-          provider_connection: providerConnection,
+          provider_connection: publicProviderConnection,
         })
         .from(institutionConnection)
         .innerJoin(institution, eq(institutionConnection.institution_id, institution.id))

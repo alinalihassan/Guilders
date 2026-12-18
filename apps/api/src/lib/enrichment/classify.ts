@@ -11,6 +11,10 @@ const INVESTMENT_PLATFORM =
 const REFUND_WORDS = /\b(refund|retour|terugbetaling|reversal|chargeback|won back|cash ?back)\b/i;
 export const SALARY = /\b(wage|salary|payroll|loon|salaris)\b/i;
 
+/** What savings and investments pay out. It is income, even from a company you also buy from. */
+export const INVESTMENT_INCOME =
+  /^(dividend|interest|creditrente|rente)\b|\b(spaarrente|credit interest|interest (earned|paid))\b/i;
+
 export type ClassifyInput = {
   description: string;
   amount: number;
@@ -33,6 +37,7 @@ export function classifyKind(input: ClassifyInput): {
 
 function resolveKind(input: ClassifyInput, parsed: ParsedDescription): TransactionKind {
   if (SALARY.test(input.description)) return "standard";
+  if (input.amount > 0 && INVESTMENT_INCOME.test(input.description)) return "standard";
   if (parsed.via === "refund" || parsed.via === "reimbursement") return "refund";
   if (parsed.via === "request") return "standard";
 

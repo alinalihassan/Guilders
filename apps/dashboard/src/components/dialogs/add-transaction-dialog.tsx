@@ -28,7 +28,7 @@ export function AddTransactionDialog() {
   const { isOpen, close, data } = useDialog("addTransaction");
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && close()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Add transaction</DialogTitle>
           <DialogDescription className="sr-only">

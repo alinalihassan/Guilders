@@ -38,6 +38,15 @@ export const syncSchema = z.object({
 export const apiKeyConnectionSchema = z.object({
   provider_id: z.string(),
   api_key: z.string().trim().min(8).max(255),
+  api_secret: z
+    .string()
+    .trim()
+    .min(8)
+    .max(10_000)
+    .optional()
+    .describe(
+      "Second half of the key: the secret of Trading 212, or the private key of an Enable Banking app",
+    ),
 });
 
 export const apiKeyConnectionResultSchema = z.object({

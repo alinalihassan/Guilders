@@ -35,6 +35,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useDialog } from "@/hooks/useDialog";
 import { accountSource } from "@/lib/account-types";
 import { formatPercent, formatUnits } from "@/lib/money";
+import { isActiveProvider } from "@/lib/providers";
 import { useAccount } from "@/lib/queries/useAccounts";
 import { useSyncAccount } from "@/lib/queries/useConnections";
 import { useTransactionSearch } from "@/lib/queries/useTransactions";
@@ -95,9 +96,7 @@ function AccountPage() {
         )}
         {account.ticker && Number(account.units) > 0 && <HoldingDetails account={account} />}
         {account.subtype === "brokerage" && <Holdings account={account} holdings={holdings} />}
-        {account.subtype !== "brokerage" && account.parent == null && (
-          <AccountTransactions account={account} />
-        )}
+        {account.parent == null && <AccountTransactions account={account} />}
       </div>
     </>
   );
@@ -113,7 +112,7 @@ function AccountHeader({ account }: { account: Account }) {
   const { mutate: syncAccount, isPending: isSyncing } = useSyncAccount();
   const institution = account.institutionConnection?.institution;
   const isSynced = !!account.institution_connection_id;
-  const canSync = isSynced && institution?.provider?.name === "LunchFlow";
+  const canSync = isSynced && isActiveProvider(institution?.provider?.name);
 
   return (
     <header className="flex items-center gap-3 pt-4 pb-6 md:pt-8">
@@ -141,7 +140,7 @@ function AccountHeader({ account }: { account: Account }) {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => syncAccount({ accountId: String(account.id) })}
+          onClick={() => syncAccount({ accountId: account.id })}
           disabled={isSyncing}
         >
           <RefreshCw className={cn(isSyncing && "animate-spin")} />
@@ -307,8 +306,8 @@ function AccountTransactions({ account }: { account: Account }) {
   const { open: openImport } = useDialog("import");
   const isEveryday = account.subtype === "depository" || account.subtype === "creditcard";
 
+  if (!isEveryday && !data?.total) return null;
   if (data?.total === 0) {
-    if (!isEveryday) return null;
     return (
       <EmptyState
         icon={ReceiptText}
