@@ -148,7 +148,13 @@ export function CommandMenu() {
                   )}
                 >
                   <AccountIcon account={account} className="mr-2 size-6" />
-                  {account.name}
+                  <span className="min-w-0 flex-1 truncate">{account.name}</span>
+                  <Money
+                    value={account.value}
+                    currency={account.currency}
+                    cents={false}
+                    className="text-muted-foreground"
+                  />
                 </CommandItem>
               ))}
           </CommandGroup>

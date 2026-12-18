@@ -1,5 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ChevronDown, FileUp, Plus, ReceiptText, Search, Sparkles, Tag, X } from "lucide-react";
+import {
+  ChevronDown,
+  Download,
+  FileUp,
+  Plus,
+  ReceiptText,
+  Search,
+  Sparkles,
+  Tag,
+  X,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 
@@ -25,11 +35,18 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useDialog } from "@/hooks/useDialog";
+import { toastApiError } from "@/lib/api";
+import { saveFile, toCsv } from "@/lib/csv-export";
+import { today } from "@/lib/date-range";
 import { useAccounts } from "@/lib/queries/useAccounts";
 import { useCategories } from "@/lib/queries/useCategories";
 import { useReviewCount } from "@/lib/queries/useInsights";
 import { useMerchants } from "@/lib/queries/useMerchants";
-import { NO_CATEGORY, useTransactionFeed } from "@/lib/queries/useTransactions";
+import {
+  fetchAllTransactions,
+  NO_CATEGORY,
+  useTransactionFeed,
+} from "@/lib/queries/useTransactions";
 import { cn } from "@/lib/utils";
 
 const searchSchema = z.object({
@@ -146,6 +163,7 @@ function TransactionsPage() {
                     came in
                   </span>
                 )}
+                {data.total > 0 && <DownloadButton filters={filters} />}
               </>
             )}
           </div>
@@ -203,6 +221,44 @@ function TransactionsPage() {
 
       {selection.size > 0 && data && <SelectionBar selection={selection} totals={data} />}
     </>
+  );
+}
+
+/** Saves what the filters show as a spreadsheet. */
+function DownloadButton({ filters }: { filters: Filters }) {
+  const { data: accounts } = useAccounts();
+  const { data: categories } = useCategories();
+  const [isBusy, setBusy] = useState(false);
+
+  const download = async () => {
+    setBusy(true);
+    try {
+      const transactions = await fetchAllTransactions(filters);
+      saveFile(
+        `guilders-transactions-${today()}.csv`,
+        toCsv(transactions, {
+          account: (id) => accounts?.find((item) => item.id === id)?.name,
+          category: (id) => categories?.find((item) => item.id === id)?.name,
+        }),
+      );
+    } catch (error) {
+      toastApiError("Couldn't download your transactions", error);
+    }
+    setBusy(false);
+  };
+
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="text-muted-foreground -my-1.5 -mr-3 ml-auto h-8"
+      aria-label="Download these transactions as CSV"
+      disabled={isBusy || !accounts || !categories}
+      onClick={() => void download()}
+    >
+      <Download />
+      <span className="max-sm:hidden">{isBusy ? "Downloading" : "Download"}</span>
+    </Button>
   );
 }
 

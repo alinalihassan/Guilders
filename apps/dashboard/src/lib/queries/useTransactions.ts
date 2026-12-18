@@ -70,6 +70,21 @@ export function useTransactionSearch(
   });
 }
 
+const EXPORT_PAGE = 200;
+
+/** Everything that matches, page by page. */
+export async function fetchAllTransactions(filters: TransactionFilters) {
+  const found = new Map<number, TransactionSearchResult["items"][number]>();
+  for (let offset = 0; ; offset += EXPORT_PAGE) {
+    const query = { ...toQuery(filters), limit: String(EXPORT_PAGE), offset: String(offset) };
+    const page = await rpcJson<TransactionSearchResult>(
+      await api.transaction.search.$get({ query }),
+    );
+    for (const item of page.items) found.set(item.id, item);
+    if (page.items.length < EXPORT_PAGE) return [...found.values()];
+  }
+}
+
 const FEED_PAGE = 60;
 
 /** The whole list, loaded as it scrolls into view. */
