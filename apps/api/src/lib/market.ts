@@ -1,3 +1,4 @@
+import { getHouseQuarters, houseRegionName, isHouseSymbol } from "./house-prices";
 import { normalizeYahooCurrency } from "./yahoo-finance";
 
 /**
@@ -10,7 +11,7 @@ const TIMEOUT_MS = 8_000;
 const QUOTE_TTL_MS = 5 * 60 * 1000;
 const PARALLEL_QUOTES = 4;
 
-export type SymbolType = "stock" | "fund" | "crypto";
+export type SymbolType = "stock" | "fund" | "crypto" | "property";
 
 export type MarketSymbol = {
   /** What to ask prices for. For a coin without its currency, such as "BTC". */
@@ -125,6 +126,7 @@ const quotes = new Map<string, { expiresAt: number; quote: Quote }>();
 /** Today's price, or null when the symbol is unknown or the source can't be reached. */
 export async function getQuote(symbol: string): Promise<Quote | null> {
   const key = symbol.trim().toUpperCase();
+  if (isHouseSymbol(key)) return getHouseQuote(key);
   const cached = quotes.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.quote;
 
@@ -148,6 +150,22 @@ export async function getQuote(symbol: string): Promise<Quote | null> {
   };
   quotes.set(key, { expiresAt: Date.now() + QUOTE_TTL_MS, quote });
   return quote;
+}
+
+/** The newest index number for homes in a region, which a home's units are counted in. */
+async function getHouseQuote(symbol: string): Promise<Quote | null> {
+  const latest = (await getHouseQuarters(symbol))?.at(-1);
+  return latest
+    ? {
+        symbol,
+        name: `Homes in ${houseRegionName(symbol)}`,
+        type: "property",
+        price: latest.index,
+        currency: "EUR",
+        change: null,
+        logo_url: "",
+      }
+    : null;
 }
 
 /** A coin has a price per currency: yours when there is one, otherwise dollars. */

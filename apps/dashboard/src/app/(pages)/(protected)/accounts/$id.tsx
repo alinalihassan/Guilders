@@ -38,6 +38,7 @@ import { formatPercent, formatUnits } from "@/lib/money";
 import { isActiveProvider } from "@/lib/providers";
 import { useAccount } from "@/lib/queries/useAccounts";
 import { useSyncAccount } from "@/lib/queries/useConnections";
+import { useHousePrices } from "@/lib/queries/useMarket";
 import { useTransactionSearch } from "@/lib/queries/useTransactions";
 import { cn } from "@/lib/utils";
 
@@ -94,7 +95,11 @@ function AccountPage() {
             )}
           </BalancePanel>
         )}
-        {account.ticker && Number(account.units) > 0 && <HoldingDetails account={account} />}
+        {account.ticker?.startsWith("CBS:") ? (
+          <HouseNote symbol={account.ticker} />
+        ) : (
+          account.ticker && Number(account.units) > 0 && <HoldingDetails account={account} />
+        )}
         {account.subtype === "brokerage" && <Holdings account={account} holdings={holdings} />}
         {account.parent == null && <AccountTransactions account={account} />}
       </div>
@@ -269,6 +274,18 @@ function Holdings({ account, holdings }: { account: Account; holdings: Account[]
         })}
       </ul>
     </Panel>
+  );
+}
+
+function HouseNote({ symbol }: { symbol: string }) {
+  const { data } = useHousePrices(symbol, new Date().toISOString().slice(0, 10));
+  return (
+    <p className="text-muted-foreground px-1 text-sm text-pretty">
+      An estimate that follows what homes{" "}
+      {data?.region === "Netherlands" ? "in the Netherlands" : data && `in ${data.region}`} sell
+      for, from Statistics Netherlands
+      {data && `. Last updated for ${data.as_of.replace("-Q", ", quarter ")}`}.
+    </p>
   );
 }
 

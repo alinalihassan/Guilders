@@ -20,7 +20,7 @@ export function AddAccountDialog() {
   const { open: openImport } = useDialog("import");
   const { data: user } = useUser();
   const { mutate: addAccount, isPending } = useAddAccount();
-  const form = useNewAccount(user?.currency ?? "EUR");
+  const form = useNewAccount(user?.currency ?? "EUR", user?.country);
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();

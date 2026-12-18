@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 
 import { AccountIcon } from "./account-icon";
 
-const TYPE_LABEL = { stock: "Stock", fund: "Fund", crypto: "Crypto" };
+const TYPE_LABEL = { stock: "Stock", fund: "Fund", crypto: "Crypto", property: "Home" };
 
 /** Search for something with a market price, then shows what was picked and what it costs today. */
 export function SymbolField({

@@ -209,7 +209,7 @@ function FirstAccount({
 }) {
   const { data: user } = useUser();
   const { mutate: addAccount, isPending } = useAddAccount();
-  const form = useNewAccount(user?.currency ?? "EUR");
+  const form = useNewAccount(user?.currency ?? "EUR", user?.country);
 
   return (
     <form

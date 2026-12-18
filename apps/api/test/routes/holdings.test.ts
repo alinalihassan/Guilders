@@ -15,6 +15,15 @@ const prices: Record<string, { price: number; currency: string; type: string; na
 const realFetch = globalThis.fetch;
 const market = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : String(input));
+  if (url.hostname === "opendata.cbs.nl") {
+    const rows = { "2020KW01": 80, "2020JJ00": 100, "2020KW02": 100, "2026KW03": 160 };
+    return Response.json({
+      value: Object.entries(rows).map(([Periods, index]) => ({
+        Periods,
+        PriceIndexPurchasePrices_1: index,
+      })),
+    });
+  }
   if (!url.hostname.endsWith("finance.yahoo.com")) return realFetch(input, init);
   if (url.pathname.includes("/search")) {
     return Response.json({
@@ -162,5 +171,45 @@ describe("Holdings", () => {
     const { account } = await portfolio();
     expect(Number(account.value)).toBe(100);
     expect(account.cost).toBeNull();
+  });
+
+  it("lets a home follow Dutch house prices", async () => {
+    const at = async (query: string) =>
+      (await (await authedFetch(`/api/market/house-prices?${query}`, token)).json()) as {
+        index_then: number;
+        index_now: number;
+        as_of: string;
+      };
+    expect(await at("symbol=CBS:PV26&date=2020-05-15")).toMatchObject({
+      index_then: 100,
+      index_now: 160,
+      as_of: "2026-Q3",
+    });
+    // Halfway between two quarters, and before records began.
+    expect((await at("symbol=CBS:PV26&date=2020-03-31")).index_then).toBeCloseTo(90, 0);
+    expect((await at("symbol=CBS:PV26&date=1980-01-01")).index_then).toBe(80);
+    const unknown = await authedFetch("/api/market/house-prices?symbol=CBS:XX99", token);
+    expect(unknown.status).toBe(404);
+
+    const res = await send("/api/account", "POST", {
+      name: "Our house",
+      type: "asset",
+      subtype: "property",
+      currency: "EUR",
+      value: "0",
+      cost: "300000",
+      ticker: "CBS:PV26",
+      units: "3000",
+    });
+    const house = (await res.json()) as Account;
+    expect(Number(house.value)).toBe(480_000);
+
+    const history = (await (
+      await authedFetch(
+        `/api/account/${house.id}/balance-history?from=2020-05-15&to=2020-05-16`,
+        token,
+      )
+    ).json()) as { snapshots: { balance: string }[] };
+    expect(Number(history.snapshots[0]!.balance)).toBe(300_000);
   });
 });

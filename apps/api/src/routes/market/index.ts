@@ -1,12 +1,27 @@
 import { Hono } from "hono";
 import { z } from "zod";
 
+import {
+  getHouseQuarters,
+  houseIndexOn,
+  houseRegionName,
+  houseRegions,
+} from "../../lib/house-prices";
 import { documented, jsonError, validate } from "../../lib/http";
 import { getCoinQuote, getQuote, searchSymbols } from "../../lib/market";
 import { requireAuth, type AuthEnv } from "../../middleware/auth";
 import { errorSchema } from "../../utils/error";
 
-const symbolType = z.enum(["stock", "fund", "crypto"]);
+const symbolType = z.enum(["stock", "fund", "crypto", "property"]);
+
+const housePriceSchema = z.object({
+  symbol: z.string(),
+  region: z.string(),
+  /** The index on the day asked for, and now. 2020 is 100. */
+  index_then: z.number(),
+  index_now: z.number(),
+  as_of: z.string(),
+});
 
 const marketSymbolSchema = z.object({
   symbol: z.string(),
@@ -73,5 +88,45 @@ export const marketRoutes = new Hono<AuthEnv>()
       const known = await c.get("db").query.currency.findFirst({ where: { code: quote.currency } });
       if (!known) return jsonError(c, 404, `Prices in ${quote.currency} aren't supported yet`);
       return c.json(quote, 200);
+    },
+  )
+  .get(
+    "/house-prices/regions",
+    documented({
+      tags: ["Market"],
+      summary: "List regions with house prices",
+      description: "Dutch provinces and the four biggest cities.",
+      responses: { 200: z.array(z.object({ symbol: z.string(), name: z.string() })) },
+    }),
+    (c) => c.json(houseRegions, 200),
+  )
+  .get(
+    "/house-prices",
+    documented({
+      tags: ["Market"],
+      summary: "See how house prices moved since a day",
+      description:
+        "From Statistics Netherlands. To let a home follow it, create a property account with this symbol as its ticker and what you paid divided by index_then as its units.",
+      responses: { 200: housePriceSchema, 404: errorSchema },
+    }),
+    validate(
+      "query",
+      z.object({ symbol: z.string().trim().min(1).max(20), date: z.iso.date().optional() }),
+    ),
+    async (c) => {
+      const { symbol, date } = c.req.valid("query");
+      const quarters = await getHouseQuarters(symbol);
+      if (!quarters) return jsonError(c, 404, "No house prices for this region right now");
+      const latest = quarters.at(-1)!;
+      return c.json(
+        {
+          symbol: symbol.toUpperCase(),
+          region: houseRegionName(symbol),
+          index_then: date ? houseIndexOn(quarters, date) : latest.index,
+          index_now: latest.index,
+          as_of: `${latest.year}-Q${latest.quarter}`,
+        },
+        200,
+      );
     },
   );

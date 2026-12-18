@@ -1,7 +1,9 @@
 import type { Account, UpdateAccount } from "@guilders/api/types";
 import { Trash2 } from "lucide-react";
+import { toast } from "sonner";
 
 import { AccountIcon } from "@/components/accounts/account-icon";
+import { HouseRegionSelect } from "@/components/accounts/house-fields";
 import { useDeleteAccount } from "@/components/accounts/use-delete-account";
 import { CurrencySelect } from "@/components/common/currency-select";
 import { FileUploader } from "@/components/common/file-uploader";
@@ -26,6 +28,14 @@ import {
 import { formatUnits } from "@/lib/money";
 import { useAccount, useUpdateAccount } from "@/lib/queries/useAccounts";
 import { useFiles } from "@/lib/queries/useFiles";
+import { fetchHousePrices } from "@/lib/queries/useMarket";
+import { useUser } from "@/lib/queries/useUser";
+
+const UNIT_DECIMALS = 8;
+
+function rescale(units: number, value: number, next: number): string {
+  return ((units / value) * next).toFixed(UNIT_DECIMALS);
+}
 
 export function EditAccountDialog() {
   const { isOpen, data, close } = useDialog("editAccount");
@@ -51,11 +61,26 @@ function Details({ initial, onClose }: { initial: Account; onClose: () => void }
 
   // A bank decides everything but the notes.
   const isSynced = !!account.institution_connection_id;
-  const isHolding = !!account.ticker && Number(account.units) > 0;
+  const isHouse = !!account.ticker?.startsWith("CBS:");
+  const isHolding = !isHouse && !!account.ticker && Number(account.units) > 0;
+  const canFollowHomes =
+    isHouse || (account.subtype === "property" && account.currency === "EUR" && !isSynced);
+  const { data: user } = useUser();
   const holdsOthers = !!account.children?.length;
   const value = Number(account.value);
   const units = Number(account.units ?? 0);
   const cost = account.cost == null ? null : Number(account.cost);
+
+  /** Goes on from what the home is worth now, along with the region chosen. */
+  const followHomes = async (symbol: string) => {
+    if (!symbol) return save({ ticker: null, units: null });
+    try {
+      const { index_now: index } = await fetchHousePrices(symbol);
+      save({ ticker: symbol, units: (value / index).toFixed(UNIT_DECIMALS) });
+    } catch {
+      toast.error("House prices can't be reached right now", { description: "Try again later." });
+    }
+  };
 
   return (
     <>
@@ -64,7 +89,9 @@ function Details({ initial, onClose }: { initial: Account; onClose: () => void }
           <AccountIcon account={account} className="size-12" />
           <div className="min-w-0">
             <SheetTitle className="truncate">{account.name}</SheetTitle>
-            <SheetDescription>{account.ticker ?? accountSource(account)}</SheetDescription>
+            <SheetDescription>
+              {(isHolding && account.ticker) || accountSource(account)}
+            </SheetDescription>
           </div>
         </div>
 
@@ -75,7 +102,10 @@ function Details({ initial, onClose }: { initial: Account; onClose: () => void }
             <InlineNumber
               value={value}
               label={`the value in ${account.currency}`}
-              onSave={(next) => save({ value: String(next) })}
+              // A home that follows prices goes on from the value you give it.
+              onSave={(next) =>
+                save(isHouse ? { units: rescale(units, value, next) } : { value: String(next) })
+              }
               className="-mx-2"
             >
               <Money value={value} currency={account.currency} smallCents />
@@ -89,39 +119,51 @@ function Details({ initial, onClose }: { initial: Account; onClose: () => void }
               ? "Follows the market price"
               : holdsOthers
                 ? "The total of what's in it"
-                : "Click the amount to change it"}
+                : isHouse
+                  ? "An estimate. Click it if you know better"
+                  : "Click the amount to change it"}
         </p>
 
         <div className="mt-6 grid gap-0.5">
+          {canFollowHomes && (isHouse || user?.country === "NL") && (
+            <InlineField label="Follows">
+              <HouseRegionSelect
+                className={QUIET}
+                value={account.ticker ?? ""}
+                none="Nothing, I update it myself"
+                onChange={followHomes}
+              />
+            </InlineField>
+          )}
           {isHolding && !isSynced && (
-            <>
-              <InlineField label="Units">
-                <InlineNumber
-                  value={units}
-                  label="how many you own"
-                  decimals={8}
-                  positive
-                  onSave={(next) => save({ units: String(next) })}
-                  className="h-9 text-sm"
-                >
-                  {formatUnits(units)}
-                </InlineNumber>
-              </InlineField>
-              <InlineField label="Paid in total">
-                <InlineNumber
-                  value={cost}
-                  label="what you paid in total"
-                  onSave={(next) => save({ cost: String(next) })}
-                  className="h-9 text-sm"
-                >
-                  {cost == null ? (
-                    <span className="text-muted-foreground">Add what you paid</span>
-                  ) : (
-                    <Money value={cost} currency={account.currency} />
-                  )}
-                </InlineNumber>
-              </InlineField>
-            </>
+            <InlineField label="Units">
+              <InlineNumber
+                value={units}
+                label="how many you own"
+                decimals={8}
+                positive
+                onSave={(next) => save({ units: String(next) })}
+                className="h-9 text-sm"
+              >
+                {formatUnits(units)}
+              </InlineNumber>
+            </InlineField>
+          )}
+          {(isHolding || account.subtype === "property") && !isSynced && (
+            <InlineField label="Paid in total">
+              <InlineNumber
+                value={cost}
+                label="what you paid in total"
+                onSave={(next) => save({ cost: String(next) })}
+                className="h-9 text-sm"
+              >
+                {cost == null ? (
+                  <span className="text-muted-foreground">Add what you paid</span>
+                ) : (
+                  <Money value={cost} currency={account.currency} />
+                )}
+              </InlineNumber>
+            </InlineField>
           )}
           <InlineField label="Type">
             {isSynced || holdsOthers || account.parent != null ? (

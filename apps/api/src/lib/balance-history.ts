@@ -117,7 +117,7 @@ export async function computeAccountHistory(
   const relevant = accountSubtree(target, accounts);
   const cashIds = cashAccountIds(relevant);
   const earliest = from ? undefined : await loadEarliestTransactionDate(db, cashIds);
-  const range = resolveHistoryRange(from, to, earliest ?? utcDateKey(new Date()));
+  const range = resolveHistoryRange(from, to, earlierOf(earliest, pricedSince(relevant)));
   const [txs, rates, prices] = await Promise.all([
     loadTransactions(db, cashIds, range.from),
     loadRates(db, currenciesForAccounts(relevant), range.from, range.to),
@@ -172,6 +172,15 @@ export async function computeNetWorthHistory(
     }, 0);
     return { date, balance: total.toFixed(4) };
   });
+}
+
+/** Prices go back further than anyone's transactions, so "all" needs an end for those. */
+function pricedSince(accounts: HistoryAccount[]): string {
+  return addUtcDays(todayUtcDate(), accounts.some(isPricedHolding) ? -MAX_HISTORY_DAYS : 0);
+}
+
+function earlierOf(left: string | undefined, right: string): string {
+  return left && left < right ? left : right;
 }
 
 function seriesForAccount(
@@ -242,7 +251,9 @@ function isCashLike(subtype: string): boolean {
 
 function isPricedHolding(target: HistoryAccount): boolean {
   return (
-    (target.subtype === AccountSubtypeEnum.stock || target.subtype === AccountSubtypeEnum.crypto) &&
+    (target.subtype === AccountSubtypeEnum.stock ||
+      target.subtype === AccountSubtypeEnum.crypto ||
+      target.subtype === AccountSubtypeEnum.property) &&
     !!target.ticker?.trim() &&
     Number(target.units) > 0
   );

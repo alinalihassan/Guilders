@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 
 import { accountSubtypeIcon } from "./account-icon";
 import { HoldingFields, useNewHolding } from "./holding-fields";
+import { HouseFields, useNewHouse } from "./house-fields";
 
 const VALUE_LABEL: Partial<Record<AccountSubtype, string>> = {
   depository: "Balance today",
@@ -29,7 +30,7 @@ const NAME_EXAMPLE: Record<AccountSubtype, string> = {
 };
 
 /** State and fields for a new account. Shared by the dialog and the first-run setup. */
-export function useNewAccount(defaultCurrency: string) {
+export function useNewAccount(defaultCurrency: string, country?: string | null) {
   const [subtype, setSubtype] = useState<AccountSubtype>("depository");
   const [name, setName] = useState("");
   const [value, setValue] = useState("");
@@ -37,8 +38,11 @@ export function useNewAccount(defaultCurrency: string) {
   const [showErrors, setShowErrors] = useState(false);
   const currency = chosenCurrency ?? defaultCurrency;
   const amount = value.trim() === "" ? 0 : parseAmount(value);
-  const only = subtype === "crypto" || subtype === "stock" ? subtype : null;
+  // What can follow a price by itself. Homes only where there are open figures for them.
+  const followable =
+    subtype === "crypto" || subtype === "stock" || (subtype === "property" && country === "NL");
   const holding = useNewHolding(defaultCurrency);
+  const house = useNewHouse();
   // Something without a market price, such as shares in a private company.
   const [byHand, setByHand] = useState(false);
   const errors = {
@@ -53,8 +57,10 @@ export function useNewAccount(defaultCurrency: string) {
       setSubtype(next);
     },
     holding,
+    house,
+    followable,
     /** Picked from the market instead of typed in. */
-    market: byHand ? null : only,
+    market: !byHand && followable ? subtype : null,
     byHand,
     setByHand,
     name,
@@ -66,7 +72,9 @@ export function useNewAccount(defaultCurrency: string) {
     errors: showErrors ? errors : { name: null, value: null },
     /** The account to create, or null when something still needs fixing. */
     submit: (): CreateAccount | null => {
-      if (only && !byHand) return holding.submit();
+      if (followable && !byHand) {
+        return subtype === "property" ? house.submit() : holding.submit();
+      }
       setShowErrors(true);
       if (errors.name || errors.value) return null;
       return {
@@ -112,18 +120,24 @@ export function AccountFields({ form }: { form: ReturnType<typeof useNewAccount>
           ))}
         </div>
       </fieldset>
-      {form.market ? (
+      {form.market === "property" ? (
+        <HouseFields form={form.house} />
+      ) : form.market === "crypto" || form.market === "stock" ? (
         <HoldingFields key={form.market} form={form.holding} only={form.market} />
       ) : (
         <TypedFields form={form} />
       )}
-      {(form.subtype === "crypto" || form.subtype === "stock") && (
+      {form.followable && (
         <button
           type="button"
           onClick={() => form.setByHand(!form.byHand)}
           className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -mt-2 cursor-pointer justify-self-start rounded text-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2"
         >
-          {form.byHand ? "Find it on the market instead" : "Enter a value yourself instead"}
+          {!form.byHand
+            ? "Enter a value yourself instead"
+            : form.subtype === "property"
+              ? "Follow house prices instead"
+              : "Find it on the market instead"}
         </button>
       )}
     </div>

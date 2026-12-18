@@ -42,3 +42,37 @@ export function useQuote(item: Pick<MarketSymbol, "symbol" | "type"> | null, cur
     retry: false,
   });
 }
+
+export type HousePrices = {
+  symbol: string;
+  region: string;
+  index_then: number;
+  index_now: number;
+  as_of: string;
+};
+
+/** Dutch regions a home can follow. */
+export function useHouseRegions() {
+  return useQuery({
+    queryKey: ["market", "house-regions"],
+    staleTime: Infinity,
+    queryFn: async () =>
+      rpcJson<{ symbol: string; name: string }[]>(await api.market["house-prices"].regions.$get()),
+  });
+}
+
+export async function fetchHousePrices(symbol: string, date?: string): Promise<HousePrices> {
+  return rpcJson<HousePrices>(await api.market["house-prices"].$get({ query: { symbol, date } }));
+}
+
+/** How prices in a region moved since a day. */
+export function useHousePrices(symbol: string, date: string | null) {
+  return useQuery({
+    queryKey: ["market", "house-prices", symbol, date],
+    queryFn: () => fetchHousePrices(symbol, date!),
+    enabled: !!date,
+    placeholderData: keepPreviousData,
+    staleTime: 60 * 60 * 1000,
+    retry: false,
+  });
+}

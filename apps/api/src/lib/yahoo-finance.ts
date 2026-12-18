@@ -1,6 +1,7 @@
 import YahooFinance from "yahoo-finance2";
 
 import { addUtcDays, eachUtcDateInclusive, utcDateKey } from "./calendar-dates";
+import { getHousePriceSeries, isHouseSymbol } from "./house-prices";
 
 export type DailyAverageSeries = {
   currency: string;
@@ -82,7 +83,10 @@ export function createPriceProvider(): (
   to: string,
 ) => Promise<DailyAverageSeries | null> {
   const yahooFinance = createYahooFinance(4);
-  return (ticker, from, to) => getDailyAveragePrices(ticker, from, to, yahooFinance);
+  return (ticker, from, to) =>
+    isHouseSymbol(ticker)
+      ? getHousePriceSeries(ticker, from, to)
+      : getDailyAveragePrices(ticker, from, to, yahooFinance);
 }
 
 export async function getDailyAveragePrices(
