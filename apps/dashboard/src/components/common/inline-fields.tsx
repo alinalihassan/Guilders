@@ -23,6 +23,7 @@ export function InlineNumber({
   value,
   label,
   onSave,
+  onClear,
   children,
   decimals = 2,
   positive = false,
@@ -31,6 +32,8 @@ export function InlineNumber({
   value: number | null;
   label: string;
   onSave: (value: number) => void;
+  /** Lets the number be emptied. */
+  onClear?: () => void;
   /** How it looks when it isn't being changed. */
   children: ReactNode;
   decimals?: number;
@@ -61,7 +64,8 @@ export function InlineNumber({
     );
   }
   const parsed = parseAmount(draft);
-  const valid = parsed != null && (!positive || parsed > 0);
+  const isCleared = onClear != null && draft.trim() === "";
+  const valid = isCleared || (parsed != null && (!positive || parsed > 0));
   return (
     <input
       // Opened by a click on the number itself.
@@ -82,7 +86,10 @@ export function InlineNumber({
         }
       }}
       onBlur={() => {
-        if (!cancelled.current && valid && parsed !== value) onSave(parsed);
+        if (!cancelled.current && valid && parsed !== value) {
+          if (parsed != null) onSave(parsed);
+          else onClear?.();
+        }
         setDraft(null);
       }}
       className={cn(shape, "bg-muted aria-invalid:text-destructive w-full", className)}

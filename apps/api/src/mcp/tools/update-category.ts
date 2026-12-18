@@ -4,6 +4,7 @@ import * as z from "zod/v4";
 import { category } from "../../db/schema/categories";
 import { createDb } from "../../lib/db";
 import { categoryParentProblem } from "../../lib/edit-categories";
+import { monthlyBudgetSchema } from "../../routes/category/types";
 import { makeTextPayload, type McpToolDefinition } from "./types";
 
 type UpdateCategoryInput = {
@@ -13,6 +14,7 @@ type UpdateCategoryInput = {
   color?: string;
   icon?: string;
   parent_id?: number | null;
+  monthly_budget?: string | null;
 };
 
 export const updateCategoryTool: McpToolDefinition<UpdateCategoryInput> = {
@@ -26,6 +28,11 @@ export const updateCategoryTool: McpToolDefinition<UpdateCategoryInput> = {
     color: z.string().min(4).max(7).optional(),
     icon: z.string().min(1).max(100).optional(),
     parent_id: z.number().int().positive().nullable().optional(),
+    monthly_budget: monthlyBudgetSchema
+      .optional()
+      .describe(
+        "The most to spend in a month, in the user's currency, for example 250.00. Null removes it",
+      ),
   },
   handler: async ({ id, ...updates }, { userId }) => {
     try {

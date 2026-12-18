@@ -6,6 +6,7 @@ import { daysBetweenUtc } from "../../lib/calendar-dates";
 import { documented, jsonError, successSchema, validate } from "../../lib/http";
 import {
   countNeedsReview,
+  getBudgets,
   getCashFlow,
   getRecurring,
   getSpendingPace,
@@ -34,6 +35,13 @@ const cashFlowSchema = z.object({
   merchants: z.array(bucketSchema),
 });
 
+const monthQuerySchema = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) });
+
+const budgetsSchema = z.object({
+  currency: z.string(),
+  budgets: z.array(z.object({ category_id: z.number(), budget: z.number(), spent: z.number() })),
+});
+
 const spendingPaceSchema = z.object({
   currency: z.string(),
   month: z.array(z.number()),
@@ -58,6 +66,7 @@ const recurringSchema = z.object({
 });
 
 export type CashFlow = z.infer<typeof cashFlowSchema>;
+export type Budgets = z.infer<typeof budgetsSchema>;
 export type SpendingPace = z.infer<typeof spendingPaceSchema>;
 export type Recurring = z.infer<typeof recurringSchema>;
 
@@ -90,7 +99,7 @@ export const insightsRoutes = new Hono<AuthEnv>()
         "What was spent up to each day of a month, and of the month before it. The first number is the 1st.",
       responses: { 200: spendingPaceSchema },
     }),
-    validate("query", z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) })),
+    validate("query", monthQuerySchema),
     async (c) => {
       const user = c.get("user");
       const { month } = c.req.valid("query");
@@ -98,6 +107,22 @@ export const insightsRoutes = new Hono<AuthEnv>()
         await getSpendingPace(c.get("db"), user.id, user.currency ?? "EUR", month),
         200,
       );
+    },
+  )
+  .get(
+    "/budgets",
+    documented({
+      tags: ["Insights"],
+      summary: "Get monthly budgets",
+      description:
+        "Every category with a monthly budget and what was spent in it, including its subcategories. The one closest to its limit comes first.",
+      responses: { 200: budgetsSchema },
+    }),
+    validate("query", monthQuerySchema),
+    async (c) => {
+      const user = c.get("user");
+      const { month } = c.req.valid("query");
+      return c.json(await getBudgets(c.get("db"), user.id, user.currency ?? "EUR", month), 200);
     },
   )
   .get(

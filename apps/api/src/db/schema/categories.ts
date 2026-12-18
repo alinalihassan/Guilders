@@ -1,6 +1,7 @@
 import {
   index,
   integer,
+  numeric,
   pgTable,
   serial,
   timestamp,
@@ -27,6 +28,8 @@ export const category = pgTable(
     color: varchar("color", { length: 7 }).default(DEFAULT_CATEGORY_COLOR),
     icon: varchar("icon", { length: 100 }),
     classification: varchar("classification", { length: 20 }).notNull().default("expense"),
+    /** The most to spend in a month, in the currency totals are shown in. */
+    monthly_budget: numeric("monthly_budget", { precision: 19, scale: 4 }),
     created_at: timestamp("created_at").notNull().defaultNow(),
     updated_at: timestamp("updated_at").notNull().defaultNow(),
   },

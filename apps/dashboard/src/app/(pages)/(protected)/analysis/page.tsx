@@ -15,10 +15,10 @@ import { Segmented } from "@/components/common/segmented";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDialog } from "@/hooks/useDialog";
-import { type DateRange, monthRange, presetRange } from "@/lib/date-range";
+import { type DateRange, monthRange, presetRange, today } from "@/lib/date-range";
 import { formatPercent } from "@/lib/money";
 import { useCategories } from "@/lib/queries/useCategories";
-import { useCashFlow } from "@/lib/queries/useInsights";
+import { useBudgets, useCashFlow } from "@/lib/queries/useInsights";
 import { useMerchants } from "@/lib/queries/useMerchants";
 import { cn } from "@/lib/utils";
 
@@ -160,6 +160,11 @@ function Categories({
   onShow: (show: "spending" | "income") => void;
 }) {
   const { data: categories } = useCategories();
+  const month = range.from.slice(0, 7);
+  const whole = monthRange(month);
+  // The month that is still going runs until today.
+  const isMonth = range.from === whole.from && (range.to === whole.to || range.to === today());
+  const { data: budgets } = useBudgets(isMonth ? month : undefined);
   const buckets = show === "spending" ? data.spending_categories : data.income_categories;
   const total = show === "spending" ? data.spending : data.income;
   const rows = buckets.filter((item) => Math.abs(item.amount) >= 0.005);
@@ -187,6 +192,9 @@ function Categories({
         <ul className="grid gap-0.5">
           {rows.map((item) => {
             const category = categories?.find((candidate) => candidate.id === item.id);
+            const budget =
+              isMonth && budgets?.budgets.find((candidate) => candidate.category_id === item.id);
+            const left = budget ? budget.budget - budget.spent : 0;
             return (
               <li key={item.id ?? "none"}>
                 <Link
@@ -202,6 +210,19 @@ function Categories({
                       </span>
                       <span className="text-muted-foreground text-xs">
                         {total > 0 && item.amount > 0 && formatPercent(item.amount / total)}
+                        {budget && (
+                          <>
+                            {" · "}
+                            <Money
+                              value={Math.abs(left)}
+                              currency={data.currency}
+                              cents={false}
+                            />{" "}
+                            <span className={cn(left < 0 && "text-destructive")}>
+                              {left < 0 ? "over budget" : "left"}
+                            </span>
+                          </>
+                        )}
                       </span>
                       <Money
                         value={item.amount}

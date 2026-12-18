@@ -35,6 +35,7 @@ export function useAddCategory() {
         icon: payload.icon ?? undefined,
         parent_id: payload.parent_id ?? undefined,
         classification: categoryClassification(payload.classification),
+        monthly_budget: payload.monthly_budget,
       };
       return rpcJson<Category>(await api.category.$post({ json: body }));
     },
@@ -61,6 +62,7 @@ export function useUpdateCategory() {
         icon: category.icon ?? undefined,
         parent_id: category.parent_id ?? undefined,
         classification: categoryClassification(category.classification),
+        monthly_budget: category.monthly_budget,
       };
       return rpcJson<Category>(
         await api.category[":id"].$put({

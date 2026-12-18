@@ -121,6 +121,42 @@ describe("Transaction tools", () => {
     );
   });
 
+  it("keeps monthly budgets, and counts subcategories in them", async () => {
+    const home = categories.find((item) => item.name === "Groceries")!;
+    const put = (monthly_budget?: string | null) =>
+      send(`/api/category/${home.id}`, "PUT", {
+        name: home.name,
+        parent_id: home.parent_id,
+        monthly_budget,
+      });
+    const budgets = async (month = "2026-01") =>
+      (
+        (await (await authedFetch(`/api/insights/budgets?month=${month}`, token)).json()) as {
+          budgets: unknown[];
+        }
+      ).budgets;
+
+    for (const wrong of ["0", "-5", "lots"]) expect((await put(wrong)).status).toBe(400);
+    expect((await put("50")).status).toBe(200);
+    // Saving something else about the category leaves its budget alone.
+    expect((await put()).status).toBe(200);
+    expect(await budgets()).toEqual([{ category_id: home.id, budget: 50, spent: 60 }]);
+    expect(await budgets("2026-02")).toEqual([{ category_id: home.id, budget: 50, spent: 0 }]);
+
+    const parent = (await (
+      await send("/api/category", "POST", { name: "Everything at home", monthly_budget: "100" })
+    ).json()) as { id: number };
+    const { parent_id } = home;
+    home.parent_id = parent.id;
+    expect((await put(null)).status).toBe(200);
+    expect(await budgets()).toEqual([{ category_id: parent.id, budget: 100, spent: 60 }]);
+
+    home.parent_id = parent_id;
+    await put();
+    await authedFetch(`/api/category/${parent.id}`, token, { method: "DELETE" });
+    expect(await budgets()).toEqual([]);
+  });
+
   it("searches names and amounts, and treats % as text", async () => {
     expect((await search("&q=albert")).total).toBe(3);
     expect((await search("&q=3000")).total).toBe(1);

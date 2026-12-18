@@ -63,7 +63,7 @@ guilders/
 
 **Transactions** belong to accounts. They carry an amount, currency, date, description, and optional category. `kind` is `standard`, `transfer` or `refund`; `category_source` says what decided the category; `reviewed_at` marks the ones the user checked.
 
-**Categories** are user-scoped and hierarchical (via `parent_id`). Each has a name, color, icon, and classification (`expense` / `income`).
+**Categories** are user-scoped and hierarchical (via `parent_id`). Each has a name, color, icon, classification (`expense` / `income`) and an optional `monthly_budget` in the user's currency, which covers its subcategories too.
 
 ### Provider / Institution Hierarchy
 
@@ -147,6 +147,7 @@ All routes live under `/api` (see `apps/api/src/routes/`).
 | `POST`   | `/api/transaction/enrich`      | Re-run enrichment                      |
 | `GET`    | `/api/insights/cash-flow`      | Income and spending for a period       |
 | `GET`    | `/api/insights/spending-pace`  | Spending by day against last month     |
+| `GET`    | `/api/insights/budgets`        | Monthly budgets and what was spent     |
 | `GET`    | `/api/insights/recurring`      | Detected bills, subscriptions, income  |
 | `GET`    | `/api/insights/review-count`   | Transactions needing a category        |
 | `GET`    | `/api/account/:id/transaction` | Transactions for one account           |

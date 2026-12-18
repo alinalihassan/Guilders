@@ -303,6 +303,38 @@ export async function getSpendingPace(
   return { currency: userCurrency, month: addedUp(start, end), previous: addedUp(before, start) };
 }
 
+/** How far each monthly budget has been used. What is spent in subcategories counts too. */
+export async function getBudgets(
+  db: Database,
+  userId: string,
+  userCurrency: string,
+  month: string,
+) {
+  const start = `${month}-01`;
+  const end = addUtcDays(`${addUtcDays(start, 31).slice(0, 7)}-01`, -1);
+  const [categories, flow] = await Promise.all([
+    db.query.category.findMany({ where: { user_id: userId } }),
+    getCashFlow(db, userId, userCurrency, start, end),
+  ]);
+  const spent = new Map(flow.spending_categories.map((item) => [item.id, item.amount]));
+  const within = (id: number): number =>
+    categories
+      .filter((item) => item.parent_id === id)
+      .reduce((sum, item) => sum + within(item.id), spent.get(id) ?? 0);
+
+  return {
+    currency: userCurrency,
+    budgets: categories
+      .filter((item) => item.classification === "expense" && Number(item.monthly_budget) > 0)
+      .map((item) => ({
+        category_id: item.id,
+        budget: Number(item.monthly_budget),
+        spent: Math.round(Math.max(0, within(item.id)) * 100) / 100,
+      }))
+      .toSorted((a, b) => b.spent / b.budget - a.spent / a.budget),
+  };
+}
+
 const RECURRING_LOOKBACK_DAYS = 800;
 
 export async function getRecurring(

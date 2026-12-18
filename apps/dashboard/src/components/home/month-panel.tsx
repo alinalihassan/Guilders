@@ -9,7 +9,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useDialog } from "@/hooks/useDialog";
 import { formatMonth, fromDay, monthRange, presetRange, today } from "@/lib/date-range";
 import { useCategories } from "@/lib/queries/useCategories";
-import { useCashFlow, useSpendingPace } from "@/lib/queries/useInsights";
+import { useBudgets, useCashFlow, useSpendingPace } from "@/lib/queries/useInsights";
+
+import { BudgetList } from "./budget-list";
 
 const MAX_QUIET_DAYS = 14;
 const daysSince = (day: string) => (Date.now() - fromDay(day).getTime()) / 86_400_000;
@@ -21,6 +23,7 @@ export function MonthPanel() {
   const month = year.data?.months.findLast((item) => item.income || item.spending)?.month;
   const { data } = useCashFlow(month ? monthRange(month) : undefined);
   const { data: pace } = useSpendingPace(month);
+  const { data: budgets } = useBudgets(month);
   const { data: categories } = useCategories();
   const { open: openImport } = useDialog("import");
 
@@ -88,34 +91,42 @@ export function MonthPanel() {
           until={month === thisMonth ? Number(today().slice(8)) : undefined}
         />
       )}
-      <ul className="mt-4 grid gap-1">
-        {top.map((item) => {
-          const category = categories?.find((candidate) => candidate.id === item.id);
-          return (
-            <li key={item.id ?? "none"}>
-              <Link
-                to="/transactions"
-                search={{ ...range, category: item.id ?? undefined }}
-                className="hover:bg-muted focus-visible:ring-ring -mx-2 flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm outline-none focus-visible:ring-2"
-              >
-                <CategoryColorIcon category={category} size="lg" />
-                <span className="min-w-0 flex-1">
-                  <span className="flex justify-between gap-3">
-                    <span className="truncate">{category?.name ?? "No category"}</span>
-                    <Money value={item.amount} currency={data.currency} cents="auto" />
+      {budgets?.budgets.length ? (
+        <BudgetList
+          budgets={budgets}
+          range={range}
+          daysGone={month === thisMonth ? Number(today().slice(8)) / Number(range.to.slice(8)) : 1}
+        />
+      ) : (
+        <ul className="mt-4 grid gap-1">
+          {top.map((item) => {
+            const category = categories?.find((candidate) => candidate.id === item.id);
+            return (
+              <li key={item.id ?? "none"}>
+                <Link
+                  to="/transactions"
+                  search={{ ...range, category: item.id ?? undefined }}
+                  className="hover:bg-muted focus-visible:ring-ring -mx-2 flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm outline-none focus-visible:ring-2"
+                >
+                  <CategoryColorIcon category={category} size="lg" />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex justify-between gap-3">
+                      <span className="truncate">{category?.name ?? "No category"}</span>
+                      <Money value={item.amount} currency={data.currency} cents="auto" />
+                    </span>
+                    <span className="bg-muted mt-1.5 block h-1 overflow-hidden rounded-full">
+                      <span
+                        className="bg-chart-spending block h-full rounded-full"
+                        style={{ width: `${(item.amount / largest) * 100}%` }}
+                      />
+                    </span>
                   </span>
-                  <span className="bg-muted mt-1.5 block h-1 overflow-hidden rounded-full">
-                    <span
-                      className="bg-chart-spending block h-full rounded-full"
-                      style={{ width: `${(item.amount / largest) * 100}%` }}
-                    />
-                  </span>
-                </span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {isBehind && (
         <p className="text-muted-foreground mt-4 border-t pt-4 text-sm">
           There's nothing newer than {formatMonth(month)}.{" "}

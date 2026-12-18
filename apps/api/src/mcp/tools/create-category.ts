@@ -2,6 +2,7 @@ import * as z from "zod/v4";
 
 import { category } from "../../db/schema/categories";
 import { createDb } from "../../lib/db";
+import { monthlyBudgetSchema } from "../../routes/category/types";
 import { makeTextPayload, type McpToolDefinition } from "./types";
 
 type CreateCategoryInput = {
@@ -10,6 +11,7 @@ type CreateCategoryInput = {
   color?: string;
   icon?: string;
   parent_id?: number;
+  monthly_budget?: string | null;
 };
 
 export const createCategoryTool: McpToolDefinition<CreateCategoryInput> = {
@@ -22,8 +24,11 @@ export const createCategoryTool: McpToolDefinition<CreateCategoryInput> = {
     color: z.string().min(4).max(7).optional(),
     icon: z.string().min(1).max(100).optional(),
     parent_id: z.number().int().positive().optional(),
+    monthly_budget: monthlyBudgetSchema
+      .optional()
+      .describe("The most to spend in a month, in the user's currency, for example 250.00"),
   },
-  handler: async ({ name, classification, color, icon, parent_id }, { userId }) => {
+  handler: async ({ name, classification, color, icon, parent_id, monthly_budget }, { userId }) => {
     try {
       const db = createDb();
       const normalizedName = name.trim();
@@ -58,6 +63,7 @@ export const createCategoryTool: McpToolDefinition<CreateCategoryInput> = {
           color: color ?? "#64748b",
           icon: icon ?? null,
           classification: classification ?? "expense",
+          monthly_budget,
           created_at: new Date(),
           updated_at: new Date(),
         })

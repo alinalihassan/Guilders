@@ -1,15 +1,18 @@
 import type { Category } from "@guilders/api/types";
 import { createFileRoute } from "@tanstack/react-router";
-import { ChevronRight, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 
 import { CategoryColorIcon } from "@/components/common/category-color-icon";
 import { ErrorState } from "@/components/common/empty-state";
+import { InlineNumber } from "@/components/common/inline-fields";
+import { Money } from "@/components/common/money";
 import { Panel } from "@/components/common/panel";
 import { SettingsPage } from "@/components/settings/settings-page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useCategories } from "@/lib/queries/useCategories";
+import { useCategories, useUpdateCategory } from "@/lib/queries/useCategories";
+import { useUser } from "@/lib/queries/useUser";
 import { flattenCategoryTree } from "@/lib/utils/category-tree";
 
 import { CategoryDialog } from "./-category-dialog";
@@ -25,6 +28,7 @@ const SECTIONS = [
 ] as const;
 
 function CategoriesPage() {
+  const { data: user } = useUser();
   const { categoryTree, isLoading, isError, refetch } = useCategories();
   const [editing, setEditing] = useState<{
     category: Category | null;
@@ -35,6 +39,7 @@ function CategoriesPage() {
   return (
     <SettingsPage
       title="Categories"
+      description="Give a category a monthly budget and Home shows what is left of it."
       action={
         <Button size="sm" onClick={() => setEditing({ category: null, classification: "expense" })}>
           <Plus />
@@ -56,20 +61,22 @@ function CategoriesPage() {
               )}
               <ul className="-mx-2">
                 {list.map((item) => (
-                  <li key={item.id}>
+                  <li
+                    key={item.id}
+                    className="group hover:bg-accent flex items-center rounded-lg pr-2"
+                  >
                     <button
                       type="button"
                       onClick={() => setEditing({ category: item, classification })}
                       style={{ paddingLeft: 8 + (item.depth ?? 0) * 28 }}
-                      className="group hover:bg-accent focus-visible:ring-ring flex w-full cursor-pointer items-center gap-3 rounded-lg py-1.5 pr-2 text-left text-sm outline-none focus-visible:ring-2"
+                      className="focus-visible:ring-ring flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg py-1.5 pr-2 text-left text-sm outline-none focus-visible:ring-2"
                     >
                       <CategoryColorIcon category={item} size="lg" />
                       <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
-                      <ChevronRight
-                        aria-hidden
-                        className="text-muted-foreground size-4 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
-                      />
                     </button>
+                    {classification === "expense" && (
+                      <Budget category={item} currency={user?.currency ?? "EUR"} />
+                    )}
                   </li>
                 ))}
               </ul>
@@ -85,5 +92,35 @@ function CategoriesPage() {
         />
       )}
     </SettingsPage>
+  );
+}
+
+function Budget({ category, currency }: { category: Category; currency: string }) {
+  const { mutate } = useUpdateCategory();
+  const budget = Number(category.monthly_budget) || null;
+  const save = (monthly_budget: string | null) =>
+    mutate({ id: category.id, category: { ...category, monthly_budget } });
+  return (
+    <div className="w-32 shrink-0">
+      <InlineNumber
+        value={budget}
+        label={`the monthly budget for ${category.name}`}
+        // Emptying it, or typing zero, takes the budget away again.
+        onSave={(next) => save(next > 0 ? next.toFixed(2) : null)}
+        onClear={() => save(null)}
+        className="hover:bg-background h-8 w-full text-right text-sm"
+      >
+        {budget ? (
+          <>
+            <Money value={budget} currency={currency} cents={budget % 1 !== 0} />
+            <span className="text-muted-foreground"> a month</span>
+          </>
+        ) : (
+          <span className="text-muted-foreground opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-60">
+            Add a budget
+          </span>
+        )}
+      </InlineNumber>
+    </div>
   );
 }

@@ -95,6 +95,7 @@ export const categoryRoutes = new Hono<AuthEnv>()
           color: body.color ?? "#64748b",
           icon: normalizedIcon,
           classification: body.classification ?? "expense",
+          monthly_budget: body.monthly_budget,
           created_at: new Date(),
           updated_at: new Date(),
         })
@@ -168,6 +169,8 @@ export const categoryRoutes = new Hono<AuthEnv>()
           color: body.color ?? existingCategory.color ?? "#64748b",
           icon: iconToSet,
           classification: body.classification ?? existingCategory.classification,
+          // Left out means unchanged; null takes it away.
+          monthly_budget: body.monthly_budget,
           updated_at: new Date(),
         })
         .where(and(eq(category.id, id), eq(category.user_id, user.id)))

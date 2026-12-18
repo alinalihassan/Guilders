@@ -33,6 +33,7 @@ The dashboard itself uses a Better Auth session cookie. Some clients also send `
 - `PATCH /api/transaction/bulk` — set the category, merchant or kind of several transactions.
 - `GET /api/insights/cash-flow?from=&to=` — income and spending by month, category and merchant.
 - `GET /api/insights/spending-pace?month=` — spending added up day by day, next to the month before.
+- `GET /api/insights/budgets?month=` — every category with a `monthly_budget` and what was spent in it, subcategories included.
 - `GET /api/market/search?q=` — find a stock, fund or coin by name, ticker or ISIN.
 - `GET /api/market/quote?symbol=&type=` — its price today.
 - `GET /api/insights/recurring` — bills, subscriptions and income that repeat.
