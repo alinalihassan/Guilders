@@ -165,7 +165,23 @@ export function LineChart({
 export function Sparkline({ values, className }: { values: number[]; className?: string }) {
   if (values.length < 2) return <svg className={className} aria-hidden />;
   const min = Math.min(...values);
-  const span = Math.max(...values) - min || 1;
+  const span = Math.max(...values) - min;
+  if (!span) {
+    return (
+      <svg className={className} aria-hidden>
+        <line
+          x1="0"
+          x2="100%"
+          y1="50%"
+          y2="50%"
+          className="stroke-border"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeDasharray="1 5"
+        />
+      </svg>
+    );
+  }
   const path = values
     .map((value, i) => {
       const px = (i / (values.length - 1)) * 100;

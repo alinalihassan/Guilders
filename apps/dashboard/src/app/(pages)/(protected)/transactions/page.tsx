@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { FileUp, ReceiptText, Search, Sparkles, Tag, X } from "lucide-react";
+import { ChevronDown, FileUp, Plus, ReceiptText, Search, Sparkles, Tag, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 
@@ -85,6 +85,7 @@ function TransactionsPage() {
           Import
         </Button>
         <Button size="sm" className="max-md:hidden" onClick={() => openAddTransaction({})}>
+          <Plus />
           Add transaction
         </Button>
       </PageHeader>
@@ -102,7 +103,15 @@ function TransactionsPage() {
         </EmptyState>
       ) : (
         <>
-          <FilterBar filters={filters} onChange={setFilters} reviewCount={reviewCount} />
+          <FilterBar
+            filters={filters}
+            onChange={setFilters}
+            onClear={() => {
+              selection.clear();
+              navigate({ search: {}, replace: true });
+            }}
+            reviewCount={reviewCount}
+          />
 
           <div className="text-muted-foreground flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-b py-3 text-sm">
             <Checkbox
@@ -271,102 +280,120 @@ function SearchBox({ value, onSearch }: { value: string; onSearch: (text: string
 function FilterBar({
   filters,
   onChange,
+  onClear,
   reviewCount,
 }: {
   filters: Filters;
   onChange: (next: Partial<Filters>) => void;
+  onClear: () => void;
   reviewCount: number;
 }) {
   const { data: accounts } = useAccounts();
   const { data: categories } = useCategories();
   const { data: merchants } = useMerchants();
-  const topLevel = accounts?.filter((account) => account.parent == null) ?? [];
+  const active = Object.values({ ...filters, to: undefined }).filter(Boolean).length;
+  // The ones worth choosing from, and the one chosen if that is inside another account.
+  const choices =
+    accounts?.filter((account) => account.parent == null || account.id === filters.account) ?? [];
+  const isGone = !!accounts && !choices.some((account) => account.id === filters.account);
   const category = categories?.find((item) => item.id === filters.category);
   const merchant = merchants?.find((item) => item.id === filters.merchant);
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       <SearchBox value={filters.q ?? ""} onSearch={(q) => onChange({ q: q || undefined })} />
-      <DateRangePicker
-        allowAll
-        value={{ from: filters.from, to: filters.to }}
-        onChange={({ from, to }) => onChange({ from, to })}
-      />
-      <CategoryPicker
-        value={filters.category}
-        onSelect={(next) => onChange({ category: next?.id })}
-      >
-        <Button variant="outline" size="sm" className={cn(category && "border-primary")}>
-          <Tag className="text-muted-foreground" />
-          {category?.name ?? "Category"}
-        </Button>
-      </CategoryPicker>
-      <Select
-        value={filters.type ?? ALL}
-        onValueChange={(value) =>
-          onChange({ type: value === ALL ? undefined : (value as Filters["type"]) })
-        }
-      >
-        <SelectTrigger
-          aria-label="Type"
-          className={cn("h-9 w-auto gap-2", filters.type && "border-primary")}
+      {/* One row to swipe through on a phone, part of the same row everywhere else. */}
+      <div className="flex gap-2 max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:[scrollbar-width:none] max-sm:overflow-x-auto max-sm:px-4 max-sm:py-0.5 sm:contents [&>*]:shrink-0">
+        <DateRangePicker
+          allowAll
+          value={{ from: filters.from, to: filters.to }}
+          onChange={({ from, to }) => onChange({ from, to })}
+        />
+        <CategoryPicker
+          value={filters.category}
+          onSelect={(next) => onChange({ category: next?.id })}
         >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ALL}>All types</SelectItem>
-          <SelectItem value="spending">Spending</SelectItem>
-          <SelectItem value="income">Income</SelectItem>
-          <SelectItem value="refund">Money back</SelectItem>
-          <SelectItem value="transfer">Transfers</SelectItem>
-        </SelectContent>
-      </Select>
-      {topLevel.length > 1 && (
+          <Button variant="outline" size="sm" className={cn(category && "border-primary")}>
+            <Tag className="text-muted-foreground" />
+            {category?.name ?? "All categories"}
+            <ChevronDown className="text-muted-foreground" />
+          </Button>
+        </CategoryPicker>
         <Select
-          value={filters.account ? String(filters.account) : ALL}
+          value={filters.type ?? ALL}
           onValueChange={(value) =>
-            onChange({ account: value === ALL ? undefined : Number(value) })
+            onChange({ type: value === ALL ? undefined : (value as Filters["type"]) })
           }
         >
           <SelectTrigger
-            aria-label="Account"
-            className={cn("h-9 w-auto max-w-44 gap-2", filters.account && "border-primary")}
+            aria-label="Type"
+            className={cn("h-9 w-auto gap-2 font-medium", filters.type && "border-primary")}
           >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All accounts</SelectItem>
-            {topLevel.map((account) => (
-              <SelectItem key={account.id} value={String(account.id)}>
-                {account.name}
-              </SelectItem>
-            ))}
+            <SelectItem value={ALL}>All types</SelectItem>
+            <SelectItem value="spending">Spending</SelectItem>
+            <SelectItem value="income">Income</SelectItem>
+            <SelectItem value="refund">Money back</SelectItem>
+            <SelectItem value="transfer">Transfers</SelectItem>
           </SelectContent>
         </Select>
-      )}
-      {merchant && (
-        <Button
-          variant="outline"
-          size="sm"
-          className="border-primary"
-          aria-label={`Stop filtering by ${merchant.name}`}
-          onClick={() => onChange({ merchant: undefined })}
-        >
-          {merchant.name}
-          <X className="text-muted-foreground" />
-        </Button>
-      )}
-      {(reviewCount > 0 || filters.review) && (
-        <Button
-          variant={filters.review ? "default" : "outline"}
-          size="sm"
-          aria-pressed={!!filters.review}
-          onClick={() => onChange({ review: filters.review ? undefined : true })}
-        >
-          To review
-          <span className="tabular-nums opacity-70">{reviewCount}</span>
-        </Button>
-      )}
+        {(choices.length > 1 || filters.account) && (
+          <Select
+            value={!filters.account ? ALL : isGone ? "" : String(filters.account)}
+            onValueChange={(value) =>
+              onChange({ account: value === ALL ? undefined : Number(value) })
+            }
+          >
+            <SelectTrigger
+              aria-label="Account"
+              className={cn(
+                "h-9 w-auto max-w-44 gap-2 font-medium",
+                filters.account && "border-primary",
+              )}
+            >
+              <SelectValue placeholder="Deleted account" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All accounts</SelectItem>
+              {choices.map((account) => (
+                <SelectItem key={account.id} value={String(account.id)}>
+                  {account.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        {merchant && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="border-primary"
+            aria-label={`Stop filtering by ${merchant.name}`}
+            onClick={() => onChange({ merchant: undefined })}
+          >
+            {merchant.name}
+            <X className="text-muted-foreground" />
+          </Button>
+        )}
+        {(reviewCount > 0 || filters.review) && (
+          <Button
+            variant={filters.review ? "default" : "outline"}
+            size="sm"
+            aria-pressed={!!filters.review}
+            onClick={() => onChange({ review: filters.review ? undefined : true })}
+          >
+            To review
+            <span className="tabular-nums opacity-70">{reviewCount}</span>
+          </Button>
+        )}
+        {active > 1 && (
+          <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onClear}>
+            Clear
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

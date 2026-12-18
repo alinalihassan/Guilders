@@ -14,14 +14,14 @@ export function SettingsPage({
 }) {
   return (
     <div className="space-y-6 pb-10">
-      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 md:pt-1.5">
-        <div className="min-w-0 flex-1 basis-64">
+      <div className="flex items-start justify-between gap-4 sm:gap-6 md:pt-1.5">
+        <div className="min-w-0 flex-1">
           <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
           {description && (
             <p className="text-muted-foreground mt-1 text-sm text-pretty">{description}</p>
           )}
         </div>
-        {action}
+        {action && <div className="shrink-0">{action}</div>}
       </div>
       {children}
     </div>

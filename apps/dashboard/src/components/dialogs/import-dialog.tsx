@@ -37,7 +37,9 @@ export function ImportDialog() {
     toast("Import undone");
   };
 
-  const everyday = accounts?.filter((account) => account.subtype === "depository") ?? [];
+  // Cash inside an investment account doesn't come with statements of its own.
+  const everyday =
+    accounts?.filter((account) => account.subtype === "depository" && account.parent == null) ?? [];
   const accountId =
     chosen ?? data?.accountId ?? (everyday.length === 1 ? everyday[0]!.id : undefined);
   const account = accounts?.find((item) => item.id === accountId);
@@ -68,6 +70,8 @@ export function ImportDialog() {
           </EmptyState>
         ) : (
           <StatementImport
+            key={data?.file ? `${data.file.name}-${data.file.lastModified}` : "choose"}
+            file={data?.file}
             accountId={account?.id}
             currency={account?.currency ?? "EUR"}
             onDone={({ imported, skipped, ids, changedBalance }) => {

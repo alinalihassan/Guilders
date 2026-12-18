@@ -35,7 +35,11 @@ function HomePage() {
             search={{ review: true }}
             className="text-attention hover:bg-muted focus-visible:ring-ring flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium outline-none focus-visible:ring-2"
           >
-            {reviewCount} {reviewCount === 1 ? "transaction needs" : "transactions need"} a category
+            {reviewCount.toLocaleString()}
+            <span className="-ml-0.5 sm:hidden">to review</span>
+            <span className="-ml-0.5 max-sm:hidden">
+              {reviewCount === 1 ? "transaction needs" : "transactions need"} a category
+            </span>
             <ArrowRight className="size-3.5" />
           </Link>
         )}

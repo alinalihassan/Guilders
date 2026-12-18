@@ -166,12 +166,7 @@ function Calendar({ items, currency }: { items: Item[]; currency: string }) {
   const byDay = Map.groupBy(entries, (entry) => entry.day);
   // Amounts are in the payment's own currency; the monthly figure has the converted one.
   const total = (paid: boolean) =>
-    entries
-      .filter((entry) => entry.paid === paid && entry.amount < 0)
-      .reduce((sum, { item, amount }) => {
-        const rate = item.monthly_amount ? item.monthly_converted / item.monthly_amount : 1;
-        return sum - amount * rate;
-      }, 0);
+    -sumOf(entries.filter((entry) => entry.paid === paid && entry.amount < 0));
   const paid = total(true);
   const left = total(false);
 
@@ -235,6 +230,7 @@ function Calendar({ items, currency }: { items: Item[]; currency: string }) {
           <CalendarDay
             key={day ?? `empty-${index}`}
             day={day}
+            currency={currency}
             entries={byDay.get(day ?? "") ?? []}
           />
         ))}
@@ -243,12 +239,27 @@ function Calendar({ items, currency }: { items: Item[]; currency: string }) {
   );
 }
 
+function sumOf(entries: Entry[]): number {
+  return entries.reduce((sum, { item, amount }) => {
+    const rate = item.monthly_amount ? item.monthly_converted / item.monthly_amount : 1;
+    return sum + amount * rate;
+  }, 0);
+}
+
 const SHOWN = 3;
 
-function CalendarDay({ day, entries }: { day: string | null; entries: Entry[] }) {
+function CalendarDay({
+  day,
+  entries,
+  currency,
+}: {
+  day: string | null;
+  entries: Entry[];
+  currency: string;
+}) {
   const { open } = useDialog("recurring");
   const [listOpen, setListOpen] = useState(false);
-  if (!day) return <div className="bg-muted/30 min-h-16 sm:min-h-[92px]" />;
+  if (!day) return <div className="bg-card min-h-16 sm:min-h-[92px]" />;
 
   const isToday = day === today();
   const isPast = day < today();
@@ -313,6 +324,15 @@ function CalendarDay({ day, entries }: { day: string | null; entries: Entry[] })
       >
         {Number(day.slice(8))}
       </span>
+      {entries.length > 0 && (
+        <Money
+          value={sumOf(entries)}
+          currency={currency}
+          cents="auto"
+          signed
+          className="text-muted-foreground pointer-events-none absolute top-2.5 right-2.5 text-xs max-lg:hidden"
+        />
+      )}
       <span className="pointer-events-none relative mt-1 flex flex-wrap gap-1">
         {entries.slice(0, SHOWN).map((entry) => (
           <Tooltip key={entry.item.key}>

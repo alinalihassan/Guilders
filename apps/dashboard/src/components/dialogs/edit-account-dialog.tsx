@@ -24,6 +24,7 @@ import {
   type AccountSubtype,
   accountSubtypeLabels,
   accountSubtypes,
+  canFollowHousePrices,
   walletAddress,
 } from "@/lib/account-types";
 import { formatUnits, shortAddress } from "@/lib/money";
@@ -129,7 +130,7 @@ function Details({ initial, onClose }: { initial: Account; onClose: () => void }
         </p>
 
         <div className="mt-6 grid gap-0.5">
-          {canFollowHomes && (isHouse || user?.country === "NL") && (
+          {canFollowHomes && (isHouse || canFollowHousePrices(user)) && (
             <InlineField label="Follows">
               <HouseRegionSelect
                 className={QUIET}

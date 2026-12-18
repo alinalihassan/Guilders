@@ -1,12 +1,11 @@
-import type { Currency } from "@guilders/api/types";
-import { zodResolver } from "@hookform/resolvers/zod";
+import type { UpdateUser } from "@guilders/api/types";
 import { useRouter } from "@tanstack/react-router";
 import { Download, Loader2 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useState } from "react";
 import { toast } from "sonner";
-import { z } from "zod";
 
+import { CurrencySelect } from "@/components/common/currency-select";
+import { Segmented } from "@/components/common/segmented";
 import { SettingsSubsection } from "@/components/settings/settings-subsection";
 import { ThemeSelector } from "@/components/settings/theme-selector";
 import {
@@ -21,16 +20,8 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Form,
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -44,87 +35,14 @@ import { authClient } from "@/lib/auth-client";
 import { countryCodeToFlag } from "@/lib/country-flag";
 import { clientEnv } from "@/lib/env";
 import { useCountries } from "@/lib/queries/useCountries";
-import { useCurrencies } from "@/lib/queries/useCurrencies";
-import { useGeo } from "@/lib/queries/useGeo";
 import { useDeleteAccount, useUpdateUserSettings, useUser } from "@/lib/queries/useUser";
 import { downloadFile } from "@/lib/utils";
-
-const accountFormSchema = z.object({
-  email: z.string().email(),
-  currency: z.string({
-    error: "Please select a currency.",
-  }),
-  timeFormat: z.enum(["12", "24"]),
-  country: z.string().optional(),
-});
-
-type AccountFormValues = z.infer<typeof accountFormSchema>;
-const customOrder = ["EUR", "GBP", "USD"];
 
 export function AccountForm() {
   const router = useRouter();
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
-  const [mounted, setMounted] = useState(false);
   const { mutateAsync: deleteAccount } = useDeleteAccount();
-
-  const { data: user, isLoading: isUserLoading, error: userError } = useUser();
-  const { mutateAsync: updateUserSettings } = useUpdateUserSettings();
-  const { data: geo } = useGeo();
-  const { data: countries, isLoading: isCountriesLoading, error: countriesError } = useCountries();
-
-  const {
-    data: currencies,
-    isLoading: isCurrenciesLoading,
-    error: currenciesError,
-  } = useCurrencies();
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const form = useForm<AccountFormValues>({
-    resolver: zodResolver(accountFormSchema),
-    defaultValues: {
-      email: user?.email ?? "",
-      currency: user?.currency ?? "",
-      timeFormat: (user?.timeFormat ?? "24") as "12" | "24",
-      country: user?.country ?? "",
-    },
-  });
-
-  useEffect(() => {
-    if (user?.email) {
-      form.reset(
-        {
-          email: user.email,
-          currency: user.currency,
-          timeFormat: (user.timeFormat ?? "24") as "12" | "24",
-          // Prefer saved country; only fall back to geo when unset
-          country: user.country ?? geo?.country ?? "",
-        },
-        {
-          keepDirtyValues: true,
-        },
-      );
-    }
-  }, [user, geo?.country, form]);
-
-  const sortedCurrencies = (() => {
-    if (!currencies) return [];
-
-    const orderedCurrencies = customOrder
-      .map((code) => currencies.find((c: Currency) => c.code === code))
-      .filter((c): c is NonNullable<typeof c> => c !== undefined);
-
-    const remainingCurrencies = currencies
-      .filter((c: Currency) => !customOrder.includes(c.code))
-      .toSorted((a: Currency, b: Currency) => a.code.localeCompare(b.code));
-
-    return [...orderedCurrencies, ...remainingCurrencies];
-  })();
-
-  const sortedCountries = (countries ?? []).toSorted((a, b) => a.name.localeCompare(b.name));
 
   const handleDeleteAccount = async () => {
     setIsDeletingAccount(true);
@@ -138,54 +56,6 @@ export function AccountForm() {
       setIsDeletingAccount(false);
     }
   };
-
-  const profileError = userError ?? currenciesError ?? countriesError;
-  const isProfileLoading = !mounted || isUserLoading || isCurrenciesLoading || isCountriesLoading;
-
-  async function onSubmit(data: AccountFormValues) {
-    try {
-      const isEmailChanged = data.email !== user?.email;
-      const isCurrencyChanged = data.currency !== user?.currency;
-      const isTimeFormatChanged = data.timeFormat !== (user?.timeFormat ?? "24");
-      const nextCountry = data.country || null;
-      const isCountryChanged = nextCountry !== (user?.country ?? null);
-
-      if (isCurrencyChanged || isTimeFormatChanged || isCountryChanged) {
-        await updateUserSettings({
-          ...(isCurrencyChanged && { currency: data.currency }),
-          ...(isTimeFormatChanged && { timeFormat: data.timeFormat }),
-          ...(isCountryChanged && { country: nextCountry }),
-        });
-      }
-
-      if (isEmailChanged) {
-        const { error } = await authClient.changeEmail({
-          newEmail: data.email,
-          callbackURL: `${clientEnv.VITE_DASHBOARD_URL}/settings/account`,
-        });
-
-        if (error) throw new Error(error.message || "Failed to request email change");
-      }
-
-      if (isEmailChanged && (isCurrencyChanged || isCountryChanged)) {
-        toast.success("Account updated", {
-          description: "Settings updated and email verification sent.",
-        });
-      } else if (isEmailChanged) {
-        toast.success("Email verification sent", {
-          description: "Please check your email for a verification link.",
-        });
-      } else {
-        toast.success("Account updated", {
-          description: "Your account has been updated successfully.",
-        });
-      }
-    } catch {
-      toast.error("Failed to update account", {
-        description: "Please try again.",
-      });
-    }
-  }
 
   async function handleDownloadData() {
     setIsExporting(true);
@@ -210,160 +80,10 @@ export function AccountForm() {
 
   return (
     <div className="space-y-6">
-      <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-          <SettingsSubsection title="Profile">
-            {profileError ? (
-              <p className="text-destructive text-sm">
-                {userError
-                  ? "Error loading user data. Please try again later."
-                  : "Error loading profile options. Please try again later."}
-              </p>
-            ) : null}
-            <div className="space-y-6">
-              <FormField
-                control={form.control}
-                name="email"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Email</FormLabel>
-                    <FormControl>
-                      {isProfileLoading ? (
-                        <Skeleton className="h-10 w-full" />
-                      ) : (
-                        <Input placeholder="Your email" {...field} />
-                      )}
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="country"
-                render={({ field }) => {
-                  const countryValue = field.value || "";
-                  return (
-                    <FormItem>
-                      <FormLabel>Country</FormLabel>
-                      {isProfileLoading ? (
-                        <Skeleton className="h-10 w-full" />
-                      ) : (
-                        <Select onValueChange={field.onChange} value={countryValue || undefined}>
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select country">
-                                {countryValue ? (
-                                  <span className="flex items-center gap-2">
-                                    <span aria-hidden>{countryCodeToFlag(countryValue)}</span>
-                                    <span>
-                                      {sortedCountries.find((c) => c.code === countryValue)?.name ??
-                                        countryValue}
-                                    </span>
-                                  </span>
-                                ) : null}
-                              </SelectValue>
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {sortedCountries.map((country) => (
-                              <SelectItem key={country.code} value={country.code}>
-                                <span className="flex items-center gap-2">
-                                  <span aria-hidden>{countryCodeToFlag(country.code)}</span>
-                                  <span>{country.name}</span>
-                                </span>
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      )}
-                      <FormMessage />
-                    </FormItem>
-                  );
-                }}
-              />
-              <FormField
-                control={form.control}
-                name="currency"
-                render={({ field }) => {
-                  // Use user.currency when form state not yet reset (avoids showing placeholder on first paint after load)
-                  const currencyValue = field.value || (user?.currency ?? "");
-                  return (
-                    <FormItem>
-                      <FormLabel>Currency</FormLabel>
-                      {isProfileLoading ? (
-                        <Skeleton className="h-10 w-full" />
-                      ) : (
-                        <Select onValueChange={field.onChange} value={currencyValue}>
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select currency" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {sortedCurrencies.map((currency) => (
-                              <SelectItem key={currency.code} value={currency.code}>
-                                {currency.code} - {currency.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      )}
-                      <FormDescription>
-                        Totals are shown in this currency. Accounts keep their own.
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  );
-                }}
-              />
-              <FormField
-                control={form.control}
-                name="timeFormat"
-                render={({ field }) => {
-                  const value = field.value || (user?.timeFormat ?? "24");
-                  return (
-                    <FormItem>
-                      <FormLabel>Time format</FormLabel>
-                      {isProfileLoading ? (
-                        <Skeleton className="h-10 w-48" />
-                      ) : (
-                        <Select onValueChange={field.onChange} value={value}>
-                          <FormControl>
-                            <SelectTrigger className="w-48">
-                              <SelectValue />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            <SelectItem value="12">12-hour (AM/PM)</SelectItem>
-                            <SelectItem value="24">24-hour</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      )}
-                      <FormMessage />
-                    </FormItem>
-                  );
-                }}
-              />
-              <Button
-                type="submit"
-                disabled={
-                  isProfileLoading ||
-                  !!profileError ||
-                  !form.formState.isDirty ||
-                  form.formState.isSubmitting
-                }
-              >
-                {form.formState.isSubmitting ? "Saving" : "Save"}
-              </Button>
-            </div>
-          </SettingsSubsection>
-
-          <SettingsSubsection title="Appearance">
-            <ThemeSelector />
-          </SettingsSubsection>
-        </form>
-      </Form>
+      <Profile />
+      <SettingsSubsection title="Appearance">
+        <ThemeSelector />
+      </SettingsSubsection>
 
       <SettingsSubsection
         title="Your data"
@@ -428,5 +148,125 @@ export function AccountForm() {
         </AlertDialog>
       </SettingsSubsection>
     </div>
+  );
+}
+
+function Profile() {
+  const { data: user, isError } = useUser();
+  const { data: countries } = useCountries();
+  const { mutate } = useUpdateUserSettings();
+  const save = (change: UpdateUser) =>
+    mutate(change, {
+      onSuccess: () => toast.success("Saved", { id: "profile" }),
+      onError: () => toast.error("That couldn't be saved", { description: "Please try again." }),
+    });
+
+  if (!user) {
+    return (
+      <SettingsSubsection title="Profile">
+        {isError ? (
+          <p className="text-destructive text-sm">Your profile couldn't be loaded.</p>
+        ) : (
+          <Skeleton className="h-72" />
+        )}
+      </SettingsSubsection>
+    );
+  }
+  const timeFormat = user.timeFormat === "12" ? "12" : "24";
+  return (
+    <SettingsSubsection title="Profile">
+      <div className="grid gap-6">
+        <Email key={user.email} current={user.email} />
+        <div className="grid gap-2">
+          <Label htmlFor="country">Country</Label>
+          <Select value={user.country ?? undefined} onValueChange={(country) => save({ country })}>
+            <SelectTrigger id="country">
+              <SelectValue placeholder="Choose your country" />
+            </SelectTrigger>
+            <SelectContent>
+              {(countries ?? [])
+                .toSorted((a, b) => a.name.localeCompare(b.name))
+                .map((country) => (
+                  <SelectItem key={country.code} value={country.code}>
+                    <span className="flex items-center gap-2">
+                      <span aria-hidden>{countryCodeToFlag(country.code)}</span>
+                      {country.name}
+                    </span>
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="currency">Currency</Label>
+          <CurrencySelect
+            id="currency"
+            value={user.currency}
+            onChange={(currency) => save({ currency })}
+            showName
+          />
+          <p className="text-muted-foreground text-sm">
+            Totals are shown in this currency. Accounts keep their own.
+          </p>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-sm font-medium">Time</span>
+          <Segmented
+            label="Time"
+            value={timeFormat}
+            onChange={(next: "12" | "24") => next !== timeFormat && save({ timeFormat: next })}
+            options={[
+              { value: "24", label: "18:30" },
+              { value: "12", label: "6:30 PM" },
+            ]}
+          />
+        </div>
+      </div>
+    </SettingsSubsection>
+  );
+}
+
+/** The address you sign in with. A new one only counts once its link is opened. */
+function Email({ current }: { current: string }) {
+  const [email, setEmail] = useState(current);
+  const [isSending, setIsSending] = useState(false);
+  const changed = email.trim() !== current;
+
+  return (
+    <form
+      className="grid gap-2"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        setIsSending(true);
+        const { error } = await authClient.changeEmail({
+          newEmail: email.trim(),
+          callbackURL: `${clientEnv.VITE_DASHBOARD_URL}/settings/account`,
+        });
+        setIsSending(false);
+        if (error) {
+          toast.error("Your email couldn't be changed", { description: error.message });
+        } else {
+          toast.success("Check your email", { description: "Open the link in it to confirm." });
+        }
+      }}
+    >
+      <Label htmlFor="email">Email</Label>
+      <div className="flex gap-2">
+        <Input
+          id="email"
+          type="email"
+          required
+          autoComplete="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          onKeyDown={(event) => event.key === "Escape" && setEmail(current)}
+        />
+        {changed && (
+          <Button type="submit" className="h-10" disabled={isSending}>
+            {isSending ? "Sending…" : "Change"}
+          </Button>
+        )}
+      </div>
+    </form>
   );
 }

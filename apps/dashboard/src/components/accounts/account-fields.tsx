@@ -4,7 +4,12 @@ import { createElement, useState } from "react";
 import { CurrencySelect } from "@/components/common/currency-select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { type AccountSubtype, accountSubtypeLabels, accountSubtypes } from "@/lib/account-types";
+import {
+  type AccountSubtype,
+  accountSubtypeLabels,
+  accountSubtypes,
+  canFollowHousePrices,
+} from "@/lib/account-types";
 import { parseAmount } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 
@@ -40,7 +45,9 @@ export function useNewAccount(defaultCurrency: string, country?: string | null) 
   const amount = value.trim() === "" ? 0 : parseAmount(value);
   // What can follow a price by itself. Homes only where there are open figures for them.
   const followable =
-    subtype === "crypto" || subtype === "stock" || (subtype === "property" && country === "NL");
+    subtype === "crypto" ||
+    subtype === "stock" ||
+    (subtype === "property" && canFollowHousePrices({ country, currency: defaultCurrency }));
   const holding = useNewHolding(defaultCurrency);
   const house = useNewHouse();
   // Something without a market price, such as shares in a private company.

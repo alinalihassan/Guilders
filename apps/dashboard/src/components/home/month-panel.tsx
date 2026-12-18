@@ -5,9 +5,13 @@ import { CategoryColorIcon } from "@/components/common/category-color-icon";
 import { Money } from "@/components/common/money";
 import { Panel } from "@/components/common/panel";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatMonth, monthRange, presetRange, today } from "@/lib/date-range";
+import { useDialog } from "@/hooks/useDialog";
+import { formatMonth, fromDay, monthRange, presetRange, today } from "@/lib/date-range";
 import { useCategories } from "@/lib/queries/useCategories";
 import { useCashFlow } from "@/lib/queries/useInsights";
+
+const MAX_QUIET_DAYS = 14;
+const daysSince = (day: string) => (Date.now() - fromDay(day).getTime()) / 86_400_000;
 
 /** Where this month stands. Falls back to the latest month that has transactions. */
 export function MonthPanel() {
@@ -16,6 +20,7 @@ export function MonthPanel() {
   const month = year.data?.months.findLast((item) => item.income || item.spending)?.month;
   const { data } = useCashFlow(month ? monthRange(month) : undefined);
   const { data: categories } = useCategories();
+  const { open: openImport } = useDialog("import");
 
   if (year.isLoading || (month && !data)) {
     return (
@@ -38,6 +43,8 @@ export function MonthPanel() {
   const top = data.spending_categories.filter((item) => item.amount > 0).slice(0, 5);
   const largest = top[0]?.amount ?? 1;
   const range = monthRange(month);
+  // The first days of a month are often still empty. A whole month without anything is not.
+  const isBehind = daysSince(monthRange(month).to) > MAX_QUIET_DAYS;
 
   return (
     <Panel
@@ -63,8 +70,14 @@ export function MonthPanel() {
         )}
       </p>
       <p className="text-muted-foreground mt-1 text-sm">
-        <Money value={data.income} currency={data.currency} cents="auto" /> in,{" "}
-        <Money value={data.spending} currency={data.currency} cents="auto" /> out
+        {data.income > 0 ? (
+          <>
+            <Money value={data.income} currency={data.currency} cents="auto" /> in
+          </>
+        ) : (
+          "Nothing came in"
+        )}
+        , <Money value={data.spending} currency={data.currency} cents="auto" /> out
       </p>
       <ul className="mt-5 grid gap-1">
         {top.map((item) => {
@@ -94,6 +107,18 @@ export function MonthPanel() {
           );
         })}
       </ul>
+      {isBehind && (
+        <p className="text-muted-foreground mt-4 border-t pt-4 text-sm">
+          There's nothing newer than {formatMonth(month)}.{" "}
+          <button
+            type="button"
+            onClick={() => openImport({})}
+            className="text-foreground focus-visible:ring-ring cursor-pointer rounded font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-2"
+          >
+            Import a newer statement
+          </button>
+        </p>
+      )}
     </Panel>
   );
 }

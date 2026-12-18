@@ -32,6 +32,8 @@ export type DialogState =
   | {
       type: "import";
       accountId?: number;
+      /** Already chosen, by dropping it on the page. */
+      file?: File;
     }
   | {
       type: "mfa";

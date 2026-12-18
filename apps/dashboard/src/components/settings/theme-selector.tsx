@@ -1,4 +1,3 @@
-import { Check, Minus } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -42,22 +41,10 @@ export function ThemeSelector() {
               alt={item.label}
               width={88}
               height={70}
-              className="border-input peer-[:focus-visible]:outline-ring/70 peer-data-[state=checked]:border-ring peer-data-[state=checked]:bg-accent relative cursor-pointer overflow-hidden rounded-lg border shadow-sm shadow-black/5 outline-offset-2 transition-colors peer-data-[disabled]:cursor-not-allowed peer-data-[disabled]:opacity-50 peer-[:focus-visible]:outline peer-[:focus-visible]:outline-2"
+              className="border-input peer-data-[state=checked]:ring-ring peer-[:focus-visible]:outline-ring/70 peer-data-[state=checked]:border-ring peer-data-[state=checked]:bg-accent relative cursor-pointer overflow-hidden rounded-lg border shadow-sm shadow-black/5 outline-offset-2 transition-colors peer-data-[disabled]:cursor-not-allowed peer-data-[disabled]:opacity-50 peer-data-[state=checked]:ring-1 peer-[:focus-visible]:outline peer-[:focus-visible]:outline-2"
             />
-            <span className="group peer-data-[state=unchecked]:text-muted-foreground/70 mt-2 flex items-center gap-1">
-              <Check
-                size={16}
-                strokeWidth={2}
-                className="peer-data-[state=unchecked]:group-[]:hidden"
-                aria-hidden="true"
-              />
-              <Minus
-                size={16}
-                strokeWidth={2}
-                className="peer-data-[state=checked]:group-[]:hidden"
-                aria-hidden="true"
-              />
-              <span className="text-xs font-medium">{item.label}</span>
+            <span className="peer-data-[state=unchecked]:text-muted-foreground mt-2 block text-center text-xs font-medium">
+              {item.label}
             </span>
           </label>
         ))}

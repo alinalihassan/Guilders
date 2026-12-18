@@ -3,6 +3,8 @@ import { type ComponentType, lazy, type LazyExoticComponent, Suspense, useEffect
 import { useStore } from "@/lib/store";
 import type { DialogState } from "@/lib/store/dialogStore";
 
+import { DropStatement } from "./drop-statement";
+
 /** Each dialog is downloaded the first time it opens. */
 const DIALOGS: Record<DialogState["type"], LazyExoticComponent<ComponentType>> = {
   command: lazy(() => import("./command-menu").then((m) => ({ default: m.CommandMenu }))),
@@ -50,7 +52,8 @@ export function Dialogs() {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [commandOpen, openDialog, closeDialog]);
 
-  return dialogs.map(({ type }) => {
+  const busy = dialogs.some((dialog) => dialog.isOpen);
+  const list = dialogs.map(({ type }) => {
     const Dialog = DIALOGS[type];
     return (
       <Suspense key={type} fallback={null}>
@@ -58,4 +61,10 @@ export function Dialogs() {
       </Suspense>
     );
   });
+  return (
+    <>
+      {!busy && <DropStatement />}
+      {list}
+    </>
+  );
 }

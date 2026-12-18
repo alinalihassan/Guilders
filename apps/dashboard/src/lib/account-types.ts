@@ -61,6 +61,14 @@ export function accountSource(account: {
     : accountSubtypeLabels[account.subtype as AccountSubtype];
 }
 
+/** House prices are only known for the Netherlands. Without a country, euros are enough to offer them. */
+export function canFollowHousePrices(user?: {
+  country?: string | null;
+  currency: string;
+}): boolean {
+  return user?.country ? user.country === "NL" : user?.currency === "EUR";
+}
+
 /** The public address behind an account that follows a crypto wallet. */
 export function walletAddress(account: { provider_account_id: string | null }): string | null {
   const reference = account.provider_account_id;

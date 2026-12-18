@@ -30,7 +30,11 @@ export function DateRangePicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button
+          variant="outline"
+          size="sm"
+          className={cn(allowAll && (value.from || value.to) && "border-primary")}
+        >
           <CalendarDays className="text-muted-foreground" />
           {label}
           <ChevronDown className="text-muted-foreground" />

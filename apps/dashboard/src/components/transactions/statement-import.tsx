@@ -1,5 +1,5 @@
 import { FileUp } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Money } from "@/components/common/money";
 import { Button } from "@/components/ui/button";
@@ -44,11 +44,14 @@ export type ImportResult = {
 export function StatementImport({
   accountId,
   currency,
+  file,
   onDone,
   children,
 }: {
   accountId: number | undefined;
   currency: string;
+  /** Read right away. */
+  file?: File;
   onDone: (result: ImportResult) => void;
   /** Shown above the file, such as an account picker. */
   children?: React.ReactNode;
@@ -61,23 +64,26 @@ export function StatementImport({
   const [dragging, setDragging] = useState(false);
   const { mutateAsync: importRows, isPending } = useImportTransactions();
 
-  const openFile = async (file: File | undefined) => {
+  const openFile = async (picked: File | undefined) => {
     setError(null);
-    if (!file) return;
-    if (file.size > MAX_BYTES) return setError("That file is over 10 MB. Try a shorter period.");
-    if (/\.(xlsx?|pdf|ofx|qif|zip)$/i.test(file.name)) {
+    if (!picked) return;
+    if (picked.size > MAX_BYTES) return setError("That file is over 10 MB. Try a shorter period.");
+    if (/\.(xlsx?|pdf|ofx|qif|zip)$/i.test(picked.name)) {
       return setError("That isn't a CSV file. Most banks offer CSV next to PDF and Excel.");
     }
-    const bytes = await file.arrayBuffer();
+    const bytes = await picked.arrayBuffer();
     let text = new TextDecoder("utf-8").decode(bytes);
     // Older bank exports aren't UTF-8 and would lose their accents.
     if (text.includes("\uFFFD")) text = new TextDecoder("windows-1252").decode(bytes);
     const table = parseCsv(text);
     if (!table.rows.length) return setError("We couldn't find any rows in that file.");
-    setStatement({ name: file.name, table });
+    setStatement({ name: picked.name, table });
     setMapping(detectColumns(table));
     setFlipSigns(false);
   };
+
+  const openFirst = useRef(() => openFile(file));
+  useEffect(() => void openFirst.current(), []);
 
   if (!statement || !mapping) {
     return (
