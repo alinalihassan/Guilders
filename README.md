@@ -46,13 +46,13 @@ Use the hosted version at [guilders.app](https://guilders.app) or self-host the 
 - **Bills and subscriptions** — Repeating payments are found in your history, with the next date and the monthly total
 - **Spending analysis** — Where money comes from and goes, by month, category and merchant, and day by day against last month
 - **Monthly budgets** — Give a category a budget and see what is left of it
-- **Free bank and broker connections** — European banks through your own free [Enable Banking](https://enablebanking.com) app, Trading 212 with an API key from its app, or your own [Lunch Flow](https://lunchflow.app) key
+- **Free bank and broker connections** — European banks through your own free [Enable Banking](https://enablebanking.com) app, and Trading 212 with an API key from its app. [Lunch Flow](https://lunchflow.app), a paid service, works with your own key too
 - **Market prices** — Add a stock, fund or coin by name, ticker or ISIN and its value is updated every hour
 - **Crypto wallets** — Paste a public Bitcoin, Ethereum or Solana address and its balance is followed
 - **Dutch house prices** — A home can follow the official price index of its province or city
 - **Manual accounts** — Track anything that doesn't have an API: cash, collectibles, real estate
 - **Categories, tags and rules** — Nested categories you can change, and rules that sort new transactions your way
-- **Multi-currency** — Native support for any ISO currency with automatic exchange rate updates
+- **Multi-currency** — Over 150 currencies, with exchange rates that update by themselves
 - **MCP server** — Let AI agents (Claude, Cursor, etc.) access or make changes to your financial data
 - **Open API** — Full REST API with OpenAPI docs, API key auth, and end-to-end type safety
 
