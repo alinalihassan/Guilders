@@ -19,6 +19,7 @@ import { categoryFromKeywords, findKnownMerchant } from "./known-merchants";
 import { applyRules, loadRules } from "./match-rules";
 import { isCopiedText, merchantNameFrom, merchantText } from "./merchant-name";
 import { parseDescription } from "./parse-description";
+import { tidyMerchants } from "./tidy-merchants";
 
 /** Names banks and earlier syncs used in place of the real merchant. */
 const PLACEHOLDER_MERCHANTS = new Set(["refund", "betaalverzoek", "tikkie", "payment request"]);
@@ -54,6 +55,8 @@ export async function enrichUserTransactions(
   db: Database,
   userId: string,
 ): Promise<EnrichmentResult> {
+  // First, so that everything below sees each shop once, under one name.
+  const moved = await tidyMerchants(db, userId);
   const [rows, categories, merchants, owner, links, rules] = await Promise.all([
     db
       .select({
@@ -95,7 +98,7 @@ export async function enrichUserTransactions(
     loadRules(db, userId, { enabledOnly: true }),
   ]);
 
-  const result: EnrichmentResult = { updated: 0, transfers: 0, refunds: 0, recategorized: 0 };
+  const result: EnrichmentResult = { updated: moved, transfers: 0, refunds: 0, recategorized: 0 };
   if (!rows.length) return result;
 
   const categoryById = new Map(categories.map((item) => [item.id, item]));
@@ -141,10 +144,10 @@ export async function enrichUserTransactions(
     .toSorted((a, b) => b.name.length - a.name.length)
     .map((item) => ({ id: item.id, match: wholeWord(item.name) }));
 
-  /** Whether what is filled in as the shop isn't one, so it has to be found again. */
   /** The merchant it has without its rule, which is what the rules get to see. */
   const ownMerchant = (row: (typeof rows)[number]) =>
     row.merchantByRule ? row.merchantBeforeRule : row.merchantId;
+  /** Whether what is filled in as the shop isn't one, so it has to be found again. */
   const hasPlaceholder = (row: (typeof rows)[number]) => {
     const id = ownMerchant(row);
     const name = id != null ? merchantById.get(id) : undefined;
@@ -200,13 +203,17 @@ export async function enrichUserTransactions(
     const known = findKnownMerchant(parsed.text);
     const mentioned = () => namedMerchants.find((item) => item.match.test(parsed.text))?.id ?? null;
 
-    // Someone paying you back through their own bank, with only a note such as "Uber Eats".
+    const isSalary = amount > 0 && SALARY.test(row.description);
+
+    // Someone paying you back through their own bank, with only a note such as "Uber Eats", or
+    // money from a shop that is filed where the shop's payments go. Wages are never that, also
+    // when the employer is a shop.
     if (
       kind === "standard" &&
       amount > 0 &&
       !isInvestmentIncome &&
-      // Once it is one it stays one, also when it has the category of the shop by then.
-      (isOther(had) || (row.kind === "refund" && isExpenseCategory(had))) &&
+      !isSalary &&
+      (isOther(had) || isExpenseCategory(had)) &&
       (known || mentioned())
     ) {
       kind = "refund";
@@ -290,10 +297,14 @@ export async function enrichUserTransactions(
 
     if (kind === "transfer") {
       useCategory(categoryIdByName.get("Transfers"), "known");
-    } else if (kind === "standard" && amount > 0 && SALARY.test(row.description)) {
-      if (isOther(categoryId)) useCategory(categoryIdByName.get("Salary"), "known");
+    } else if (kind === "standard" && isSalary) {
+      if (isOther(categoryId) || isExpenseCategory(categoryId)) {
+        useCategory(categoryIdByName.get("Salary"), "known");
+      }
     } else if (isInvestmentIncome) {
-      if (isOther(categoryId)) useCategory(categoryIdByName.get("Investments"), "known");
+      if (isOther(categoryId) || isExpenseCategory(categoryId)) {
+        useCategory(categoryIdByName.get("Investments"), "known");
+      }
     } else if (!isRuled) {
       const isSpending = amount < 0 || kind === "refund";
       const learned =

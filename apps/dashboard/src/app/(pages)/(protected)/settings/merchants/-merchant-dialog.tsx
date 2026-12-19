@@ -1,5 +1,6 @@
 import type { Merchant } from "@guilders/api/types";
-import { Loader2, Upload } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ArrowRight, Loader2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -17,7 +18,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useFiles } from "@/lib/queries/useFiles";
-import { useAddMerchant, useRemoveMerchant, useUpdateMerchant } from "@/lib/queries/useMerchants";
+import {
+  useAddMerchant,
+  useMerchants,
+  useRemoveMerchant,
+  useUpdateMerchant,
+} from "@/lib/queries/useMerchants";
 
 /** Add or change one merchant. Remount it (with `key`) for each merchant. */
 export function MerchantDialog({
@@ -38,6 +44,11 @@ export function MerchantDialog({
     entityId: merchant?.id ?? 0,
     onSuccess: (file) => setLogoUrl(getFileUrl(file.id)),
   });
+  const { data: merchants } = useMerchants();
+  const typed = name.trim().toLowerCase();
+  const same = merchants?.find(
+    (item) => item.id !== merchant?.id && item.name.toLowerCase() === typed,
+  );
   const isPending = add.isPending || update.isPending || isUploading;
 
   const save = () => {
@@ -108,8 +119,28 @@ export function MerchantDialog({
               maxLength={200}
               autoFocus={!merchant}
               required
+              aria-describedby={same ? "merchant-same" : undefined}
             />
+            {same && (
+              <p id="merchant-same" className="text-muted-foreground text-sm text-pretty">
+                {merchant
+                  ? `You already have ${same.name}. Saving moves all payments of ${merchant.name} there, and can’t be undone.`
+                  : `You already have ${same.name}.`}
+              </p>
+            )}
           </div>
+          {merchant && !!merchant.payments && (
+            <Button variant="outline" className="w-full min-w-0 justify-between" asChild>
+              <Link to="/transactions" search={{ merchant: merchant.id }}>
+                <span className="truncate">
+                  {merchant.payments === 1
+                    ? "See the payment"
+                    : `See all ${merchant.payments.toLocaleString()} payments`}
+                </span>
+                <ArrowRight />
+              </Link>
+            </Button>
+          )}
           <DialogFooter className="gap-2 sm:justify-between">
             {merchant ? (
               <ConfirmDialog
@@ -125,8 +156,8 @@ export function MerchantDialog({
             ) : (
               <span />
             )}
-            <Button type="submit" disabled={!name.trim() || isPending}>
-              {merchant ? "Save" : "Add merchant"}
+            <Button type="submit" disabled={!typed || isPending || (!merchant && !!same)}>
+              {!merchant ? "Add merchant" : same ? "Put together" : "Save"}
             </Button>
           </DialogFooter>
         </form>

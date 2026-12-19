@@ -6,14 +6,16 @@ import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
 import Hero from "../components/Hero.astro";
 import OpenSource from "../components/OpenSource.astro";
+import Preview from "../components/Preview.astro";
 import Ticker from "../components/Ticker.astro";
 import Layout from "../layouts/Layout.astro";
 ---
 
-<Layout title="Guilders">
+<Layout title="Guilders: your money, tracked">
   <Header />
-  <main>
+  <main id="main">
     <Hero />
+    <Preview />
     <Ticker />
     <Features />
     <Assistant />

@@ -1,8 +1,8 @@
 ---
-import { DASHBOARD_URL } from "../config";
+import { DASHBOARD_URL, GITHUB_URL } from "../config";
 ---
 
-<section class="border-line border-b-3 px-5 pt-20 pb-20 md:px-8 md:pt-28 md:pb-28">
+<section class="border-line border-b-3 px-5 pt-14 pb-12 md:px-8 md:pt-16 md:pb-14">
   <h1 class="font-display text-massive text-fg leading-[0.9] font-black tracking-tight uppercase">
     Your
     <br />
@@ -10,7 +10,7 @@ import { DASHBOARD_URL } from "../config";
     <br />
     tracked
   </h1>
-  <div class="mt-14 flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
+  <div class="mt-10 flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
     <div class="max-w-md">
       <p class="text-dim leading-relaxed">
         Open-source personal finance platform. Bank accounts, investments, crypto, property — one
@@ -18,11 +18,21 @@ import { DASHBOARD_URL } from "../config";
       </p>
       <p class="text-dim mt-3 leading-relaxed">No tracking. No lock-in. No bullshit.</p>
     </div>
-    <a
-      href={DASHBOARD_URL}
-      class="border-gold text-gold hover:bg-gold hover:text-bg inline-block shrink-0 border-3 bg-transparent px-8 py-3 text-[11px] font-bold tracking-[0.25em] uppercase transition-colors duration-100 hover:no-underline"
-    >
-      Open dashboard →
-    </a>
+    <div class="flex shrink-0 flex-wrap gap-4">
+      <a
+        href={DASHBOARD_URL}
+        class="border-fg bg-fg text-bg hover:text-fg inline-block border-3 px-8 py-3 text-[11px] font-bold tracking-[0.2em] uppercase transition-colors duration-100 hover:bg-transparent hover:no-underline"
+      >
+        Open dashboard →
+      </a>
+      <a
+        href={GITHUB_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="border-line text-dim hover:border-fg hover:text-fg inline-block border-3 px-8 py-3 text-[11px] font-bold tracking-[0.2em] uppercase transition-colors duration-100 hover:no-underline"
+      >
+        Self-host →
+      </a>
+    </div>
   </div>
 </section>

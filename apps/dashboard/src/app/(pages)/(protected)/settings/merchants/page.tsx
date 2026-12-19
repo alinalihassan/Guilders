@@ -6,6 +6,7 @@ import { useState } from "react";
 import { EmptyState, ErrorState } from "@/components/common/empty-state";
 import { MerchantLogo } from "@/components/common/merchant-logo";
 import { Panel } from "@/components/common/panel";
+import { Segmented } from "@/components/common/segmented";
 import { SettingsPage } from "@/components/settings/settings-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,17 +26,19 @@ function MerchantsPage() {
   const { data: merchants = [], isLoading, isError, refetch } = useMerchants();
   const [search, setSearch] = useState("");
   const [shown, setShown] = useState(PAGE);
+  const [order, setOrder] = useState<"payments" | "name">("payments");
   const [editing, setEditing] = useState<Merchant | "new" | null>(null);
 
   const term = search.trim().toLowerCase();
-  const matches = term
-    ? merchants.filter((item) => item.name.toLowerCase().includes(term))
-    : merchants;
+  const matches = merchants
+    .filter((item) => item.name.toLowerCase().includes(term))
+    // The API sorts by name already.
+    .toSorted((a, b) => (order === "name" ? 0 : (b.payments ?? 0) - (a.payments ?? 0)));
 
   return (
     <SettingsPage
       title="Merchants"
-      description="Shops and companies found in your transactions. Rename one here and it changes everywhere."
+      description="Shops and companies found in your transactions. Rename one and it changes everywhere; give two the same name to put them together."
       action={
         <Button size="sm" onClick={() => setEditing("new")}>
           <Plus />
@@ -55,18 +58,29 @@ function MerchantsPage() {
         />
       ) : (
         <Panel>
-          <div className="relative mb-3">
-            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-            <Input
-              type="search"
-              aria-label="Search merchants"
-              placeholder={`Search ${merchants.length} merchants`}
-              className="pl-9"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setShown(PAGE);
-              }}
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <div className="relative min-w-48 flex-1">
+              <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+              <Input
+                type="search"
+                aria-label="Search merchants"
+                placeholder={`Search ${merchants.length} merchants`}
+                className="pl-9"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setShown(PAGE);
+                }}
+              />
+            </div>
+            <Segmented
+              label="Order"
+              value={order}
+              onChange={setOrder}
+              options={[
+                { value: "payments", label: "Most used" },
+                { value: "name", label: "A–Z" },
+              ]}
             />
           </div>
           {matches.length === 0 && (
@@ -84,6 +98,11 @@ function MerchantsPage() {
                 >
                   <MerchantLogo name={item.name} logoUrl={item.logo_url} />
                   <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
+                  <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+                    {item.payments
+                      ? `${item.payments.toLocaleString()} ${item.payments === 1 ? "payment" : "payments"}`
+                      : "Not used"}
+                  </span>
                   <ChevronRight
                     aria-hidden
                     className="text-muted-foreground size-4 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"

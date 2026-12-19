@@ -7,14 +7,12 @@ import { parseProviderTimestamp } from "../../src/lib/provider-timestamp";
 
 describe("enrich transaction", () => {
   it("strips processor noise without inventing brand names", () => {
-    expect(normalizeMerchantName("UBER   * EATS PENDING")).toBe("Uber * Eats");
+    expect(normalizeMerchantName("UBER   * EATS PENDING")).toBe("Uber Eats");
     expect(normalizeMerchantName("APPLE.COM/BILL")).toBe("Apple");
     expect(normalizeMerchantName("Albert Heijn 1106")).toBe("Albert Heijn");
-    expect(normalizeMerchantName("Q-Park Operations Holding BV via Mollie")).toBe(
-      "Q-Park Operations Holding Bv",
-    );
+    expect(normalizeMerchantName("Q-Park Operations Holding BV via Mollie")).toBe("Q-Park");
     expect(normalizeMerchantName("SumUp  *PARK AMSTERDAM")).toBe("Park Amsterdam");
-    expect(normalizeMerchantName("PayPal (Europe) SCA")).toBe("Paypal (Europe) Sca");
+    expect(normalizeMerchantName("PayPal (Europe) SCA")).toBe("PayPal");
     expect(normalizeMerchantName("PAYPAL *CORNER SHOP")).toBe("Corner Shop");
     expect(normalizeMerchantName("transaction")).toBeNull();
     expect(normalizeMerchantName("E.LECLERC")).toBe("E.Leclerc");

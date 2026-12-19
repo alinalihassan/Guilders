@@ -14,14 +14,15 @@ export function SettingsPage({
 }) {
   return (
     <div className="space-y-6 pb-10">
-      <div className="flex items-start justify-between gap-4 sm:gap-6 md:pt-1.5">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-          {description && (
-            <p className="text-muted-foreground mt-1 text-sm text-pretty">{description}</p>
-          )}
-        </div>
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 md:pt-1.5">
+        {/* On a phone the button sits next to the title, and the text gets the whole width. */}
+        <h2 className="min-w-0 flex-1 text-lg font-semibold tracking-tight">{title}</h2>
         {action && <div className="shrink-0">{action}</div>}
+        {description && (
+          <p className="text-muted-foreground -mt-2 basis-full text-sm text-pretty sm:max-w-[52ch]">
+            {description}
+          </p>
+        )}
       </div>
       {children}
     </div>

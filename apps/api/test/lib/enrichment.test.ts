@@ -7,6 +7,7 @@ import { merchantNameFrom, merchantText } from "../../src/lib/enrichment/merchan
 import { parseDescription } from "../../src/lib/enrichment/parse-description";
 import { looksPersonal } from "../../src/lib/enrichment/personal-name";
 import { detectRecurring, nextDate } from "../../src/lib/enrichment/recurring";
+import { tidyMerchantName } from "../../src/lib/enrichment/tidy-name";
 
 const classify = (description: string, amount: number, extra = {}) =>
   classifyKind({
@@ -77,7 +78,7 @@ describe("merchantNameFrom", () => {
     ["PRIMERA 3312", "Primera"],
     ["HEMA EV034", "HEMA"],
     ["Vesteda Woningbeheer huur", "Vesteda Woningbeheer"],
-    ["Salaris Acme Software BV", "Acme Software BV"],
+    ["Salaris Acme Software BV", "Acme Software"],
     ["www.kiosk.nl*83729", "kiosk.nl"],
   ])("%s becomes %s", (text, name) => {
     expect(merchantNameFrom(text)).toBe(name);
@@ -86,6 +87,33 @@ describe("merchantNameFrom", () => {
   it("ignores references and long notes", () => {
     expect(merchantNameFrom("8837261 99120")).toBeNull();
     expect(merchantNameFrom("thanks for the lovely evening we had last week")).toBeNull();
+  });
+});
+
+describe("tidyMerchantName", () => {
+  it.each([
+    [".Uber.Com", "Uber"],
+    ["Uber *Trip", "Uber"],
+    ["Uber * Eats", "Uber Eats"],
+    ["Github, Inc.", "GitHub"],
+    ["Mcdonald'S Spaklerweg", "McDonald's"],
+    ["Renato'S Pizzeria", "Renato's Pizzeria"],
+    ["Total Nn001614 Amsterd", "Total Amsterd"],
+    ["Corner Shop B.V. Via Stichting Mollie Payments", "Corner Shop"],
+    ["Nyx*Vendingwork", "Vendingwork"],
+    ["Google *Google One", "Google One"],
+    ["(Europe) Sarl Et Cie Sca, Lc1420d841", "PayPal"],
+    ["Asr Ikz Zorg", "a.s.r."],
+    // Nothing to tidy.
+    ["650 Industries", "650 Industries"],
+    ["E.Leclerc", "E.Leclerc"],
+    ["a.s.r.", "a.s.r."],
+    ["Kevin Baker BV", "Kevin Baker BV"],
+    ["Booking.Com Campus", "Booking.Com Campus"],
+    ["Parking At Shell", "Parking At Shell"],
+  ])("%s becomes %s", (raw, name) => {
+    expect(tidyMerchantName(raw)).toBe(name);
+    expect(tidyMerchantName(name)).toBe(name);
   });
 });
 
@@ -164,6 +192,19 @@ describe("detectRecurring", () => {
     const rows = months.flatMap((month) => [pay(`${month}-03`, -2.99), pay(`${month}-17`, -9.99)]);
     const found = detectRecurring(rows, "2026-05-25");
     expect(found.map((item) => item.amount).toSorted()).toEqual([-2.99, -9.99]);
+  });
+
+  it("follows a bill whose price creeps up next to another from the same company", () => {
+    const year = Array.from({ length: 9 }, (_, i) => `2026-0${i + 1}`);
+    const rows = year.flatMap((month, i) => [
+      pay(`${month}-08`, i < 5 ? -52.5 : -54.23),
+      pay(`${month}-25`, [-25, -25, -25, -26, -26, -26, -27.4, -27.1, -27.1][i]!),
+    ]);
+    const found = detectRecurring(rows, "2026-09-26");
+    expect(found.map((item) => [item.cadence, item.occurrences])).toEqual([
+      ["monthly", 9],
+      ["monthly", 9],
+    ]);
   });
 
   it("doesn't mistake groceries of similar size for a subscription", () => {

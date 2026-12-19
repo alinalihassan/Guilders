@@ -160,7 +160,7 @@ function Headline({
           "Nothing came in and "
         )}
         <Money value={data.spending} currency={data.currency} cents="auto" /> went out.
-        {compare && data.previous_spending > 0 && (
+        {compare && data.previous_complete && data.previous_spending > 0 && (
           <>
             {" "}
             Spending is{" "}
@@ -192,7 +192,9 @@ function Categories({
   const total = show === "spending" ? data.spending : data.income;
   const rows = buckets.filter((item) => Math.abs(item.amount) >= 0.005);
   const largest = Math.max(1, ...rows.map((item) => item.amount));
-  const hasPrevious = (show === "spending" ? data.previous_spending : data.previous_income) > 0;
+  const hasPrevious =
+    data.previous_complete &&
+    (show === "spending" ? data.previous_spending : data.previous_income) > 0;
 
   return (
     <Panel

@@ -11,7 +11,7 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { AccountIcon } from "@/components/accounts/account-icon";
 import { BalancePanel } from "@/components/accounts/balance-panel";
@@ -55,6 +55,10 @@ function AccountPage() {
   const { id } = Route.useParams();
   const accountId = /^\d+$/.test(id) ? Number(id) : 0;
   const { data: account, isLoading } = useAccount(accountId);
+  const name = account?.name;
+  useEffect(() => {
+    if (name) document.title = `${name} · Guilders`;
+  }, [name]);
 
   if (isLoading) {
     return (

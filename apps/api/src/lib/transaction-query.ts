@@ -1,4 +1,17 @@
-import { and, desc, eq, gte, ilike, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNull,
+  lt,
+  min,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { account } from "../db/schema/accounts";
 import { category } from "../db/schema/categories";
@@ -203,7 +216,7 @@ export async function getCashFlow(
   to: string,
 ) {
   const previous = previousPeriod(from, to);
-  const [rows, convert] = await Promise.all([
+  const [rows, convert, [first]] = await Promise.all([
     db
       .select({
         month: sql<string>`to_char(${transaction.timestamp} at time zone 'UTC', 'YYYY-MM')`,
@@ -241,6 +254,11 @@ export async function getCashFlow(
         transaction.currency,
       ),
     loadConverter(db, userId, userCurrency),
+    db
+      .select({ at: min(transaction.timestamp) })
+      .from(transaction)
+      .innerJoin(account, eq(transaction.account_id, account.id))
+      .where(eq(account.user_id, userId)),
   ]);
 
   const months = new Map<string, { month: string; income: number; spending: number }>();
@@ -299,6 +317,8 @@ export async function getCashFlow(
     to,
     currency: userCurrency,
     ...totals,
+    // Nobody has a payment every day, so a first one within the first week counts.
+    previous_complete: first?.at != null && first.at < parseUtcDate(addUtcDays(previous.from, 7)),
     months: [...months.values()],
     spending_categories: ranked(spendingByCategory),
     income_categories: ranked(incomeByCategory),

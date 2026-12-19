@@ -1,5 +1,6 @@
 import type { ParsedDescription } from "./parse-description";
 import { looksPersonal } from "./personal-name";
+import { tidyMerchantName } from "./tidy-name";
 
 /** Words that describe the payment, not who it was with. */
 const PAYMENT_WORDS =
@@ -23,7 +24,7 @@ export function merchantNameFrom(text: string): string | null {
     .replace(/^[\s,.:-]+|[\s,.:-]+$/g, "");
   const letters = name.replace(/[^\p{L}]/gu, "");
   if (letters.length < 3 || name.length > 60 || name.split(" ").length > 6) return null;
-  return isShouting(name) ? titleCase(name) : name;
+  return tidyMerchantName(isShouting(name) ? titleCase(name) : name);
 }
 
 function isShouting(name: string): boolean {

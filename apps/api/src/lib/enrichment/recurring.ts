@@ -29,6 +29,8 @@ export type RecurringPayment = {
 
 const DAY = 86_400_000;
 const HISTORY = 24;
+/** Fewer payments with changing prices look monthly by chance. */
+const DRIFT_MIN = 6;
 const CADENCES: { cadence: Cadence; days: number; slack: number; min: number; perMonth: number }[] =
   [
     { cadence: "weekly", days: 7, slack: 1, min: 5, perMonth: 52 / 12 },
@@ -62,15 +64,26 @@ export function detectRecurring(rows: RecurringInput[], today: string): Recurrin
       found.push(whole);
       continue;
     }
-    for (const cluster of clusterByAmount(group)) {
+    // A bill whose price creeps up over the years, next to another one from the same company.
+    const rest: RecurringInput[] = [];
+    for (const cluster of clusterByDrift(group)) {
+      const match =
+        cluster.length >= DRIFT_MIN ? schedule(keyOf(key, cluster), cluster, asOf, today) : null;
+      if (match?.cadence === "monthly") found.push(match);
+      else rest.push(...cluster);
+    }
+    for (const cluster of clusterByAmount(rest)) {
       if (!hasFixedPrice(cluster)) continue;
-      const price = Math.round(Math.abs(median(cluster.map((row) => row.amount))));
-      const match = schedule(`${key}:${price}`, cluster, asOf, today);
+      const match = schedule(keyOf(key, cluster), cluster, asOf, today);
       // Among many payments to one merchant, two alike a year apart are chance, not a plan.
       if (match && (match.cadence !== "yearly" || match.occurrences > 2)) found.push(match);
     }
   }
   return found.toSorted((a, b) => a.next_date.localeCompare(b.next_date));
+}
+
+function keyOf(key: string, cluster: RecurringInput[]): string {
+  return `${key}:${Math.round(Math.abs(median(cluster.map((row) => row.amount))))}`;
 }
 
 function schedule(
@@ -131,6 +144,26 @@ function clusterByAmount(group: RecurringInput[]): RecurringInput[][] {
     const current = clusters.at(-1);
     const start = current?.[0];
     if (current && start && Math.abs(row.amount) <= Math.abs(start.amount) * 1.05) {
+      current.push(row);
+    } else {
+      clusters.push([row]);
+    }
+  }
+  return clusters;
+}
+
+/** Groups payments that each differ little from the next, and together no more than a quarter. */
+function clusterByDrift(group: RecurringInput[]): RecurringInput[][] {
+  const sorted = group.toSorted((a, b) => Math.abs(a.amount) - Math.abs(b.amount));
+  const clusters: RecurringInput[][] = [];
+  for (const row of sorted) {
+    const current = clusters.at(-1);
+    const size = Math.abs(row.amount);
+    if (
+      current &&
+      size <= Math.abs(current.at(-1)!.amount) * 1.1 &&
+      size <= Math.abs(current[0]!.amount) * 1.25
+    ) {
       current.push(row);
     } else {
       clusters.push([row]);

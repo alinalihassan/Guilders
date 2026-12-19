@@ -32,6 +32,9 @@ const cashFlowSchema = z.object({
   spending: z.number(),
   previous_income: z.number(),
   previous_spending: z.number(),
+  previous_complete: z
+    .boolean()
+    .describe("False when the data starts later than the period before, so comparing says little"),
   months: z.array(z.object({ month: z.string(), income: z.number(), spending: z.number() })),
   spending_categories: z.array(bucketSchema),
   income_categories: z.array(bucketSchema),

@@ -27,7 +27,10 @@ export function RecurringLogo({
       className={className}
       fallback={
         category && (
-          <CategoryColorIcon category={category} className={cn("size-8 p-[22%]", className)} />
+          <CategoryColorIcon
+            category={category}
+            className={cn("size-8 p-0 [&>svg]:size-[56%]", className)}
+          />
         )
       }
     />

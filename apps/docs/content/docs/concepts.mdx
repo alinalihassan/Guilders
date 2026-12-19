@@ -37,7 +37,7 @@ Guilders writes down every balance once a day, from the day you add an account. 
 
 Each time transactions are added, Guilders works out what it can:
 
-- `merchant_id`: the shop or company behind the payment.
+- `merchant_id`: the shop or company behind the payment. Banks spell one shop in many ways, such as `.Uber.Com` and `Uber *Trip`, so the spellings are put together under the name people know. A name you typed is never changed. Giving a merchant the name of another one (`PUT /api/merchant/{id}`) puts the two together.
 - `category_id`: from your rules first, then your earlier choices for the same merchant, then a built-in list of brands and keywords, and last a model. `category_source` tells you which one decided.
 - `kind`: `standard`, `transfer` (money moved between your own accounts) or `refund`. Transfers never count as income or spending, and refunds lower spending in their category.
 

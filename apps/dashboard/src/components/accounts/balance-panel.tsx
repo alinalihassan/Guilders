@@ -67,7 +67,11 @@ export function BalancePanel({
                 ) : (
                   <>
                     <Money value={change} currency={currency} signed className="font-medium" />
-                    {first != null && first > 0 && ` (${formatPercent(change / first)})`}
+                    {/* Coming from next to nothing, a percentage only says that it was next to nothing. */}
+                    {first != null &&
+                      first > 0 &&
+                      change / first < 10 &&
+                      ` (${formatPercent(change / first)})`}
                   </>
                 )}{" "}
                 over the {period === "YTD" ? "year to date" : periodPastLabel(period)}

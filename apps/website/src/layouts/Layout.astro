@@ -11,7 +11,9 @@ const {
   title,
   description = "Open-source, self-hostable personal finance platform. Track everything — bank accounts, investments, crypto, property — in one place.",
 } = Astro.props;
-const canonical = new URL(Astro.url.pathname, Astro.site ?? "https://guilders.app");
+const site = Astro.site ?? "https://guilders.app";
+const canonical = new URL(Astro.url.pathname, site);
+const image = new URL("/assets/preview/share.png", site);
 ---
 
 <!doctype html>
@@ -21,10 +23,21 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? "https://guilders.ap
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical.toString()} />
-    <link rel="icon" type="image/svg+xml" href="/favicon.ico" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/svg+xml" href="/assets/logo/logo.svg" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonical.toString()} />
+    <meta property="og:site_name" content="Guilders" />
+    <meta property="og:image" content={image.toString()} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Guilders: your money, tracked" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -34,6 +47,12 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? "https://guilders.ap
     <title>{title}</title>
   </head>
   <body class="noise">
+    <a
+      href="#main"
+      class="bg-fg text-bg sr-only z-[10000] px-4 py-3 text-xs font-bold focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+    >
+      Skip to the content
+    </a>
     <slot />
   </body>
 </html>
