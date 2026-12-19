@@ -19,9 +19,10 @@ export function SettingsPage({
         <h2 className="min-w-0 flex-1 text-lg font-semibold tracking-tight">{title}</h2>
         {action && <div className="shrink-0">{action}</div>}
         {description && (
-          <p className="text-muted-foreground -mt-2 basis-full text-sm text-pretty sm:max-w-[52ch]">
-            {description}
-          </p>
+          // The width limit is on the text inside. On this row it would let it move up beside the title.
+          <div className="text-muted-foreground -mt-2 basis-full text-sm text-pretty">
+            <p className="sm:max-w-[52ch]">{description}</p>
+          </div>
         )}
       </div>
       {children}

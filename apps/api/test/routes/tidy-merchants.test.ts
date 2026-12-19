@@ -31,7 +31,11 @@ describe("Names banks make up", () => {
       }
     ).items;
   /** As a sync of an earlier version left it. */
-  const add = async (name: string, descriptions: string[], extra: { reviewed_at?: Date } = {}) => {
+  const add = async (
+    name: string,
+    descriptions: string[],
+    extra: Partial<typeof transaction.$inferInsert> = {},
+  ) => {
     const db = createDb();
     const [shop] = await db.insert(merchant).values({ user_id: userId, name }).returning();
     await db.insert(transaction).values(
@@ -80,6 +84,16 @@ describe("Names banks make up", () => {
       );
     expect(kept?.status).toBe("confirmed");
     expect((await enrich()).updated).toBe(0);
+  });
+
+  it("lets the model try again once a name is readable", async () => {
+    const asked = await add("Nyx*Quibblemonk", ["NYX*QUIBBLEMONK"], { category_source: "ai" });
+    const same = await add("Zorblat", ["ZORBLAT"], { category_source: "ai" });
+    await enrich();
+    const rows = await createDb().select().from(transaction);
+    const source = (id: number) => rows.find((row) => row.merchant_id === id)?.category_source;
+    expect(source(asked)).toBeNull();
+    expect(source(same)).toBe("ai");
   });
 
   it("leaves names the user typed and payments they reviewed alone", async () => {

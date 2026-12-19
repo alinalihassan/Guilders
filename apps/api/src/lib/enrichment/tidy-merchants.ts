@@ -61,6 +61,7 @@ export async function tidyMerchants(db: Database, userId: string): Promise<numbe
   };
 
   const byName = new Map(merchants.map((item) => [item.name.toLowerCase(), item]));
+  const renamed = new Set<number>();
   let moved = 0;
   // The spelling with the most payments keeps its place, and the others join it.
   const ours = messy
@@ -72,9 +73,25 @@ export async function tidyMerchants(db: Database, userId: string): Promise<numbe
     if (!same || same.id === item.id) {
       await db.update(merchant).set({ name }).where(eq(merchant.id, item.id));
       byName.set(name.toLowerCase(), { ...item, name });
+      renamed.add(item.id);
       continue;
     }
     moved += await mergeMerchants(db, userId, item.id, same.id);
+    renamed.add(same.id);
+  }
+  // The model gave up on the bank's spelling. It may know the name people use.
+  if (renamed.size) {
+    await db
+      .update(transaction)
+      .set({ category_source: null })
+      .where(
+        and(
+          inArray(transaction.merchant_id, [...renamed]),
+          eq(transaction.category_source, "ai"),
+          isNull(transaction.category_id),
+          isNull(transaction.reviewed_at),
+        ),
+      );
   }
   return moved;
 }

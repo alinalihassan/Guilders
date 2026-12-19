@@ -10,7 +10,7 @@ const PASSED_ON = /\s+via\s+\S.*$/i;
 const REFERENCE = /(^|\s)(?=\S*\d\S*\d\S*\d)(?:\d{4,}|(?=\S*\p{L})[\p{L}\d]{5,})(?=\s|$)/gu;
 /** Terminals and web shops that put their own name in front: "Nyx*Vending", "Zettle_*Uptown". */
 const TERMINAL =
-  /^(?:pay(?:\.nl)?|zettle_?|nyx|mol|sq|sp|mpy|opn|wl|cm\.?|tst|int|bng|eb|tm|lemsqzy|paddle\.net)\s*\*\s*(?=\S{3})/i;
+  /^(?:pay(?:\.nl)?|zettle_?|nyx|mol|sq|sp|mpy|opn|wl|cm\.?|tst|int|bng|eb|tm|lemsqzy|paddle\.net)\s*\*\s*(?=\S{3})|^(?:pp_|sp\s)(?=\S{3})/i;
 const RESELLER = /^google\s*(?:\*\s*|(?=youtube))/i;
 /** What is left of "PayPal (Europe) Sarl et Cie SCA" once PayPal is taken for a terminal. */
 const PAYPAL = /^(?:paypal\s*)?\(europe\)/i;
