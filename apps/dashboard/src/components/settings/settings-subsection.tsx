@@ -1,27 +1,19 @@
-import { cn } from "@/lib/utils";
+import { Panel } from "@/components/common/panel";
 
 interface SettingsSubsectionProps {
-  title?: string;
+  title: string;
   description?: string;
-  variant?: "default" | "danger";
   children: React.ReactNode;
 }
 
-export function SettingsSubsection({
-  title,
-  description,
-  variant = "default",
-  children,
-}: SettingsSubsectionProps) {
+export function SettingsSubsection({ title, description, children }: SettingsSubsectionProps) {
   return (
-    <div className="space-y-4">
-      {title && (
-        <h2 className={cn("text-lg font-semibold", variant === "danger" && "text-destructive")}>
-          {title}
-        </h2>
+    <Panel>
+      <h3 className="font-semibold tracking-tight">{title}</h3>
+      {description && (
+        <p className="text-muted-foreground mt-1 text-sm text-pretty">{description}</p>
       )}
-      {description && <p className="text-sm text-muted-foreground">{description}</p>}
-      {children}
-    </div>
+      <div className="mt-5">{children}</div>
+    </Panel>
   );
 }

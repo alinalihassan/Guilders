@@ -1,17 +1,8 @@
-import { Check, Copy, Loader2, Pencil, Trash2 } from "lucide-react";
+import { Check, Copy, Loader2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { AnimatedCheckbox } from "@/components/ui/animated-checkbox";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,8 +18,6 @@ export function WebhooksSection() {
   const [url, setUrl] = useState("");
   const [createdSecret, setCreatedSecret] = useState<string | null>(null);
   const [copyingSecret, setCopyingSecret] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editEnabled, setEditEnabled] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const { data: endpoints = [], isLoading } = useWebhooks();
@@ -67,17 +56,9 @@ export function WebhooksSection() {
     setTimeout(() => setCopyingSecret(false), 1000);
   };
 
-  const openEdit = (ep: Webhook) => {
-    setEditingId(ep.id);
-    setEditEnabled(ep.enabled);
-  };
-
-  const handleSaveEdit = async () => {
-    if (!editingId) return;
+  const handleToggle = async (endpoint: Webhook) => {
     try {
-      await updateWebhook.mutateAsync({ id: editingId, enabled: editEnabled });
-      setEditingId(null);
-      toast.success("Webhook endpoint updated");
+      await updateWebhook.mutateAsync({ id: endpoint.id, enabled: !endpoint.enabled });
     } catch {
       // Error already surfaced by hook
     }
@@ -97,8 +78,8 @@ export function WebhooksSection() {
 
   return (
     <div className="space-y-6">
-      <form onSubmit={handleCreate} className="space-y-4">
-        <div className="grid gap-2">
+      <form onSubmit={handleCreate} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="min-w-0 flex-1 space-y-2">
           <Label htmlFor="webhook-url">URL</Label>
           <Input
             id="webhook-url"
@@ -109,21 +90,17 @@ export function WebhooksSection() {
             disabled={createWebhook.isPending}
           />
         </div>
-        <Button type="submit" disabled={createWebhook.isPending}>
-          {createWebhook.isPending ? (
-            <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Adding...
-            </>
-          ) : (
-            "Add endpoint"
-          )}
+        <Button type="submit" variant="outline" disabled={createWebhook.isPending}>
+          {createWebhook.isPending && <Loader2 className="animate-spin" />}
+          Add webhook
         </Button>
       </form>
 
       {createdSecret && (
-        <div className="space-y-2 rounded-lg border border-amber-500/50 bg-amber-500/5 p-4">
-          <p className="text-sm font-medium">Secret (store securely; shown only once)</p>
+        <div className="bg-muted space-y-2 rounded-lg p-4">
+          <p className="text-sm font-medium">
+            Copy your signing secret now. It won't be shown again.
+          </p>
           <div className="flex gap-2">
             <Input readOnly value={createdSecret} className="font-mono text-xs" />
             <Button
@@ -141,101 +118,48 @@ export function WebhooksSection() {
       )}
 
       {isLoading ? (
-        <div className="space-y-4">
-          {Array.from({ length: 2 }).map((_, i) => (
-            <div
-              key={i}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"
-            >
-              <div className="min-w-0 space-y-2 py-1">
-                <Skeleton className="h-4 w-48" />
-                <Skeleton className="h-3 w-16" />
-              </div>
-              <div className="flex items-center gap-2">
-                <Skeleton className="h-10 w-10 shrink-0 rounded-md" />
-                <Skeleton className="h-10 w-10 shrink-0 rounded-md" />
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : endpoints.length === 0 && !createdSecret ? (
-        <p className="text-sm text-muted-foreground">No webhook endpoints yet.</p>
+        <Skeleton className="h-12" />
       ) : (
-        <ul className="space-y-4">
-          {endpoints.map((ep) => (
-            <li
-              key={ep.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="break-all text-sm font-medium">{ep.url}</p>
-                <span
-                  className={`mt-1 inline-block text-xs ${ep.enabled ? "text-green-600" : "text-muted-foreground"}`}
-                >
-                  {ep.enabled ? "Enabled" : "Disabled"}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => openEdit(ep)}
-                  aria-label={`Edit webhook endpoint ${ep.url}`}
-                  title="Edit webhook endpoint"
-                >
-                  <Pencil className="h-4 w-4" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => handleDelete(ep.id)}
-                  disabled={deletingId !== null}
-                  aria-label={`Delete webhook endpoint ${ep.url}`}
-                  title="Delete webhook endpoint"
-                >
-                  {deletingId === ep.id ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Trash2 className="h-4 w-4" />
-                  )}
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {editingId != null && (
-        <Dialog
-          open={true}
-          onOpenChange={(open) => {
-            if (!open) setEditingId(null);
-          }}
-        >
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Edit webhook endpoint</DialogTitle>
-              <DialogDescription>Enable or disable delivery to this URL.</DialogDescription>
-            </DialogHeader>
-            <div className="grid gap-4 py-4">
-              <div className="flex items-center gap-2">
-                <AnimatedCheckbox
-                  id="edit-enabled"
-                  title="Enabled"
-                  checked={editEnabled}
-                  onCheckedChange={(v) => setEditEnabled(v)}
-                />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setEditingId(null)}>
-                Cancel
-              </Button>
-              <Button onClick={handleSaveEdit} disabled={updateWebhook.isPending}>
-                {updateWebhook.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        endpoints.length > 0 && (
+          <ul className="divide-y">
+            {endpoints.map((ep) => (
+              <li key={ep.id} className="flex items-center justify-between gap-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium break-all">{ep.url}</p>
+                  <span
+                    className={`mt-1 inline-block text-xs ${ep.enabled ? "text-positive" : "text-muted-foreground"}`}
+                  >
+                    {ep.enabled ? "Active" : "Paused"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void handleToggle(ep)}
+                    disabled={updateWebhook.isPending}
+                  >
+                    {ep.enabled ? "Pause" : "Resume"}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => handleDelete(ep.id)}
+                    disabled={deletingId !== null}
+                    aria-label={`Delete webhook endpoint ${ep.url}`}
+                    title="Delete webhook endpoint"
+                  >
+                    {deletingId === ep.id ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-4 w-4" />
+                    )}
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )
       )}
     </div>
   );

@@ -1,32 +1,22 @@
 import { Link } from "@tanstack/react-router";
-import { Home, SearchX } from "lucide-react";
+import { useEffect } from "react";
 
 import { Button } from "@/components/ui/button";
 
 export function NotFoundPage() {
+  useEffect(() => {
+    document.title = "Page not found · Guilders";
+  }, []);
+
   return (
-    <div className="flex min-h-[80vh] flex-col items-center justify-center px-4">
-      <div className="flex flex-col items-center gap-6 text-center">
-        <div className="flex items-center gap-3">
-          <span className="font-mono text-8xl font-semibold tabular-nums text-muted-foreground">
-            404
-          </span>
-          <SearchX className="h-12 w-12 text-muted-foreground" aria-hidden />
-        </div>
-        <div className="space-y-2">
-          <h1 className="text-2xl font-semibold text-foreground">Page not found</h1>
-          <p className="max-w-sm text-muted-foreground">
-            This page doesn't exist or you don't have access to it. Head back to the dashboard to
-            continue.
-          </p>
-        </div>
-        <Button asChild size="lg" className="gap-2">
-          <Link to="/">
-            <Home className="h-4 w-4" />
-            Back to dashboard
-          </Link>
-        </Button>
-      </div>
+    <div className="mx-auto flex min-h-[80vh] max-w-md flex-col justify-center px-5">
+      <h1 className="text-2xl font-semibold tracking-tight">This page doesn’t exist</h1>
+      <p className="text-muted-foreground mt-2">
+        The link may be old, or what it pointed to was deleted.
+      </p>
+      <Button asChild className="mt-6 self-start">
+        <Link to="/">Go to Home</Link>
+      </Button>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import type { Account } from "@guilders/api/types";
-import { Check, ChevronsUpDown } from "lucide-react";
+import { ChevronsUpDown } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -16,12 +16,16 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useAccounts } from "@/lib/queries/useAccounts";
 import { cn } from "@/lib/utils";
 
+import { AccountIcon } from "../accounts/account-icon";
+
 type AccountSelectorProps = {
   value?: number;
   onChange: (value: number) => void;
   disabled?: boolean;
   placeholder?: string;
   className?: string;
+  /** Only offer accounts in this currency. */
+  currency?: string;
   /** When true, hide connected/synced accounts (only show manual accounts). Default false. */
   hideTrackedAccounts?: boolean;
 };
@@ -36,6 +40,7 @@ export function AccountSelector({
   disabled,
   placeholder = "Select account",
   className,
+  currency,
   hideTrackedAccounts = false,
 }: AccountSelectorProps) {
   const { data: accounts, isLoading } = useAccounts();
@@ -43,12 +48,14 @@ export function AccountSelector({
   const [search, setSearch] = useState("");
 
   const accountOptions = useMemo(() => {
-    let list = accounts ?? [];
+    // Holdings can't have transactions of their own.
+    let list = (accounts ?? []).filter((a) => a.parent == null);
     if (hideTrackedAccounts) {
       list = list.filter((a) => !isTracked(a));
     }
+    if (currency) list = list.filter((a) => a.currency === currency);
     return list.toSorted((a, b) => a.name.localeCompare(b.name));
-  }, [accounts, hideTrackedAccounts]);
+  }, [accounts, currency, hideTrackedAccounts]);
 
   const filteredOptions = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -68,6 +75,7 @@ export function AccountSelector({
           type="button"
           variant="outline"
           role="combobox"
+          aria-label={`Account: ${selectedAccount?.name ?? placeholder}`}
           aria-expanded={open}
           disabled={disabled}
           className={cn(
@@ -76,16 +84,19 @@ export function AccountSelector({
             className,
           )}
         >
-          <span className="truncate">
-            {selectedAccount
-              ? `${selectedAccount.name}${isTracked(selectedAccount) ? " (Connected)" : ""}`
-              : placeholder}
+          <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
+            {selectedAccount && (
+              <span className="shrink-0">
+                <AccountIcon className="size-6" account={selectedAccount} />
+              </span>
+            )}
+            <span className="truncate">{selectedAccount?.name || placeholder}</span>
           </span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-(--radix-popover-trigger-width) max-h-[min(400px,80vh)] p-0"
+        className="max-h-[min(400px,80vh)] w-(--radix-popover-trigger-width) p-0"
         align="start"
       >
         <Command shouldFilter={false}>
@@ -95,7 +106,7 @@ export function AccountSelector({
             placeholder="Search accounts..."
             disabled={disabled}
           />
-          <CommandList className="max-h-[300px] overflow-y-auto overflow-x-hidden">
+          <CommandList className="max-h-[300px] overflow-x-hidden overflow-y-auto">
             <CommandEmpty className="p-2">No accounts found.</CommandEmpty>
             <CommandGroup>
               {isLoading ? (
@@ -116,14 +127,12 @@ export function AccountSelector({
                       }}
                       disabled={isDisabled}
                     >
-                      <Check
-                        className={cn(
-                          "mr-2 h-4 w-4",
-                          value === account.id ? "opacity-100" : "opacity-0",
-                        )}
-                      />
-                      {account.name}
-                      {tracked && " (Connected)"}
+                      <span className="flex items-center gap-2 truncate">
+                        <span className="shrink-0">
+                          <AccountIcon className="size-6" account={account} />
+                        </span>
+                        <span className="truncate">{account.name}</span>
+                      </span>
                     </CommandItem>
                   );
                 })

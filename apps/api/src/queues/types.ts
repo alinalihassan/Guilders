@@ -11,7 +11,8 @@ export type SnapTradeEventType =
   | "ACCOUNT_TRANSACTIONS_INITIAL_UPDATE"
   | "ACCOUNT_TRANSACTIONS_UPDATED"
   | "ACCOUNT_HOLDINGS_UPDATED"
-  | "ACCOUNT_REMOVED";
+  | "ACCOUNT_REMOVED"
+  | "USER_DELETED";
 
 export type SnapTradeWebhookPayload = {
   userId: string;
@@ -82,6 +83,24 @@ export type UserFilesCleanupEvent = {
   };
 };
 
+/** One update of one connection. */
+export type ConnectionSyncEvent = {
+  source: "connection-sync";
+  eventType: "sync";
+  payload: {
+    providerName: ProviderName;
+    userId: string;
+    institutionConnectionId: number;
+  };
+};
+
+/** Ask the model about shops that nothing else recognised. */
+export type CategoriesEvent = {
+  source: "categories";
+  eventType: "ask";
+  payload: { userId: string };
+};
+
 // --- Union ---
 
 export type WebhookEvent =
@@ -89,4 +108,6 @@ export type WebhookEvent =
   | EnableBankingWebhookEvent
   | TellerWebhookEvent
   | ProviderUserCleanupEvent
-  | UserFilesCleanupEvent;
+  | UserFilesCleanupEvent
+  | ConnectionSyncEvent
+  | CategoriesEvent;

@@ -1,5 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { syncExchangeRates } from "../../src/cron/sync-exchange-rates";
+import { currency } from "../../src/db/schema/currencies";
 import { rate } from "../../src/db/schema/rates";
 import { createDb } from "../../src/lib/db";
 import { authedFetch, resetTestDb, selfFetch, signUpTestUser, uniqueTestEmail } from "../helpers";
@@ -12,6 +14,13 @@ describe("Rate routes", () => {
     token = result.token;
 
     const db = createDb();
+    await db
+      .insert(currency)
+      .values([
+        { code: "AED", name: "United Arab Emirates Dirham" },
+        { code: "SAR", name: "Saudi Riyal" },
+      ])
+      .onConflictDoNothing();
     await db
       .insert(rate)
       .values([
@@ -73,5 +82,67 @@ describe("Rate routes", () => {
   it("GET /api/rate/:code with unknown code returns 404", async () => {
     const res = await authedFetch("/api/rate/ZZZ", token);
     expect(res.status).toBe(404);
+  });
+
+  it("gives each currency its newest rate, also when they are from different days", async () => {
+    await createDb()
+      .insert(rate)
+      .values([
+        { currency_code: "AED", date: "2026-02-25", rate: "4.00000000" },
+        { currency_code: "AED", date: "2026-03-09", rate: "5.00000000" },
+      ])
+      .onConflictDoNothing();
+    const read = async (query: string) =>
+      (await (await authedFetch(`/api/rate?${query}`, token)).json()) as {
+        currency_code: string;
+        date: string;
+        rate: string;
+      }[];
+
+    const rates = await read("date=2026-03-02");
+    expect(rates.find((item) => item.currency_code === "AED")).toMatchObject({
+      date: "2026-02-25",
+      rate: "4.00000000",
+    });
+    expect(rates.find((item) => item.currency_code === "USD")!.date).toBe("2026-03-02");
+
+    const perDirham = await read("date=2026-03-02&base=AED");
+    expect(Number(perDirham.find((item) => item.currency_code === "EUR")!.rate)).toBe(0.25);
+  });
+
+  describe("syncing", () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const stub = (ecb: () => Response) =>
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL) =>
+        String(input).includes("/v1/")
+          ? ecb()
+          : Response.json([
+              { date: "2026-12-01", base: "EUR", quote: "USD", rate: 9 },
+              { date: "2099-01-01", base: "EUR", quote: "SAR", rate: 4.1 },
+              { date: "2026-12-01", base: "EUR", quote: "DOGE", rate: 7 },
+            ]),
+      );
+    const saved = async (code: string) =>
+      createDb().query.rate.findMany({
+        where: { currency_code: code },
+        orderBy: { date: "desc" },
+      });
+
+    it("fills in what the ECB doesn't publish, never with a date to come", async () => {
+      stub(() => Response.json({ base: "EUR", date: "2026-12-01", rates: { USD: 1.07 } }));
+      await syncExchangeRates();
+      expect((await saved("USD"))[0]).toMatchObject({ date: "2026-12-01", rate: "1.07000000" });
+      const riyal = await saved("SAR");
+      expect(riyal).toHaveLength(1);
+      expect(riyal[0]!.date).toBe(new Date().toISOString().slice(0, 10));
+      expect(await saved("DOGE")).toEqual([]);
+    });
+
+    it("changes nothing when the ECB can't be read", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      stub(() => new Response("down", { status: 503 }));
+      await syncExchangeRates();
+      expect((await saved("USD"))[0]!.rate).toBe("1.07000000");
+    });
   });
 });

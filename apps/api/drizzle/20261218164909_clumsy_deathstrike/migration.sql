@@ -1,0 +1,1 @@
+ALTER TABLE "provider_connection" ALTER COLUMN "secret" SET DATA TYPE text USING "secret"::text;

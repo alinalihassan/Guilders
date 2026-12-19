@@ -9,6 +9,74 @@ description: Design concepts behind manual and synced financial data
 - Synced accounts come from provider/institution connections.
 - `institution_connection_id` on account indicates sync origin.
 
+You connect with your own key, so there is nothing to pay to Guilders:
+
+| Connection                                  | What you need                                                                                   |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [Enable Banking](https://enablebanking.com) | A free application in their control panel, restricted to your own accounts, and its private key |
+| Trading 212                                 | An API key and secret from the app, with read permissions only                                  |
+| [Lunch Flow](https://lunchflow.app)         | A personal API key                                                                              |
+
+**Settings → Connections** walks you through each one. Keys are stored encrypted and never returned by the API. SnapTrade and Teller are paused, and any bank statement can be imported as CSV.
+
+## Market Prices
+
+A manual account with a `ticker` and `units` is worth units times today's price. Prices are refreshed every hour.
+
+- Stocks, funds and coins use Yahoo Finance symbols, such as `AAPL`, `VWCE.DE` or `BTC-EUR`. Find them with `GET /api/market/search?q=`.
+- Set `parent` to the id of an investment account to make them part of it. That account is then worth the total of what is in it.
+- Create an account with `wallet_address` to follow a public Bitcoin, Ethereum or Solana address. Its units are read from the network, so you leave out `ticker` and `units`.
+- Write down what you bought and sold with `POST /api/account/:id/trade`, and `GET /api/account/:id/performance` tells you what you earned, also per year. Trading 212 fills these in by itself.
+- A Dutch home can follow the price index of its region from Statistics Netherlands. `GET /api/market/house-prices/regions` lists them.
+
+## Balance History
+
+Guilders writes down every balance once a day, from the day you add an account. For a home or a car you can also say what it was worth on an earlier day, with `PUT /api/account/:id/valuation`. What you say always wins from what was written down automatically.
+
+## Enrichment
+
+Each time transactions are added, Guilders works out what it can:
+
+- `merchant_id`: the shop or company behind the payment. Banks spell one shop in many ways, such as `.Uber.Com` and `Uber *Trip`, so the spellings are put together under the name people know. A name you typed is never changed. Giving a merchant the name of another one (`PUT /api/merchant/{id}`) puts the two together.
+- `category_id`: from your rules first, then your earlier choices for the same merchant, then a built-in list of brands and keywords, and last a model. A guess for one payment is used for others of the same shop only when nothing better is known. Your newest choice counts for a merchant, and its other spending follows right away, except what you or a rule filed. Send `apply_to_similar: false` to `PATCH /api/transaction/bulk` to make an exception for one payment. `category_source` tells you which one decided.
+- `kind`: `standard`, `transfer` (money moved between your own accounts) or `refund`. Transfers never count as income or spending, and refunds lower spending in their category.
+
+Two sides of a transfer between your own accounts are linked, so each one can tell you the other (`other_side`). Lists carry only its account, as `other_account_id`.
+
+The model is [Clef](https://developers.cloudflare.com/workers-ai/concepts/decision-models/), which Cloudflare runs. It is only asked about shops that nothing else recognised, and gets the shop's name and the names of your categories: no amounts, dates, account numbers or full bank lines. Names that look like a person's are left out, though that check can miss some. When it isn't sure, the payment stays open for you. These categories arrive a few seconds later. If you host Guilders yourself, `AI_CATEGORIES=off` switches it off.
+
+A category you set yourself is never overwritten. Run enrichment again with `POST /api/transaction/enrich`.
+
+## Rules
+
+A rule says what to look for (text in the merchant or the bank's description, an amount, an account) and what to do: file under a category, give the merchant another name, add tags. Rules are tried in order. The first one that fits chooses the category and the name, and tags add up.
+
+Rules are not applied once and forgotten. They are asked again each time transactions are worked out, so:
+
+- A new rule also sorts the transactions you already have. `changed` in the answer says how many.
+- Changing, reordering or switching off a rule (`enabled: false`) moves its transactions along.
+- Deleting a rule puts its transactions back the way they were: category, merchant and tags.
+- A transaction you sorted yourself is never touched.
+- A rule comes before every guess, the model's included, and the model is not asked about what a rule filed.
+
+Filing something under `Transfers` makes it a transfer, so it counts as neither income nor spending.
+
+Try a rule with `POST /api/rule/preview` before you save it: it tells you how many transactions it finds, how many would change, and how many stay because you sorted them or an earlier rule files them. `GET /api/rule/overview` tells you how many transactions each step decided, and which names keep coming back without a category. `GET /api/rule/matching/{transactionId}` lists the rules that fit one transaction and says which of them decide its category and its name. In the dashboard, the panel of a transaction shows those rules and has **Make a rule from this payment**, which starts a rule with that payment's merchant, direction and category filled in.
+
+## Recurring payments
+
+Bills, subscriptions and income are found by their rhythm: three payments for monthly and quarterly ones, five for weekly ones and two at about the same price for yearly ones. A shop you also buy other things from takes one yearly payment more.
+
+You don't have to wait for that. Open a transaction and set **Repeats**, or use **Add** on the Recurring page for something you haven't paid yet. The next payment to that merchant around the expected day joins it, also when the price changed. When nothing comes in, Guilders says so and asks whether it's cancelled. Yearly payments have their own list, ordered by when they renew, and show up on Home a month ahead.
+
+## Budgets
+
+A budget is a monthly amount on a category you spend in, the same every month and in your own currency. It covers the subcategories too. When one of those has a budget of its own, the total counts only the outer one.
+
+The Budgets page suggests amounts from what you usually spend: the middle one of the last six full months, so one large purchase doesn't raise it. During the month it also counts the recurring payments that are still to come, and warns when those would take you over.
+
+Budgets have no history. An earlier month is shown against the amounts you have now.
+
 ## Net Worth Semantics
 
 - Asset values contribute positively.
@@ -24,4 +92,6 @@ description: Design concepts behind manual and synced financial data
 ## Connection Health
 
 - Institution connections can become broken (`broken: true`) when credentials expire.
+- `sync_status` is `queued`, `running`, `done` or `failed`, with the reason in `sync_error` and the last good update in `last_synced_at`.
+- `POST /api/institution-connection/:id/sync` updates one connection now.
 - Clients should surface reconnect flows when connections are broken.

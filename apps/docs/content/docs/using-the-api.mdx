@@ -1,36 +1,85 @@
 ---
 title: Using the API
-description: Authentication, request patterns, and common endpoint usage
+description: Authenticate with an API key and call common endpoints
 ---
+
+## Hosted vs self-hosted
+
+|                     | Base URL                                      |
+| ------------------- | --------------------------------------------- |
+| Hosted (default)    | `https://guilders.app`                        |
+| Self-hosted / local | Your API origin, e.g. `http://localhost:3000` |
+
+The rest of this page uses the hosted URL. Swap the host if you run your own server.
 
 ## Authentication
 
-All endpoints require authenticated access:
+For scripts, agents, and third-party apps, create an API key in the dashboard under **Settings → Developer**, then send it on every request:
 
-- Web: Better Auth session cookie.
-- Mobile and external clients: `Authorization: Bearer <token>`.
-- Some workflows may use `x-api-key` where defined in security schemes.
+```http
+x-api-key: <your-api-key>
+```
+
+The dashboard itself uses a Better Auth session cookie. Some clients also send `Authorization: Bearer <token>`. All three are valid; API keys are the intended path for the hosted API.
 
 ## Core Endpoints
 
-- `GET /api/account` to list all user accounts.
-- `POST /api/account` to create manual accounts.
-- `GET /api/transaction` to list transactions (recommended descending by date).
-- `POST /api/transaction` to create manual transactions.
-- `GET /api/account/:id/transaction` for account-scoped history.
+- `GET /api/account` — list all accounts for the authenticated user.
+- `POST /api/account` — create a manual account.
+- `GET /api/transaction` — list transactions (newest first).
+- `GET /api/transaction/search` — search and filter, one page at a time, with totals for everything that matched.
+- `POST /api/transaction` — create a manual transaction.
+- `POST /api/transaction/import` — add up to 5,000 statement rows. Rows already in the account are skipped and the rest are categorised.
+- `PATCH /api/transaction/bulk` — set the category, merchant or kind of several transactions.
+- `GET /api/insights/cash-flow?from=&to=` — income and spending by month, category and merchant.
+- `GET /api/insights/months?category=&merchant=` — the last twelve months of one category, merchant or any other search.
+- `GET /api/insights/spending-pace?month=` — spending added up day by day, next to the month before.
+- `GET /api/insights/budgets?month=` — every category with a `monthly_budget`, what was `spent` in it, the bills still to come (`upcoming`) and what is `usual`, subcategories included. `others` has the spending without a budget. `PUT` a list of `budgets`, each with a `category_id` and a `budget` as a string, to set several at once; `null` takes one away.
+- `GET /api/market/search?q=` — find a stock, fund or coin by name, ticker or ISIN.
+- `GET /api/market/quote?symbol=&type=` — its price today.
+- `GET /api/insights/recurring` — bills, subscriptions and income that repeat. `PUT` the `keys` with a `status` of `confirmed` or `dismissed` to answer for them, or `detected` to take that back. `POST` a `transaction_id` and a `cadence` for one that was paid only once so far, or a `merchant_id`, `amount`, `currency`, `cadence` and `date` for one still to come.
+- `POST /api/rule` — make a [rule](/concepts#rules). It applies at once, to past and future transactions. `POST /api/rule/preview` shows what it would change first.
+- `GET /api/account/:id/transaction` — transactions for one account.
 
 ## Example Requests
 
 ```bash
-curl "$API_URL/api/account" \
-  -H "Authorization: Bearer $TOKEN"
+curl https://guilders.app/api/account \
+  -H "x-api-key: $GUILDERS_API_KEY"
 ```
 
 ```bash
-curl "$API_URL/api/transaction?limit=20" \
-  -H "Authorization: Bearer $TOKEN"
+curl "https://guilders.app/api/transaction?limit=20" \
+  -H "x-api-key: $GUILDERS_API_KEY"
+```
+
+```bash
+curl https://guilders.app/api/account \
+  -X POST \
+  -H "x-api-key: $GUILDERS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Emergency Cash",
+    "type": "asset",
+    "subtype": "depository",
+    "value": "5000",
+    "currency": "USD"
+  }'
+```
+
+```bash
+curl https://guilders.app/api/transaction/import \
+  -X POST \
+  -H "x-api-key: $GUILDERS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "account_id": 123,
+    "rows": [
+      { "date": "2026-11-03", "amount": -23.4, "description": "ALBERT HEIJN 1521 AMSTERDAM" }
+    ]
+  }'
 ```
 
 ## OpenAPI Explorer
 
-Use the live reference at `/api-reference` for request/response schema details, parameters, and try-it-out workflows.
+Use the [OpenAPI reference](/api-reference) for schemas, parameters, and try-it-out. The same spec is also served at [guilders.app/openapi](https://guilders.app/openapi).

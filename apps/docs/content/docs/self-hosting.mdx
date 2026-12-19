@@ -1,34 +1,87 @@
 ---
 title: Self Hosting
-description: Run the docs app against your own Guilders API environment
+description: Run Guilders on your own computer or your own Cloudflare account
 ---
 
-## Environment Variables
+Self-hosting is optional. If you only want to read and write data on the live product, create an API key and call [guilders.app](https://guilders.app). See [Using the API](/using-the-api).
 
-Set the API origin for OpenAPI ingestion:
+## What you get
 
-```bash
-API_URL=http://localhost:3000
-```
+A self-hosted instance has the same dashboard, REST API, OpenAPI spec, API keys, webhooks and [MCP server](/assistants). Clients should use your origin instead of `https://guilders.app`.
 
-The docs app loads your OpenAPI schema from:
+## Local development
 
-`$API_URL/openapi/json`
-
-## Local Run
+You need [Bun](https://bun.sh) and Docker, which runs the database. From the [GitHub repo](https://github.com/alinalihassan/Guilders):
 
 ```bash
 bun install
-bun run dev --filter docs
+cp apps/api/.env.example apps/api/.env
+cp apps/dashboard/.env.example apps/dashboard/.env
+bun run db:up
 ```
 
-Then visit:
+Give `GUILDERS_SECRET` and `BETTER_AUTH_SECRET` in `apps/api/.env` a long random value each, for example from `openssl rand -base64 32`. Then prepare the database:
 
-- `/` for written documentation.
-- `/api-reference` for generated OpenAPI pages.
+```bash
+bun run db:migrate && bun run db:init
+```
 
-## Deployment Notes
+Start the API and the dashboard, each in its own terminal:
 
-- Host docs app as a separate Next.js service.
-- Point `API_URL` to your production API base URL.
-- Ensure CORS and auth policies allow your docs domain for interactive API testing.
+```bash
+cd apps/api && bun run dev        # http://localhost:3000
+cd apps/dashboard && bun run dev  # http://localhost:3002
+```
+
+Open `http://localhost:3002` and create an account. To call the API, generate a key under **Settings → Developer**, the same way as on the hosted dashboard.
+
+```bash
+curl http://localhost:3000/api/account \
+  -H "x-api-key: $GUILDERS_API_KEY"
+```
+
+OpenAPI for a local API lives at `http://localhost:3000/openapi`.
+
+## AI categories
+
+Shops that the built-in lists don't know are sorted by a model on your own Cloudflare account, through [Workers AI](https://developers.cloudflare.com/workers-ai/). There is nothing to switch on:
+
+- **Local development:** `bun run dev` checks whether you're logged in to a Cloudflare account that has the model (`bunx wrangler login`). If not, it says so and starts without it.
+- **Production:** the Worker uses the `ai` binding in `wrangler.jsonc`. Remove the binding to deploy without it.
+- **When it's unavailable,** for example because the free allowance for the day is used up, those payments stay without a category. They are tried again at the next sync.
+
+Set `AI_CATEGORIES=off` to never ask it. [Enrichment](/concepts#enrichment) explains what the model gets to see.
+
+## Connections
+
+Nothing to set up on the server. Everyone adds their own Enable Banking, Trading 212 or Lunch Flow key in **Settings → Connections**.
+
+Keys are encrypted with `BETTER_AUTH_SECRET`. Keep that value the same, or the saved keys have to be entered again.
+
+Enable Banking only sends people back to addresses registered in their application. The setup screen shows the one to register. It has to be HTTPS, so for local development run `cd apps/api && bun run tunnel` and set `DEV_TUNNEL_URL`.
+
+## Production
+
+You need a Cloudflare account with a domain, and a PostgreSQL database such as [Neon](https://neon.tech).
+
+1. **Change the addresses.** Put your own domain in `routes` and `allowed_sender_addresses` in `apps/api/wrangler.jsonc`, and in `routes` in `apps/dashboard/wrangler.jsonc`. The sender address also appears in the code as `noreply@guilders.app`.
+2. **Make what the API stores things in:**
+
+   ```bash
+   cd apps/api
+   bunx wrangler r2 bucket create guilders-user-bucket
+   bunx wrangler queues create guilders-webhook-events
+   bunx wrangler queues create guilders-webhook-events-dlq
+   ```
+
+3. **Set the secrets.** Run `bunx wrangler secret put NAME` for `DATABASE_URL`, `BACKEND_URL`, `DASHBOARD_URL`, `GUILDERS_SECRET` and `BETTER_AUTH_SECRET`. Use long random values for the last two.
+4. **Prepare the database.** Put the production `DATABASE_URL` in `apps/api/.env.production`, then run from the root of the repo:
+
+   ```bash
+   bun run db:migrate:prod
+   bun run db:init:prod
+   ```
+
+5. **Deploy.** Run `bun run deploy` in `apps/api`. The dashboard takes its addresses when it is built, so set `VITE_API_URL` and `VITE_DASHBOARD_URL` first, and then run `bun run deploy` in `apps/dashboard`.
+
+Updating is steps 4 and 5 again. Point API clients at your own address instead of `https://guilders.app`, and keep API keys and webhook secrets out of source control.

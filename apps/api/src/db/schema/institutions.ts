@@ -7,7 +7,7 @@ import {
   uniqueIndex,
   varchar,
 } from "drizzle-orm/pg-core";
-import { createInsertSchema, createSelectSchema } from "drizzle-orm/typebox-legacy";
+import { createInsertSchema, createSelectSchema } from "drizzle-orm/zod";
 
 import { country } from "./countries";
 import { provider } from "./providers";
@@ -31,7 +31,6 @@ export const institution = pgTable(
     }).notNull(),
   },
   (table) => [
-    index("institution_id_idx").on(table.id),
     index("institution_provider_idx").on(table.provider_id),
     index("institution_country_idx").on(table.country),
     uniqueIndex("institution_provider_provider_institution_unique").on(

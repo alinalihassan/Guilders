@@ -1,23 +1,31 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { useState } from "react";
 import { toast } from "sonner";
 
+import { AuthCard } from "@/components/auth/auth-card";
 import { PasswordInput } from "@/components/common/password-input";
 import { SubmitButton } from "@/components/common/submit-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
+import { clientEnv } from "@/lib/env";
 
 export const Route = createFileRoute("/(pages)/(auth-pages)/sign-up/")({
+  head: () => ({ meta: [{ title: "Create your account · Guilders" }] }),
   component: Signup,
 });
 
 function Signup() {
   const router = useRouter();
+  // React empties a form to its defaults after it is sent, also when that fails.
+  const [sentEmail, setSentEmail] = useState("");
+  const [sentPassword, setSentPassword] = useState("");
 
   const handleSubmit = async (formData: FormData) => {
-    const email = formData.get("email")?.toString();
-    const password = formData.get("password")?.toString();
-
+    const email = formData.get("email")?.toString() ?? "";
+    const password = formData.get("password")?.toString() ?? "";
+    setSentEmail(email);
+    setSentPassword(password);
     if (!email || !password) {
       toast.error("Failed to create account", {
         description: "Email and password are required.",
@@ -37,63 +45,73 @@ function Signup() {
       return;
     }
 
-    toast.success("Account created successfully");
-    router.navigate({ to: "/" });
+    router.navigate({ to: "/onboarding" });
   };
 
   return (
-    <div className="w-full max-w-sm">
-      <div className="rounded-lg border bg-card px-6 py-6 text-card-foreground shadow-sm">
-        <div className="mb-4 flex flex-col items-center">
-          <img src="/assets/logo/logo_filled_rounded.svg" alt="" width={64} height={64} />
+    <AuthCard
+      title="Create your account"
+      description="See all your money in one place. Free and open source."
+    >
+      <form className="flex flex-col gap-6" action={handleSubmit}>
+        <div className="grid gap-4">
+          <div className="grid w-full items-center gap-1.5">
+            <Label htmlFor="email">Email</Label>
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              defaultValue={sentEmail}
+              required
+            />
+          </div>
+
+          <div className="grid w-full items-center gap-1.5">
+            <Label htmlFor="password">Password</Label>
+            <PasswordInput
+              id="password"
+              name="password"
+              defaultValue={sentPassword}
+              required
+              minLength={8}
+              autoComplete="new-password"
+              aria-describedby="password-hint"
+            />
+            <p id="password-hint" className="text-muted-foreground text-sm">
+              At least 8 characters.
+            </p>
+          </div>
+
+          <SubmitButton className="mt-2 w-full" pendingText="Creating your account">
+            Create account
+          </SubmitButton>
         </div>
 
-        <h1 className="text-center text-2xl font-bold">Create Account</h1>
-        <p className="text-center text-muted-foreground">Sign up to get started</p>
+        <p className="text-muted-foreground text-sm">
+          By creating an account you agree to the{" "}
+          <a
+            href={`${clientEnv.VITE_WEBSITE_URL}/terms-of-service`}
+            className="text-primary font-medium hover:underline"
+          >
+            Terms of Service
+          </a>{" "}
+          and{" "}
+          <a
+            href={`${clientEnv.VITE_WEBSITE_URL}/privacy-policy`}
+            className="text-primary font-medium hover:underline"
+          >
+            Privacy Policy
+          </a>
+        </p>
 
-        <form className="mt-4 flex flex-col gap-4" action={handleSubmit}>
-          <div className="grid gap-4">
-            <div className="grid w-full items-center gap-1.5">
-              <Label htmlFor="email">Email</Label>
-              <Input name="email" type="email" placeholder="john@doe.com" required />
-            </div>
-
-            <div className="grid w-full items-center gap-1.5">
-              <Label htmlFor="password">Password</Label>
-              <PasswordInput
-                name="password"
-                placeholder="********"
-                required
-                minLength={6}
-                autoComplete="new-password"
-              />
-            </div>
-
-            <SubmitButton className="mt-2 w-full" pendingText="Creating account...">
-              Create account
-            </SubmitButton>
-          </div>
-
-          <p className="text-center text-xs text-muted-foreground">
-            By continuing to sign up, you agree to our
-            <br />
-            <Link to="/terms-of-service" className="font-medium text-primary hover:underline">
-              Terms of Service
-            </Link>{" "}
-            and{" "}
-            <Link to="/privacy-policy" className="font-medium text-primary hover:underline">
-              Privacy Policy
-            </Link>
-          </p>
-
-          <div className="flex justify-center gap-1 text-xs text-muted-foreground">
-            <p>Already have an account?</p>
-            <Link to="/login" className="font-medium text-primary hover:underline">
-              Sign in
-            </Link>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="text-muted-foreground flex gap-1 text-sm">
+          <p>Already have an account?</p>
+          <Link to="/login" className="text-primary font-medium hover:underline">
+            Sign in
+          </Link>
+        </div>
+      </form>
+    </AuthCard>
   );
 }

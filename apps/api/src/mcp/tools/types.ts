@@ -1,6 +1,8 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type * as z from "zod/v4";
+import type { McpServer } from "@modelcontextprotocol/server";
+import * as z from "zod/v4";
 
+import type { Database } from "../../lib/db";
+import { ServiceError } from "../../lib/service-error";
 import type { McpScope } from "../scopes";
 
 export type McpToolContext = {
@@ -41,6 +43,31 @@ export const makeTextPayload = (payload: Record<string, unknown> | string): McpT
   ],
 });
 
+/** Says what went wrong when the assistant can do something about it, and only logs the rest. */
+export async function attempt(
+  action: string,
+  run: () => Promise<McpToolResult>,
+): Promise<McpToolResult> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof ServiceError) {
+      return { isError: true, content: [{ type: "text", text: error.message }] };
+    }
+    console.error(`[mcp] failed to ${action}`, error);
+    return { isError: true, content: [{ type: "text", text: `Failed to ${action}.` }] };
+  }
+}
+
+/** The currency totals are reported in. */
+export async function userCurrency(db: Database, userId: string): Promise<string> {
+  const row = await db.query.user.findFirst({
+    where: { id: userId },
+    columns: { currency: true },
+  });
+  return row?.currency ?? "EUR";
+}
+
 export type McpToolDefinition<TInput extends Record<string, unknown> = Record<string, unknown>> = {
   name: string;
   description: string;
@@ -58,7 +85,7 @@ export const registerMcpTool = <TInput extends Record<string, unknown>>(
     tool.name,
     {
       description: tool.description,
-      inputSchema: tool.inputSchema,
+      inputSchema: z.object(tool.inputSchema),
     },
     async (input) => tool.handler(input as TInput, context),
   );

@@ -5,8 +5,11 @@ import {
   apikey,
   oauthAccessToken,
   oauthClient,
+  oauthClientAssertion,
+  oauthClientResource,
   oauthConsent,
   oauthRefreshToken,
+  oauthResource,
   passkey,
   session,
   subscription,
@@ -15,7 +18,7 @@ import {
   user_account,
   verification,
 } from "./auth";
-import { balanceSnapshot } from "./balance-snapshots";
+import { accountBalance } from "./balances";
 import { category } from "./categories";
 import { conversation } from "./conversations";
 import { country } from "./countries";
@@ -27,7 +30,11 @@ import { merchant } from "./merchants";
 import { providerConnection } from "./provider-connections";
 import { provider } from "./providers";
 import { rate } from "./rates";
+import { rule, ruleAccount } from "./rules";
+import { ruleTag, tag, transactionTag } from "./tags";
+import { trade } from "./trades";
 import { transaction } from "./transactions";
+import { transfer } from "./transfers";
 import { webhook } from "./webhooks";
 
 const schema = {
@@ -38,14 +45,17 @@ const schema = {
   twoFactor,
   passkey,
   oauthClient,
+  oauthResource,
+  oauthClientResource,
   oauthRefreshToken,
   oauthAccessToken,
   oauthConsent,
+  oauthClientAssertion,
   subscription,
   conversation,
   category,
   account,
-  balanceSnapshot,
+  accountBalance,
   country,
   currency,
   document,
@@ -55,7 +65,14 @@ const schema = {
   providerConnection,
   provider,
   rate,
+  rule,
+  ruleAccount,
+  ruleTag,
+  tag,
+  transactionTag,
+  trade,
   transaction,
+  transfer,
   verification,
   webhook,
 };
@@ -122,6 +139,19 @@ export const relations = defineRelations(schema, (r) => ({
       from: r.user.id,
       to: r.webhook.user_id,
     }),
+    tags: r.many.tag({
+      from: r.user.id,
+      to: r.tag.user_id,
+    }),
+    rules: r.many.rule({
+      from: r.user.id,
+      to: r.rule.user_id,
+    }),
+    countryRel: r.one.country({
+      from: r.user.country,
+      to: r.country.code,
+      alias: "userCountry",
+    }),
   },
   subscription: {
     user: r.one.user({
@@ -178,6 +208,10 @@ export const relations = defineRelations(schema, (r) => ({
       from: r.oauthClient.userId,
       to: r.user.id,
     }),
+    oauthClientResources: r.many.oauthClientResource({
+      from: r.oauthClient.clientId,
+      to: r.oauthClientResource.clientId,
+    }),
     oauthRefreshTokens: r.many.oauthRefreshToken({
       from: r.oauthClient.clientId,
       to: r.oauthRefreshToken.clientId,
@@ -189,6 +223,22 @@ export const relations = defineRelations(schema, (r) => ({
     oauthConsents: r.many.oauthConsent({
       from: r.oauthClient.clientId,
       to: r.oauthConsent.clientId,
+    }),
+  },
+  oauthResource: {
+    oauthClientResources: r.many.oauthClientResource({
+      from: r.oauthResource.identifier,
+      to: r.oauthClientResource.resourceId,
+    }),
+  },
+  oauthClientResource: {
+    oauthClient: r.one.oauthClient({
+      from: r.oauthClientResource.clientId,
+      to: r.oauthClient.clientId,
+    }),
+    oauthResource: r.one.oauthResource({
+      from: r.oauthClientResource.resourceId,
+      to: r.oauthResource.identifier,
     }),
   },
   oauthRefreshToken: {
@@ -251,21 +301,6 @@ export const relations = defineRelations(schema, (r) => ({
       from: r.account.id,
       to: r.transaction.account_id,
     }),
-    balanceSnapshots: r.many.balanceSnapshot({
-      from: r.account.id,
-      to: r.balanceSnapshot.account_id,
-    }),
-  },
-  balanceSnapshot: {
-    account: r.one.account({
-      from: r.balanceSnapshot.account_id,
-      to: r.account.id,
-    }),
-    currencyRel: r.one.currency({
-      from: r.balanceSnapshot.currency,
-      to: r.currency.code,
-      alias: "currencyRel",
-    }),
   },
   category: {
     user: r.one.user({
@@ -304,6 +339,82 @@ export const relations = defineRelations(schema, (r) => ({
     merchant: r.one.merchant({
       from: r.transaction.merchant_id,
       to: r.merchant.id,
+    }),
+    transactionTags: r.many.transactionTag({
+      from: r.transaction.id,
+      to: r.transactionTag.transaction_id,
+    }),
+  },
+  transfer: {
+    outflow: r.one.transaction({
+      from: r.transfer.outflow_id,
+      to: r.transaction.id,
+    }),
+    inflow: r.one.transaction({
+      from: r.transfer.inflow_id,
+      to: r.transaction.id,
+    }),
+  },
+  tag: {
+    user: r.one.user({
+      from: r.tag.user_id,
+      to: r.user.id,
+    }),
+    transactionTags: r.many.transactionTag({
+      from: r.tag.id,
+      to: r.transactionTag.tag_id,
+    }),
+    ruleTags: r.many.ruleTag({
+      from: r.tag.id,
+      to: r.ruleTag.tag_id,
+    }),
+  },
+  transactionTag: {
+    transaction: r.one.transaction({
+      from: r.transactionTag.transaction_id,
+      to: r.transaction.id,
+    }),
+    tag: r.one.tag({
+      from: r.transactionTag.tag_id,
+      to: r.tag.id,
+    }),
+  },
+  rule: {
+    user: r.one.user({
+      from: r.rule.user_id,
+      to: r.user.id,
+    }),
+    category: r.one.category({
+      from: r.rule.set_category_id,
+      to: r.category.id,
+    }),
+    ruleAccounts: r.many.ruleAccount({
+      from: r.rule.id,
+      to: r.ruleAccount.rule_id,
+    }),
+    ruleTags: r.many.ruleTag({
+      from: r.rule.id,
+      to: r.ruleTag.rule_id,
+    }),
+  },
+  ruleAccount: {
+    rule: r.one.rule({
+      from: r.ruleAccount.rule_id,
+      to: r.rule.id,
+    }),
+    account: r.one.account({
+      from: r.ruleAccount.account_id,
+      to: r.account.id,
+    }),
+  },
+  ruleTag: {
+    rule: r.one.rule({
+      from: r.ruleTag.rule_id,
+      to: r.rule.id,
+    }),
+    tag: r.one.tag({
+      from: r.ruleTag.tag_id,
+      to: r.tag.id,
     }),
   },
   currency: {
@@ -401,6 +512,10 @@ export const relations = defineRelations(schema, (r) => ({
       from: r.country.currency_code,
       to: r.currency.code,
       alias: "currencyRel",
+    }),
+    users: r.many.user({
+      from: r.country.code,
+      to: r.user.country,
     }),
   },
 }));

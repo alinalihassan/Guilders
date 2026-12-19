@@ -9,47 +9,55 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './app/__root'
-import { Route as CallbackAuthRouteImport } from './app/callback/auth'
-import { Route as pagesprotectedLayoutRouteImport } from './app/(pages)/(protected)/layout'
-import { Route as pagesauthPagesLayoutRouteImport } from './app/(pages)/(auth-pages)/layout'
 import { Route as pagesauthFlowsLayoutRouteImport } from './app/(pages)/(auth-flows)/layout'
-import { Route as pagesprotectedSettingsLayoutRouteImport } from './app/(pages)/(protected)/settings/layout'
+import { Route as pagesauthPagesLayoutRouteImport } from './app/(pages)/(auth-pages)/layout'
+import { Route as pagesprotectedLayoutRouteImport } from './app/(pages)/(protected)/layout'
+import { Route as CallbackAuthRouteImport } from './app/callback/auth'
 import { Route as pagesprotectedPageRouteImport } from './app/(pages)/(protected)/page'
-import { Route as pagesprotectedAccountsIdRouteImport } from './app/(pages)/(protected)/accounts/$id'
-import { Route as pagesprotectedTransactionsPageRouteImport } from './app/(pages)/(protected)/transactions/page'
-import { Route as pagesprotectedSettingsPageRouteImport } from './app/(pages)/(protected)/settings/page'
-import { Route as pagesprotectedAccountsPageRouteImport } from './app/(pages)/(protected)/accounts/page'
-import { Route as pagesauthPagesSignUpPageRouteImport } from './app/(pages)/(auth-pages)/sign-up/page'
-import { Route as pagesauthPagesLoginPageRouteImport } from './app/(pages)/(auth-pages)/login/page'
-import { Route as pagesauthPagesForgotPasswordPageRouteImport } from './app/(pages)/(auth-pages)/forgot-password/page'
-import { Route as pagesauthFlowsRecoveryPageRouteImport } from './app/(pages)/(auth-flows)/recovery/page'
+import { Route as pagesprotectedSettingsLayoutRouteImport } from './app/(pages)/(protected)/settings/layout'
 import { Route as pagesauthFlowsOnboardingPageRouteImport } from './app/(pages)/(auth-flows)/onboarding/page'
-import { Route as pagesprotectedSettingsSubscriptionPageRouteImport } from './app/(pages)/(protected)/settings/subscription/page'
-import { Route as pagesprotectedSettingsSecurityPageRouteImport } from './app/(pages)/(protected)/settings/security/page'
-import { Route as pagesprotectedSettingsMerchantsPageRouteImport } from './app/(pages)/(protected)/settings/merchants/page'
-import { Route as pagesprotectedSettingsDeveloperPageRouteImport } from './app/(pages)/(protected)/settings/developer/page'
-import { Route as pagesprotectedSettingsConnectionsPageRouteImport } from './app/(pages)/(protected)/settings/connections/page'
-import { Route as pagesprotectedSettingsCategoriesPageRouteImport } from './app/(pages)/(protected)/settings/categories/page'
-import { Route as pagesprotectedSettingsAccountPageRouteImport } from './app/(pages)/(protected)/settings/account/page'
-import { Route as pagesauthPagesOauthSignInPageRouteImport } from './app/(pages)/(auth-pages)/oauth/sign-in/page'
+import { Route as pagesauthFlowsRecoveryPageRouteImport } from './app/(pages)/(auth-flows)/recovery/page'
+import { Route as pagesauthPagesForgotPasswordPageRouteImport } from './app/(pages)/(auth-pages)/forgot-password/page'
+import { Route as pagesauthPagesLoginPageRouteImport } from './app/(pages)/(auth-pages)/login/page'
+import { Route as pagesauthPagesSignUpPageRouteImport } from './app/(pages)/(auth-pages)/sign-up/page'
+import { Route as pagesprotectedAccountsPageRouteImport } from './app/(pages)/(protected)/accounts/page'
+import { Route as pagesprotectedAccountsIdRouteImport } from './app/(pages)/(protected)/accounts/$id'
+import { Route as pagesprotectedAnalysisPageRouteImport } from './app/(pages)/(protected)/analysis/page'
+import { Route as pagesprotectedBudgetsPageRouteImport } from './app/(pages)/(protected)/budgets/page'
+import { Route as pagesprotectedRecurringPageRouteImport } from './app/(pages)/(protected)/recurring/page'
+import { Route as pagesprotectedSettingsPageRouteImport } from './app/(pages)/(protected)/settings/page'
+import { Route as pagesprotectedTransactionsPageRouteImport } from './app/(pages)/(protected)/transactions/page'
 import { Route as pagesauthPagesOauthConsentPageRouteImport } from './app/(pages)/(auth-pages)/oauth/consent/page'
+import { Route as pagesauthPagesOauthSignInPageRouteImport } from './app/(pages)/(auth-pages)/oauth/sign-in/page'
+import { Route as pagesprotectedSettingsAccountPageRouteImport } from './app/(pages)/(protected)/settings/account/page'
+import { Route as pagesprotectedSettingsCategoriesPageRouteImport } from './app/(pages)/(protected)/settings/categories/page'
+import { Route as pagesprotectedSettingsConnectionsPageRouteImport } from './app/(pages)/(protected)/settings/connections/page'
+import { Route as pagesprotectedSettingsDeveloperPageRouteImport } from './app/(pages)/(protected)/settings/developer/page'
+import { Route as pagesprotectedSettingsMerchantsPageRouteImport } from './app/(pages)/(protected)/settings/merchants/page'
+import { Route as pagesprotectedSettingsRulesPageRouteImport } from './app/(pages)/(protected)/settings/rules/page'
+import { Route as pagesprotectedSettingsSecurityPageRouteImport } from './app/(pages)/(protected)/settings/security/page'
 
-const CallbackAuthRoute = CallbackAuthRouteImport.update({
-  id: '/callback/auth',
-  path: '/callback/auth',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const pagesprotectedLayoutRoute = pagesprotectedLayoutRouteImport.update({
-  id: '/(pages)/(protected)',
+const pagesauthFlowsLayoutRoute = pagesauthFlowsLayoutRouteImport.update({
+  id: '/(pages)/(auth-flows)',
   getParentRoute: () => rootRouteImport,
 } as any)
 const pagesauthPagesLayoutRoute = pagesauthPagesLayoutRouteImport.update({
   id: '/(pages)/(auth-pages)',
   getParentRoute: () => rootRouteImport,
 } as any)
-const pagesauthFlowsLayoutRoute = pagesauthFlowsLayoutRouteImport.update({
-  id: '/(pages)/(auth-flows)',
+const pagesprotectedLayoutRoute = pagesprotectedLayoutRouteImport.update({
+  id: '/(pages)/(protected)',
   getParentRoute: () => rootRouteImport,
+} as any)
+const CallbackAuthRoute = CallbackAuthRouteImport.update({
+  id: '/callback/auth',
+  path: '/callback/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const pagesprotectedPageRoute = pagesprotectedPageRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => pagesprotectedLayoutRoute,
 } as any)
 const pagesprotectedSettingsLayoutRoute =
   pagesprotectedSettingsLayoutRouteImport.update({
@@ -57,21 +65,63 @@ const pagesprotectedSettingsLayoutRoute =
     path: '/settings',
     getParentRoute: () => pagesprotectedLayoutRoute,
   } as any)
-const pagesprotectedPageRoute = pagesprotectedPageRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => pagesprotectedLayoutRoute,
+const pagesauthFlowsOnboardingPageRoute =
+  pagesauthFlowsOnboardingPageRouteImport.update({
+    id: '/onboarding/',
+    path: '/onboarding/',
+    getParentRoute: () => pagesauthFlowsLayoutRoute,
+  } as any)
+const pagesauthFlowsRecoveryPageRoute =
+  pagesauthFlowsRecoveryPageRouteImport.update({
+    id: '/recovery/',
+    path: '/recovery/',
+    getParentRoute: () => pagesauthFlowsLayoutRoute,
+  } as any)
+const pagesauthPagesForgotPasswordPageRoute =
+  pagesauthPagesForgotPasswordPageRouteImport.update({
+    id: '/forgot-password/',
+    path: '/forgot-password/',
+    getParentRoute: () => pagesauthPagesLayoutRoute,
+  } as any)
+const pagesauthPagesLoginPageRoute = pagesauthPagesLoginPageRouteImport.update({
+  id: '/login/',
+  path: '/login/',
+  getParentRoute: () => pagesauthPagesLayoutRoute,
 } as any)
+const pagesauthPagesSignUpPageRoute =
+  pagesauthPagesSignUpPageRouteImport.update({
+    id: '/sign-up/',
+    path: '/sign-up/',
+    getParentRoute: () => pagesauthPagesLayoutRoute,
+  } as any)
+const pagesprotectedAccountsPageRoute =
+  pagesprotectedAccountsPageRouteImport.update({
+    id: '/accounts/',
+    path: '/accounts/',
+    getParentRoute: () => pagesprotectedLayoutRoute,
+  } as any)
 const pagesprotectedAccountsIdRoute =
   pagesprotectedAccountsIdRouteImport.update({
     id: '/accounts/$id',
     path: '/accounts/$id',
     getParentRoute: () => pagesprotectedLayoutRoute,
   } as any)
-const pagesprotectedTransactionsPageRoute =
-  pagesprotectedTransactionsPageRouteImport.update({
-    id: '/transactions/',
-    path: '/transactions/',
+const pagesprotectedAnalysisPageRoute =
+  pagesprotectedAnalysisPageRouteImport.update({
+    id: '/analysis/',
+    path: '/analysis/',
+    getParentRoute: () => pagesprotectedLayoutRoute,
+  } as any)
+const pagesprotectedBudgetsPageRoute =
+  pagesprotectedBudgetsPageRouteImport.update({
+    id: '/budgets/',
+    path: '/budgets/',
+    getParentRoute: () => pagesprotectedLayoutRoute,
+  } as any)
+const pagesprotectedRecurringPageRoute =
+  pagesprotectedRecurringPageRouteImport.update({
+    id: '/recurring/',
+    path: '/recurring/',
     getParentRoute: () => pagesprotectedLayoutRoute,
   } as any)
 const pagesprotectedSettingsPageRoute =
@@ -80,69 +130,28 @@ const pagesprotectedSettingsPageRoute =
     path: '/',
     getParentRoute: () => pagesprotectedSettingsLayoutRoute,
   } as any)
-const pagesprotectedAccountsPageRoute =
-  pagesprotectedAccountsPageRouteImport.update({
-    id: '/accounts/',
-    path: '/accounts/',
+const pagesprotectedTransactionsPageRoute =
+  pagesprotectedTransactionsPageRouteImport.update({
+    id: '/transactions/',
+    path: '/transactions/',
     getParentRoute: () => pagesprotectedLayoutRoute,
   } as any)
-const pagesauthPagesSignUpPageRoute =
-  pagesauthPagesSignUpPageRouteImport.update({
-    id: '/sign-up/',
-    path: '/sign-up/',
+const pagesauthPagesOauthConsentPageRoute =
+  pagesauthPagesOauthConsentPageRouteImport.update({
+    id: '/oauth/consent/',
+    path: '/oauth/consent/',
     getParentRoute: () => pagesauthPagesLayoutRoute,
   } as any)
-const pagesauthPagesLoginPageRoute = pagesauthPagesLoginPageRouteImport.update({
-  id: '/login/',
-  path: '/login/',
-  getParentRoute: () => pagesauthPagesLayoutRoute,
-} as any)
-const pagesauthPagesForgotPasswordPageRoute =
-  pagesauthPagesForgotPasswordPageRouteImport.update({
-    id: '/forgot-password/',
-    path: '/forgot-password/',
+const pagesauthPagesOauthSignInPageRoute =
+  pagesauthPagesOauthSignInPageRouteImport.update({
+    id: '/oauth/sign-in/',
+    path: '/oauth/sign-in/',
     getParentRoute: () => pagesauthPagesLayoutRoute,
   } as any)
-const pagesauthFlowsRecoveryPageRoute =
-  pagesauthFlowsRecoveryPageRouteImport.update({
-    id: '/recovery/',
-    path: '/recovery/',
-    getParentRoute: () => pagesauthFlowsLayoutRoute,
-  } as any)
-const pagesauthFlowsOnboardingPageRoute =
-  pagesauthFlowsOnboardingPageRouteImport.update({
-    id: '/onboarding/',
-    path: '/onboarding/',
-    getParentRoute: () => pagesauthFlowsLayoutRoute,
-  } as any)
-const pagesprotectedSettingsSubscriptionPageRoute =
-  pagesprotectedSettingsSubscriptionPageRouteImport.update({
-    id: '/subscription/',
-    path: '/subscription/',
-    getParentRoute: () => pagesprotectedSettingsLayoutRoute,
-  } as any)
-const pagesprotectedSettingsSecurityPageRoute =
-  pagesprotectedSettingsSecurityPageRouteImport.update({
-    id: '/security/',
-    path: '/security/',
-    getParentRoute: () => pagesprotectedSettingsLayoutRoute,
-  } as any)
-const pagesprotectedSettingsMerchantsPageRoute =
-  pagesprotectedSettingsMerchantsPageRouteImport.update({
-    id: '/merchants/',
-    path: '/merchants/',
-    getParentRoute: () => pagesprotectedSettingsLayoutRoute,
-  } as any)
-const pagesprotectedSettingsDeveloperPageRoute =
-  pagesprotectedSettingsDeveloperPageRouteImport.update({
-    id: '/developer/',
-    path: '/developer/',
-    getParentRoute: () => pagesprotectedSettingsLayoutRoute,
-  } as any)
-const pagesprotectedSettingsConnectionsPageRoute =
-  pagesprotectedSettingsConnectionsPageRouteImport.update({
-    id: '/connections/',
-    path: '/connections/',
+const pagesprotectedSettingsAccountPageRoute =
+  pagesprotectedSettingsAccountPageRouteImport.update({
+    id: '/account/',
+    path: '/account/',
     getParentRoute: () => pagesprotectedSettingsLayoutRoute,
   } as any)
 const pagesprotectedSettingsCategoriesPageRoute =
@@ -151,28 +160,40 @@ const pagesprotectedSettingsCategoriesPageRoute =
     path: '/categories/',
     getParentRoute: () => pagesprotectedSettingsLayoutRoute,
   } as any)
-const pagesprotectedSettingsAccountPageRoute =
-  pagesprotectedSettingsAccountPageRouteImport.update({
-    id: '/account/',
-    path: '/account/',
+const pagesprotectedSettingsConnectionsPageRoute =
+  pagesprotectedSettingsConnectionsPageRouteImport.update({
+    id: '/connections/',
+    path: '/connections/',
     getParentRoute: () => pagesprotectedSettingsLayoutRoute,
   } as any)
-const pagesauthPagesOauthSignInPageRoute =
-  pagesauthPagesOauthSignInPageRouteImport.update({
-    id: '/oauth/sign-in/',
-    path: '/oauth/sign-in/',
-    getParentRoute: () => pagesauthPagesLayoutRoute,
+const pagesprotectedSettingsDeveloperPageRoute =
+  pagesprotectedSettingsDeveloperPageRouteImport.update({
+    id: '/developer/',
+    path: '/developer/',
+    getParentRoute: () => pagesprotectedSettingsLayoutRoute,
   } as any)
-const pagesauthPagesOauthConsentPageRoute =
-  pagesauthPagesOauthConsentPageRouteImport.update({
-    id: '/oauth/consent/',
-    path: '/oauth/consent/',
-    getParentRoute: () => pagesauthPagesLayoutRoute,
+const pagesprotectedSettingsMerchantsPageRoute =
+  pagesprotectedSettingsMerchantsPageRouteImport.update({
+    id: '/merchants/',
+    path: '/merchants/',
+    getParentRoute: () => pagesprotectedSettingsLayoutRoute,
+  } as any)
+const pagesprotectedSettingsRulesPageRoute =
+  pagesprotectedSettingsRulesPageRouteImport.update({
+    id: '/rules/',
+    path: '/rules/',
+    getParentRoute: () => pagesprotectedSettingsLayoutRoute,
+  } as any)
+const pagesprotectedSettingsSecurityPageRoute =
+  pagesprotectedSettingsSecurityPageRouteImport.update({
+    id: '/security/',
+    path: '/security/',
+    getParentRoute: () => pagesprotectedSettingsLayoutRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/callback/auth': typeof CallbackAuthRoute
   '/': typeof pagesprotectedPageRoute
+  '/callback/auth': typeof CallbackAuthRoute
   '/settings': typeof pagesprotectedSettingsLayoutRouteWithChildren
   '/onboarding/': typeof pagesauthFlowsOnboardingPageRoute
   '/recovery/': typeof pagesauthFlowsRecoveryPageRoute
@@ -180,6 +201,9 @@ export interface FileRoutesByFullPath {
   '/login/': typeof pagesauthPagesLoginPageRoute
   '/sign-up/': typeof pagesauthPagesSignUpPageRoute
   '/accounts/': typeof pagesprotectedAccountsPageRoute
+  '/analysis/': typeof pagesprotectedAnalysisPageRoute
+  '/budgets/': typeof pagesprotectedBudgetsPageRoute
+  '/recurring/': typeof pagesprotectedRecurringPageRoute
   '/settings/': typeof pagesprotectedSettingsPageRoute
   '/transactions/': typeof pagesprotectedTransactionsPageRoute
   '/accounts/$id': typeof pagesprotectedAccountsIdRoute
@@ -190,18 +214,21 @@ export interface FileRoutesByFullPath {
   '/settings/connections/': typeof pagesprotectedSettingsConnectionsPageRoute
   '/settings/developer/': typeof pagesprotectedSettingsDeveloperPageRoute
   '/settings/merchants/': typeof pagesprotectedSettingsMerchantsPageRoute
+  '/settings/rules/': typeof pagesprotectedSettingsRulesPageRoute
   '/settings/security/': typeof pagesprotectedSettingsSecurityPageRoute
-  '/settings/subscription/': typeof pagesprotectedSettingsSubscriptionPageRoute
 }
 export interface FileRoutesByTo {
-  '/callback/auth': typeof CallbackAuthRoute
   '/': typeof pagesprotectedPageRoute
+  '/callback/auth': typeof CallbackAuthRoute
   '/onboarding': typeof pagesauthFlowsOnboardingPageRoute
   '/recovery': typeof pagesauthFlowsRecoveryPageRoute
   '/forgot-password': typeof pagesauthPagesForgotPasswordPageRoute
   '/login': typeof pagesauthPagesLoginPageRoute
   '/sign-up': typeof pagesauthPagesSignUpPageRoute
   '/accounts': typeof pagesprotectedAccountsPageRoute
+  '/analysis': typeof pagesprotectedAnalysisPageRoute
+  '/budgets': typeof pagesprotectedBudgetsPageRoute
+  '/recurring': typeof pagesprotectedRecurringPageRoute
   '/settings': typeof pagesprotectedSettingsPageRoute
   '/transactions': typeof pagesprotectedTransactionsPageRoute
   '/accounts/$id': typeof pagesprotectedAccountsIdRoute
@@ -212,8 +239,8 @@ export interface FileRoutesByTo {
   '/settings/connections': typeof pagesprotectedSettingsConnectionsPageRoute
   '/settings/developer': typeof pagesprotectedSettingsDeveloperPageRoute
   '/settings/merchants': typeof pagesprotectedSettingsMerchantsPageRoute
+  '/settings/rules': typeof pagesprotectedSettingsRulesPageRoute
   '/settings/security': typeof pagesprotectedSettingsSecurityPageRoute
-  '/settings/subscription': typeof pagesprotectedSettingsSubscriptionPageRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -229,6 +256,9 @@ export interface FileRoutesById {
   '/(pages)/(auth-pages)/login/': typeof pagesauthPagesLoginPageRoute
   '/(pages)/(auth-pages)/sign-up/': typeof pagesauthPagesSignUpPageRoute
   '/(pages)/(protected)/accounts/': typeof pagesprotectedAccountsPageRoute
+  '/(pages)/(protected)/analysis/': typeof pagesprotectedAnalysisPageRoute
+  '/(pages)/(protected)/budgets/': typeof pagesprotectedBudgetsPageRoute
+  '/(pages)/(protected)/recurring/': typeof pagesprotectedRecurringPageRoute
   '/(pages)/(protected)/settings/': typeof pagesprotectedSettingsPageRoute
   '/(pages)/(protected)/transactions/': typeof pagesprotectedTransactionsPageRoute
   '/(pages)/(protected)/accounts/$id': typeof pagesprotectedAccountsIdRoute
@@ -239,14 +269,14 @@ export interface FileRoutesById {
   '/(pages)/(protected)/settings/connections/': typeof pagesprotectedSettingsConnectionsPageRoute
   '/(pages)/(protected)/settings/developer/': typeof pagesprotectedSettingsDeveloperPageRoute
   '/(pages)/(protected)/settings/merchants/': typeof pagesprotectedSettingsMerchantsPageRoute
+  '/(pages)/(protected)/settings/rules/': typeof pagesprotectedSettingsRulesPageRoute
   '/(pages)/(protected)/settings/security/': typeof pagesprotectedSettingsSecurityPageRoute
-  '/(pages)/(protected)/settings/subscription/': typeof pagesprotectedSettingsSubscriptionPageRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    | '/callback/auth'
     | '/'
+    | '/callback/auth'
     | '/settings'
     | '/onboarding/'
     | '/recovery/'
@@ -254,6 +284,9 @@ export interface FileRouteTypes {
     | '/login/'
     | '/sign-up/'
     | '/accounts/'
+    | '/analysis/'
+    | '/budgets/'
+    | '/recurring/'
     | '/settings/'
     | '/transactions/'
     | '/accounts/$id'
@@ -264,18 +297,21 @@ export interface FileRouteTypes {
     | '/settings/connections/'
     | '/settings/developer/'
     | '/settings/merchants/'
+    | '/settings/rules/'
     | '/settings/security/'
-    | '/settings/subscription/'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/callback/auth'
     | '/'
+    | '/callback/auth'
     | '/onboarding'
     | '/recovery'
     | '/forgot-password'
     | '/login'
     | '/sign-up'
     | '/accounts'
+    | '/analysis'
+    | '/budgets'
+    | '/recurring'
     | '/settings'
     | '/transactions'
     | '/accounts/$id'
@@ -286,8 +322,8 @@ export interface FileRouteTypes {
     | '/settings/connections'
     | '/settings/developer'
     | '/settings/merchants'
+    | '/settings/rules'
     | '/settings/security'
-    | '/settings/subscription'
   id:
     | '__root__'
     | '/(pages)/(auth-flows)'
@@ -302,6 +338,9 @@ export interface FileRouteTypes {
     | '/(pages)/(auth-pages)/login/'
     | '/(pages)/(auth-pages)/sign-up/'
     | '/(pages)/(protected)/accounts/'
+    | '/(pages)/(protected)/analysis/'
+    | '/(pages)/(protected)/budgets/'
+    | '/(pages)/(protected)/recurring/'
     | '/(pages)/(protected)/settings/'
     | '/(pages)/(protected)/transactions/'
     | '/(pages)/(protected)/accounts/$id'
@@ -312,8 +351,8 @@ export interface FileRouteTypes {
     | '/(pages)/(protected)/settings/connections/'
     | '/(pages)/(protected)/settings/developer/'
     | '/(pages)/(protected)/settings/merchants/'
+    | '/(pages)/(protected)/settings/rules/'
     | '/(pages)/(protected)/settings/security/'
-    | '/(pages)/(protected)/settings/subscription/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -325,40 +364,33 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/(pages)/(auth-flows)': {
+      id: '/(pages)/(auth-flows)'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof pagesauthFlowsLayoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(pages)/(auth-pages)': {
+      id: '/(pages)/(auth-pages)'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof pagesauthPagesLayoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(pages)/(protected)': {
+      id: '/(pages)/(protected)'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof pagesprotectedLayoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/callback/auth': {
       id: '/callback/auth'
       path: '/callback/auth'
       fullPath: '/callback/auth'
       preLoaderRoute: typeof CallbackAuthRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/(pages)/(protected)': {
-      id: '/(pages)/(protected)'
-      path: ''
-      fullPath: ''
-      preLoaderRoute: typeof pagesprotectedLayoutRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/(pages)/(auth-pages)': {
-      id: '/(pages)/(auth-pages)'
-      path: ''
-      fullPath: ''
-      preLoaderRoute: typeof pagesauthPagesLayoutRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/(pages)/(auth-flows)': {
-      id: '/(pages)/(auth-flows)'
-      path: ''
-      fullPath: ''
-      preLoaderRoute: typeof pagesauthFlowsLayoutRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/(pages)/(protected)/settings': {
-      id: '/(pages)/(protected)/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof pagesprotectedSettingsLayoutRouteImport
-      parentRoute: typeof pagesprotectedLayoutRoute
     }
     '/(pages)/(protected)/': {
       id: '/(pages)/(protected)/'
@@ -367,39 +399,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof pagesprotectedPageRouteImport
       parentRoute: typeof pagesprotectedLayoutRoute
     }
-    '/(pages)/(protected)/accounts/$id': {
-      id: '/(pages)/(protected)/accounts/$id'
-      path: '/accounts/$id'
-      fullPath: '/accounts/$id'
-      preLoaderRoute: typeof pagesprotectedAccountsIdRouteImport
+    '/(pages)/(protected)/settings': {
+      id: '/(pages)/(protected)/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof pagesprotectedSettingsLayoutRouteImport
       parentRoute: typeof pagesprotectedLayoutRoute
     }
-    '/(pages)/(protected)/transactions/': {
-      id: '/(pages)/(protected)/transactions/'
-      path: '/transactions'
-      fullPath: '/transactions/'
-      preLoaderRoute: typeof pagesprotectedTransactionsPageRouteImport
-      parentRoute: typeof pagesprotectedLayoutRoute
+    '/(pages)/(auth-flows)/onboarding/': {
+      id: '/(pages)/(auth-flows)/onboarding/'
+      path: '/onboarding'
+      fullPath: '/onboarding/'
+      preLoaderRoute: typeof pagesauthFlowsOnboardingPageRouteImport
+      parentRoute: typeof pagesauthFlowsLayoutRoute
     }
-    '/(pages)/(protected)/settings/': {
-      id: '/(pages)/(protected)/settings/'
-      path: '/'
-      fullPath: '/settings/'
-      preLoaderRoute: typeof pagesprotectedSettingsPageRouteImport
-      parentRoute: typeof pagesprotectedSettingsLayoutRoute
+    '/(pages)/(auth-flows)/recovery/': {
+      id: '/(pages)/(auth-flows)/recovery/'
+      path: '/recovery'
+      fullPath: '/recovery/'
+      preLoaderRoute: typeof pagesauthFlowsRecoveryPageRouteImport
+      parentRoute: typeof pagesauthFlowsLayoutRoute
     }
-    '/(pages)/(protected)/accounts/': {
-      id: '/(pages)/(protected)/accounts/'
-      path: '/accounts'
-      fullPath: '/accounts/'
-      preLoaderRoute: typeof pagesprotectedAccountsPageRouteImport
-      parentRoute: typeof pagesprotectedLayoutRoute
-    }
-    '/(pages)/(auth-pages)/sign-up/': {
-      id: '/(pages)/(auth-pages)/sign-up/'
-      path: '/sign-up'
-      fullPath: '/sign-up/'
-      preLoaderRoute: typeof pagesauthPagesSignUpPageRouteImport
+    '/(pages)/(auth-pages)/forgot-password/': {
+      id: '/(pages)/(auth-pages)/forgot-password/'
+      path: '/forgot-password'
+      fullPath: '/forgot-password/'
+      preLoaderRoute: typeof pagesauthPagesForgotPasswordPageRouteImport
       parentRoute: typeof pagesauthPagesLayoutRoute
     }
     '/(pages)/(auth-pages)/login/': {
@@ -409,60 +434,81 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof pagesauthPagesLoginPageRouteImport
       parentRoute: typeof pagesauthPagesLayoutRoute
     }
-    '/(pages)/(auth-pages)/forgot-password/': {
-      id: '/(pages)/(auth-pages)/forgot-password/'
-      path: '/forgot-password'
-      fullPath: '/forgot-password/'
-      preLoaderRoute: typeof pagesauthPagesForgotPasswordPageRouteImport
+    '/(pages)/(auth-pages)/sign-up/': {
+      id: '/(pages)/(auth-pages)/sign-up/'
+      path: '/sign-up'
+      fullPath: '/sign-up/'
+      preLoaderRoute: typeof pagesauthPagesSignUpPageRouteImport
       parentRoute: typeof pagesauthPagesLayoutRoute
     }
-    '/(pages)/(auth-flows)/recovery/': {
-      id: '/(pages)/(auth-flows)/recovery/'
-      path: '/recovery'
-      fullPath: '/recovery/'
-      preLoaderRoute: typeof pagesauthFlowsRecoveryPageRouteImport
-      parentRoute: typeof pagesauthFlowsLayoutRoute
+    '/(pages)/(protected)/accounts/': {
+      id: '/(pages)/(protected)/accounts/'
+      path: '/accounts'
+      fullPath: '/accounts/'
+      preLoaderRoute: typeof pagesprotectedAccountsPageRouteImport
+      parentRoute: typeof pagesprotectedLayoutRoute
     }
-    '/(pages)/(auth-flows)/onboarding/': {
-      id: '/(pages)/(auth-flows)/onboarding/'
-      path: '/onboarding'
-      fullPath: '/onboarding/'
-      preLoaderRoute: typeof pagesauthFlowsOnboardingPageRouteImport
-      parentRoute: typeof pagesauthFlowsLayoutRoute
+    '/(pages)/(protected)/accounts/$id': {
+      id: '/(pages)/(protected)/accounts/$id'
+      path: '/accounts/$id'
+      fullPath: '/accounts/$id'
+      preLoaderRoute: typeof pagesprotectedAccountsIdRouteImport
+      parentRoute: typeof pagesprotectedLayoutRoute
     }
-    '/(pages)/(protected)/settings/subscription/': {
-      id: '/(pages)/(protected)/settings/subscription/'
-      path: '/subscription'
-      fullPath: '/settings/subscription/'
-      preLoaderRoute: typeof pagesprotectedSettingsSubscriptionPageRouteImport
+    '/(pages)/(protected)/analysis/': {
+      id: '/(pages)/(protected)/analysis/'
+      path: '/analysis'
+      fullPath: '/analysis/'
+      preLoaderRoute: typeof pagesprotectedAnalysisPageRouteImport
+      parentRoute: typeof pagesprotectedLayoutRoute
+    }
+    '/(pages)/(protected)/budgets/': {
+      id: '/(pages)/(protected)/budgets/'
+      path: '/budgets'
+      fullPath: '/budgets/'
+      preLoaderRoute: typeof pagesprotectedBudgetsPageRouteImport
+      parentRoute: typeof pagesprotectedLayoutRoute
+    }
+    '/(pages)/(protected)/recurring/': {
+      id: '/(pages)/(protected)/recurring/'
+      path: '/recurring'
+      fullPath: '/recurring/'
+      preLoaderRoute: typeof pagesprotectedRecurringPageRouteImport
+      parentRoute: typeof pagesprotectedLayoutRoute
+    }
+    '/(pages)/(protected)/settings/': {
+      id: '/(pages)/(protected)/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof pagesprotectedSettingsPageRouteImport
       parentRoute: typeof pagesprotectedSettingsLayoutRoute
     }
-    '/(pages)/(protected)/settings/security/': {
-      id: '/(pages)/(protected)/settings/security/'
-      path: '/security'
-      fullPath: '/settings/security/'
-      preLoaderRoute: typeof pagesprotectedSettingsSecurityPageRouteImport
-      parentRoute: typeof pagesprotectedSettingsLayoutRoute
+    '/(pages)/(protected)/transactions/': {
+      id: '/(pages)/(protected)/transactions/'
+      path: '/transactions'
+      fullPath: '/transactions/'
+      preLoaderRoute: typeof pagesprotectedTransactionsPageRouteImport
+      parentRoute: typeof pagesprotectedLayoutRoute
     }
-    '/(pages)/(protected)/settings/merchants/': {
-      id: '/(pages)/(protected)/settings/merchants/'
-      path: '/merchants'
-      fullPath: '/settings/merchants/'
-      preLoaderRoute: typeof pagesprotectedSettingsMerchantsPageRouteImport
-      parentRoute: typeof pagesprotectedSettingsLayoutRoute
+    '/(pages)/(auth-pages)/oauth/consent/': {
+      id: '/(pages)/(auth-pages)/oauth/consent/'
+      path: '/oauth/consent'
+      fullPath: '/oauth/consent/'
+      preLoaderRoute: typeof pagesauthPagesOauthConsentPageRouteImport
+      parentRoute: typeof pagesauthPagesLayoutRoute
     }
-    '/(pages)/(protected)/settings/developer/': {
-      id: '/(pages)/(protected)/settings/developer/'
-      path: '/developer'
-      fullPath: '/settings/developer/'
-      preLoaderRoute: typeof pagesprotectedSettingsDeveloperPageRouteImport
-      parentRoute: typeof pagesprotectedSettingsLayoutRoute
+    '/(pages)/(auth-pages)/oauth/sign-in/': {
+      id: '/(pages)/(auth-pages)/oauth/sign-in/'
+      path: '/oauth/sign-in'
+      fullPath: '/oauth/sign-in/'
+      preLoaderRoute: typeof pagesauthPagesOauthSignInPageRouteImport
+      parentRoute: typeof pagesauthPagesLayoutRoute
     }
-    '/(pages)/(protected)/settings/connections/': {
-      id: '/(pages)/(protected)/settings/connections/'
-      path: '/connections'
-      fullPath: '/settings/connections/'
-      preLoaderRoute: typeof pagesprotectedSettingsConnectionsPageRouteImport
+    '/(pages)/(protected)/settings/account/': {
+      id: '/(pages)/(protected)/settings/account/'
+      path: '/account'
+      fullPath: '/settings/account/'
+      preLoaderRoute: typeof pagesprotectedSettingsAccountPageRouteImport
       parentRoute: typeof pagesprotectedSettingsLayoutRoute
     }
     '/(pages)/(protected)/settings/categories/': {
@@ -472,26 +518,40 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof pagesprotectedSettingsCategoriesPageRouteImport
       parentRoute: typeof pagesprotectedSettingsLayoutRoute
     }
-    '/(pages)/(protected)/settings/account/': {
-      id: '/(pages)/(protected)/settings/account/'
-      path: '/account'
-      fullPath: '/settings/account/'
-      preLoaderRoute: typeof pagesprotectedSettingsAccountPageRouteImport
+    '/(pages)/(protected)/settings/connections/': {
+      id: '/(pages)/(protected)/settings/connections/'
+      path: '/connections'
+      fullPath: '/settings/connections/'
+      preLoaderRoute: typeof pagesprotectedSettingsConnectionsPageRouteImport
       parentRoute: typeof pagesprotectedSettingsLayoutRoute
     }
-    '/(pages)/(auth-pages)/oauth/sign-in/': {
-      id: '/(pages)/(auth-pages)/oauth/sign-in/'
-      path: '/oauth/sign-in'
-      fullPath: '/oauth/sign-in/'
-      preLoaderRoute: typeof pagesauthPagesOauthSignInPageRouteImport
-      parentRoute: typeof pagesauthPagesLayoutRoute
+    '/(pages)/(protected)/settings/developer/': {
+      id: '/(pages)/(protected)/settings/developer/'
+      path: '/developer'
+      fullPath: '/settings/developer/'
+      preLoaderRoute: typeof pagesprotectedSettingsDeveloperPageRouteImport
+      parentRoute: typeof pagesprotectedSettingsLayoutRoute
     }
-    '/(pages)/(auth-pages)/oauth/consent/': {
-      id: '/(pages)/(auth-pages)/oauth/consent/'
-      path: '/oauth/consent'
-      fullPath: '/oauth/consent/'
-      preLoaderRoute: typeof pagesauthPagesOauthConsentPageRouteImport
-      parentRoute: typeof pagesauthPagesLayoutRoute
+    '/(pages)/(protected)/settings/merchants/': {
+      id: '/(pages)/(protected)/settings/merchants/'
+      path: '/merchants'
+      fullPath: '/settings/merchants/'
+      preLoaderRoute: typeof pagesprotectedSettingsMerchantsPageRouteImport
+      parentRoute: typeof pagesprotectedSettingsLayoutRoute
+    }
+    '/(pages)/(protected)/settings/rules/': {
+      id: '/(pages)/(protected)/settings/rules/'
+      path: '/rules'
+      fullPath: '/settings/rules/'
+      preLoaderRoute: typeof pagesprotectedSettingsRulesPageRouteImport
+      parentRoute: typeof pagesprotectedSettingsLayoutRoute
+    }
+    '/(pages)/(protected)/settings/security/': {
+      id: '/(pages)/(protected)/settings/security/'
+      path: '/security'
+      fullPath: '/settings/security/'
+      preLoaderRoute: typeof pagesprotectedSettingsSecurityPageRouteImport
+      parentRoute: typeof pagesprotectedSettingsLayoutRoute
     }
   }
 }
@@ -535,8 +595,8 @@ interface pagesprotectedSettingsLayoutRouteChildren {
   pagesprotectedSettingsConnectionsPageRoute: typeof pagesprotectedSettingsConnectionsPageRoute
   pagesprotectedSettingsDeveloperPageRoute: typeof pagesprotectedSettingsDeveloperPageRoute
   pagesprotectedSettingsMerchantsPageRoute: typeof pagesprotectedSettingsMerchantsPageRoute
+  pagesprotectedSettingsRulesPageRoute: typeof pagesprotectedSettingsRulesPageRoute
   pagesprotectedSettingsSecurityPageRoute: typeof pagesprotectedSettingsSecurityPageRoute
-  pagesprotectedSettingsSubscriptionPageRoute: typeof pagesprotectedSettingsSubscriptionPageRoute
 }
 
 const pagesprotectedSettingsLayoutRouteChildren: pagesprotectedSettingsLayoutRouteChildren =
@@ -552,10 +612,9 @@ const pagesprotectedSettingsLayoutRouteChildren: pagesprotectedSettingsLayoutRou
       pagesprotectedSettingsDeveloperPageRoute,
     pagesprotectedSettingsMerchantsPageRoute:
       pagesprotectedSettingsMerchantsPageRoute,
+    pagesprotectedSettingsRulesPageRoute: pagesprotectedSettingsRulesPageRoute,
     pagesprotectedSettingsSecurityPageRoute:
       pagesprotectedSettingsSecurityPageRoute,
-    pagesprotectedSettingsSubscriptionPageRoute:
-      pagesprotectedSettingsSubscriptionPageRoute,
   }
 
 const pagesprotectedSettingsLayoutRouteWithChildren =
@@ -567,6 +626,9 @@ interface pagesprotectedLayoutRouteChildren {
   pagesprotectedPageRoute: typeof pagesprotectedPageRoute
   pagesprotectedSettingsLayoutRoute: typeof pagesprotectedSettingsLayoutRouteWithChildren
   pagesprotectedAccountsPageRoute: typeof pagesprotectedAccountsPageRoute
+  pagesprotectedAnalysisPageRoute: typeof pagesprotectedAnalysisPageRoute
+  pagesprotectedBudgetsPageRoute: typeof pagesprotectedBudgetsPageRoute
+  pagesprotectedRecurringPageRoute: typeof pagesprotectedRecurringPageRoute
   pagesprotectedTransactionsPageRoute: typeof pagesprotectedTransactionsPageRoute
   pagesprotectedAccountsIdRoute: typeof pagesprotectedAccountsIdRoute
 }
@@ -576,6 +638,9 @@ const pagesprotectedLayoutRouteChildren: pagesprotectedLayoutRouteChildren = {
   pagesprotectedSettingsLayoutRoute:
     pagesprotectedSettingsLayoutRouteWithChildren,
   pagesprotectedAccountsPageRoute: pagesprotectedAccountsPageRoute,
+  pagesprotectedAnalysisPageRoute: pagesprotectedAnalysisPageRoute,
+  pagesprotectedBudgetsPageRoute: pagesprotectedBudgetsPageRoute,
+  pagesprotectedRecurringPageRoute: pagesprotectedRecurringPageRoute,
   pagesprotectedTransactionsPageRoute: pagesprotectedTransactionsPageRoute,
   pagesprotectedAccountsIdRoute: pagesprotectedAccountsIdRoute,
 }

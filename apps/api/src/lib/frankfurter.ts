@@ -1,92 +1,52 @@
-import { t } from "elysia";
-import type { Static } from "elysia";
+/** Free exchange rates from central banks, without a key: https://frankfurter.dev */
+const BASE_URL = "https://api.frankfurter.dev";
 
-const BASE_URL = "https://api.frankfurter.dev/v1";
+export type DayRate = { date: string; currency_code: string; rate: number };
 
-// Response schemas
-const ratesResponseSchema = t.Object({
-  base: t.String(),
-  date: t.String(),
-  rates: t.Record(t.String(), t.Number()),
-});
-
-const timeseriesResponseSchema = t.Object({
-  base: t.String(),
-  start_date: t.String(),
-  end_date: t.String(),
-  rates: t.Record(t.String(), t.Record(t.String(), t.Number())),
-});
-
-const currenciesResponseSchema = t.Record(t.String(), t.String());
-
-type RatesResponse = Static<typeof ratesResponseSchema>;
-type TimeseriesResponse = Static<typeof timeseriesResponseSchema>;
-type CurrenciesResponse = Static<typeof currenciesResponseSchema>;
-
-export class FrankfurterClient {
-  private async fetch<T>(endpoint: string, params: Record<string, string> = {}) {
-    const queryParams = new URLSearchParams(params);
-    const queryString = queryParams.toString();
-    const url = `${BASE_URL}${endpoint}${queryString ? `?${queryString}` : ""}`;
-
-    const response = await fetch(url);
-
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`Frankfurter API request failed: ${response.status} - ${error}`);
-    }
-
-    return response.json() as Promise<T>;
+async function get<T>(path: string, params: Record<string, string>): Promise<T> {
+  const response = await fetch(`${BASE_URL}${path}?${new URLSearchParams(params)}`);
+  if (!response.ok) {
+    throw new Error(`Frankfurter failed: ${response.status} ${await response.text()}`);
   }
-
-  async getLatestRates(base = "EUR", symbols?: string[]): Promise<RatesResponse> {
-    const params: Record<string, string> = { base };
-    if (symbols?.length) {
-      params.symbols = symbols.join(",");
-    }
-
-    return this.fetch<RatesResponse>("/latest", params);
-  }
-
-  async getHistoricalRates(date: string, base = "EUR", symbols?: string[]): Promise<RatesResponse> {
-    const params: Record<string, string> = { base };
-    if (symbols?.length) {
-      params.symbols = symbols.join(",");
-    }
-
-    return this.fetch<RatesResponse>(`/${date}`, params);
-  }
-
-  async getTimeseries(
-    startDate: string,
-    endDate?: string,
-    base = "EUR",
-    symbols?: string[],
-  ): Promise<TimeseriesResponse> {
-    const params: Record<string, string> = { base };
-    if (symbols?.length) {
-      params.symbols = symbols.join(",");
-    }
-
-    const dateRange = endDate ? `${startDate}..${endDate}` : `${startDate}..`;
-
-    return this.fetch<TimeseriesResponse>(`/${dateRange}`, params);
-  }
-
-  async getCurrencies(): Promise<CurrenciesResponse> {
-    return this.fetch<CurrenciesResponse>("/currencies");
-  }
-
-  async convert(from: string, to: string, amount: number): Promise<number> {
-    const data = await this.getLatestRates(from, [to]);
-    const rate = data.rates[to];
-
-    if (rate === undefined) {
-      throw new Error(`Exchange rate not found for ${from} to ${to}`);
-    }
-
-    return amount * rate;
-  }
+  return response.json() as Promise<T>;
 }
 
-export const getFrankfurter = () => new FrankfurterClient();
+/** What the European Central Bank publishes: about 30 currencies, every working day. */
+export async function getEcbRates(from?: string, to?: string): Promise<DayRate[]> {
+  if (!from) {
+    const { date, rates } = await get<{ date: string; rates: Record<string, number> }>(
+      "/v1/latest",
+      { base: "EUR" },
+    );
+    return Object.entries(rates).map(([currency_code, rate]) => ({ date, currency_code, rate }));
+  }
+  const { rates } = await get<{ rates: Record<string, Record<string, number>> }>(
+    `/v1/${from}..${to ?? ""}`,
+    { base: "EUR" },
+  );
+  return Object.entries(rates).flatMap(([date, day]) =>
+    Object.entries(day).map(([currency_code, rate]) => ({ date, currency_code, rate })),
+  );
+}
+
+/** Nearly every currency, from many central banks together. With a period, one rate a week. */
+export async function getWorldRates(
+  today: string,
+  period?: { from: string; to: string; currencies: string[] },
+): Promise<DayRate[]> {
+  const rows = await get<{ date: string; quote: string; rate: number }[]>("/v2/rates", {
+    base: "EUR",
+    ...(period && {
+      from: period.from,
+      to: period.to,
+      quotes: period.currencies.join(","),
+      group: "week",
+    }),
+  });
+  return rows.map((row) => ({
+    // Some banks publish Monday's rate on Friday.
+    date: row.date > today ? today : row.date,
+    currency_code: row.quote,
+    rate: row.rate,
+  }));
+}

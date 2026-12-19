@@ -1,5 +1,5 @@
 import type { Merchant } from "@guilders/api/types";
-import { ChevronsUpDown, Loader2, Plus } from "lucide-react";
+import { ChevronsUpDown, CircleSlash, Loader2, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useAddMerchant, useMerchants } from "@/lib/queries/useMerchants";
 import { cn } from "@/lib/utils";
 
+import { MerchantLogo } from "./merchant-logo";
+
 type MerchantSelectorProps = {
   value?: number;
   onChange: (value: number | undefined) => void;
@@ -25,30 +27,12 @@ type MerchantSelectorProps = {
 };
 
 function MerchantIcon({ merchant, className }: { merchant: Merchant; className?: string }) {
-  const initial = merchant.name.charAt(0).toUpperCase();
-
-  if (merchant.logo_url) {
-    return (
-      <img
-        src={merchant.logo_url}
-        alt={merchant.name}
-        className={cn(
-          "flex size-6 items-center justify-center rounded-full border bg-muted object-cover",
-          className,
-        )}
-      />
-    );
-  }
-
   return (
-    <div
-      className={cn(
-        "flex size-6 items-center justify-center rounded-full border bg-muted text-xs font-medium text-muted-foreground",
-        className,
-      )}
-    >
-      {initial}
-    </div>
+    <MerchantLogo
+      name={merchant.name}
+      logoUrl={merchant.logo_url}
+      className={cn("size-6 text-xs", className)}
+    />
   );
 }
 
@@ -92,6 +76,7 @@ export function MerchantSelector({
           type="button"
           variant="outline"
           role="combobox"
+          aria-label={`Merchant: ${selectedMerchant?.name ?? placeholder}`}
           aria-expanded={open}
           disabled={disabled}
           className={cn(
@@ -108,7 +93,7 @@ export function MerchantSelector({
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-(--radix-popover-trigger-width) max-h-[min(400px,80vh)] p-0"
+        className="max-h-[min(400px,80vh)] w-(--radix-popover-trigger-width) p-0"
         align="start"
       >
         <Command shouldFilter>
@@ -116,46 +101,25 @@ export function MerchantSelector({
             value={search}
             onValueChange={setSearch}
             placeholder="Search merchants..."
-            disabled={disabled || isCreating}
+            disabled={disabled}
           />
-          <CommandList className="max-h-[300px] overflow-y-auto overflow-x-hidden">
-            <CommandEmpty className="p-2">
-              {canCreate ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="w-full justify-start"
-                  onClick={handleCreateMerchant}
-                  disabled={isCreating}
-                >
-                  {isCreating ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <Plus className="mr-2 h-4 w-4" />
-                  )}
-                  Add "{trimmedSearch}"
-                </Button>
-              ) : (
-                "No merchants found."
-              )}
+          <CommandList className="max-h-[300px] overflow-x-hidden overflow-y-auto">
+            <CommandEmpty className="text-muted-foreground p-4 text-center text-sm">
+              {canCreate ? null : "No merchants found."}
             </CommandEmpty>
             <CommandGroup>
               {value != null && (
-                // We're using button since selecting No Merchant doesn't update the input field
-                <button
-                  type="button"
-                  className="relative flex w-full cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none hover:bg-accent hover:text-accent-foreground"
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
+                <CommandItem
+                  value="No merchant"
+                  onSelect={() => {
                     onChange(undefined);
                     setOpen(false);
                     setSearch("");
                   }}
                 >
-                  <span className="text-muted-foreground">No merchant</span>
-                </button>
+                  <CircleSlash className="text-muted-foreground mr-2 size-4" />
+                  No merchant
+                </CommandItem>
               )}
               {isLoading ? (
                 <CommandItem disabled>Loading merchants...</CommandItem>
@@ -178,6 +142,23 @@ export function MerchantSelector({
                 ))
               )}
             </CommandGroup>
+            {canCreate && (
+              <CommandGroup forceMount>
+                <CommandItem
+                  forceMount
+                  value={`create-${trimmedSearch}`}
+                  disabled={isCreating}
+                  onSelect={handleCreateMerchant}
+                >
+                  {isCreating ? (
+                    <Loader2 className="mr-2 size-4 animate-spin" />
+                  ) : (
+                    <Plus className="text-muted-foreground mr-2 size-4" />
+                  )}
+                  Add “{trimmedSearch}”
+                </CommandItem>
+              </CommandGroup>
+            )}
           </CommandList>
         </Command>
       </PopoverContent>

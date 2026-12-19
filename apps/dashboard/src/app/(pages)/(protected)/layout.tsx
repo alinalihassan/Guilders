@@ -1,18 +1,14 @@
-import { createFileRoute, Outlet, redirect, useLocation } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { createFileRoute, Outlet, redirect, useRouterState } from "@tanstack/react-router";
+import { useEffect, useRef } from "react";
 
-import { AdvisorSidebar } from "@/components/advisor/advisor-sidebar";
 import { Dialogs } from "@/components/dialogs/dialogs";
-import { AppSidebar } from "@/components/nav/app-sidebar";
-import { AppTopBar } from "@/components/nav/app-top-bar";
-import { SettingsHeader } from "@/components/settings/settings-header";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { MainScrollProvider } from "@/lib/scroll-context";
+import { MobileNav } from "@/components/shell/mobile-nav";
+import { Shortcuts } from "@/components/shell/shortcuts";
+import { Sidebar } from "@/components/shell/sidebar";
+import { TopBar } from "@/components/shell/top-bar";
 import { getSession } from "@/lib/session.functions";
-import { useStore } from "@/lib/store";
-import { cn } from "@/lib/utils";
-
-const ADVISOR_SIDEBAR_WIDTH = 400;
+import { SavedPreferencesContext } from "@/lib/store";
+import { readSavedPreferences } from "@/lib/store/saved-preferences";
 
 export const Route = createFileRoute("/(pages)/(protected)")({
   beforeLoad: async ({ location }) => {
@@ -24,66 +20,37 @@ export const Route = createFileRoute("/(pages)/(protected)")({
       });
     }
   },
+  loader: () => readSavedPreferences(),
   component: ProtectedLayout,
 });
 
 function ProtectedLayout() {
-  const advisorOpen = useStore((state) => state.advisorOpen);
-  const [isScrolled, setIsScrolled] = useState(false);
-  const mainRef = useRef<HTMLElement>(null);
-  const { pathname } = useLocation();
-  const isSettings = pathname.startsWith("/settings");
-
-  const handleMainScroll = (e: React.UIEvent<HTMLElement>) => {
-    setIsScrolled((e.target as HTMLElement).scrollTop > 0);
-  };
+  const saved = Route.useLoaderData();
+  const scroller = useRef<HTMLDivElement>(null);
+  const pathname = useRouterState({
+    select: (state) => (state.resolvedLocation ?? state.location).pathname,
+  });
 
   useEffect(() => {
-    const el = mainRef.current;
-    setIsScrolled(el ? el.scrollTop > 0 : false);
+    scroller.current?.scrollTo(0, 0);
   }, [pathname]);
 
   return (
-    <SidebarProvider defaultOpen={false}>
-      <AppSidebar />
-      <SidebarInset
-        className={cn(
-          "flex max-h-[calc(100dvh-1rem)] flex-row overflow-hidden",
-          advisorOpen && "gap-3",
-        )}
-      >
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-          <AppTopBar scrolled={isScrolled && !isSettings} />
-          <MainScrollProvider isScrolled={isScrolled}>
-            {isSettings && <SettingsHeader />}
-            <main
-              ref={mainRef}
-              className="flex flex-1 flex-col overflow-auto px-4 md:px-6"
-              onScroll={handleMainScroll}
-            >
+    <SavedPreferencesContext value={saved}>
+      <div className="flex h-dvh overflow-hidden">
+        <Sidebar />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
+            <TopBar />
+            <main className="mx-auto w-full max-w-6xl px-4 pb-16 md:px-8">
               <Outlet />
             </main>
-          </MainScrollProvider>
+          </div>
+          <MobileNav />
         </div>
-        <aside
-          className={cn(
-            "flex min-h-0 shrink-0 flex-col overflow-hidden transition-[width] duration-300 ease-out",
-            advisorOpen ? "w-[400px]" : "w-0",
-            !advisorOpen && "pointer-events-none",
-          )}
-          aria-hidden={!advisorOpen}
-        >
-          {advisorOpen && (
-            <div
-              className="flex h-full min-h-0 min-w-[400px] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm"
-              style={{ width: ADVISOR_SIDEBAR_WIDTH }}
-            >
-              <AdvisorSidebar />
-            </div>
-          )}
-        </aside>
-      </SidebarInset>
-      <Dialogs />
-    </SidebarProvider>
+        <Dialogs />
+        <Shortcuts />
+      </div>
+    </SavedPreferencesContext>
   );
 }

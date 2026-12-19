@@ -6,15 +6,22 @@
     "directory": "./public",
   },
   "compatibility_date": "2026-02-12",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "ai": {
+    "binding": "AI",
+    "remote": true,
+  },
   "dev": {
     "port": 3000,
   },
   "routes": [
-    {
-      "custom_domain": true,
-      "pattern": "api.guilders.app",
-    },
+    { "pattern": "guilders.app/api*", "zone_name": "guilders.app" },
+    { "pattern": "guilders.app/mcp*", "zone_name": "guilders.app" },
+    { "pattern": "guilders.app/callback*", "zone_name": "guilders.app" },
+    { "pattern": "guilders.app/oauth*", "zone_name": "guilders.app" },
+    { "pattern": "guilders.app/openapi*", "zone_name": "guilders.app" },
+    { "pattern": "guilders.app/.well-known*", "zone_name": "guilders.app" },
+    { "pattern": "guilders.app/static*", "zone_name": "guilders.app" },
   ],
   "placement": {
     "mode": "smart",
@@ -28,7 +35,7 @@
     },
   },
   "triggers": {
-    "crons": ["0 * * * *", "0 0 * * *", "0 */6 * * *", "0 23 * * *"],
+    "crons": ["0 * * * *", "0 0 * * *", "0 */6 * * *"],
   },
   "queues": {
     "producers": [

@@ -1,10 +1,11 @@
 // oxlint-disable typescript/no-explicit-any
+import { createContext, useContext, useSyncExternalStore } from "react";
 import { create, type StateCreator } from "zustand";
 import { persist } from "zustand/middleware";
 
-import { createAdvisorStore } from "./advisorStore";
 import { createDialogStore } from "./dialogStore";
-import { createMenuStore } from "./menuStore";
+import { createPreferencesStore } from "./preferencesStore";
+import { preferencesStorage, type SavedPreferences } from "./saved-preferences";
 
 export type StateSlice<T extends object> = StateCreator<T>;
 
@@ -14,25 +15,35 @@ type StateFromFunctions<T extends [...any]> = T extends [infer F, ...infer R]
     : unknown
   : unknown;
 
-type State = StateFromFunctions<
-  [typeof createDialogStore, typeof createMenuStore, typeof createAdvisorStore]
->;
+type State = StateFromFunctions<[typeof createDialogStore, typeof createPreferencesStore]>;
 
-const STORAGE_KEY = "guilders-dashboard-ui";
-
-export const useStore = create<State>()(
+const store = create<State>()(
   persist(
     (...a) => ({
       ...createDialogStore(...a),
-      ...createMenuStore(...a),
-      ...createAdvisorStore(...a),
+      ...createPreferencesStore(...a),
     }),
     {
-      name: STORAGE_KEY,
-      partialize: (state) => ({
-        advisorOpen: state.advisorOpen,
-        advisorReadOnly: state.advisorReadOnly,
+      name: "preferences",
+      storage: preferencesStorage,
+      partialize: ({ amountsHidden, sidebarCollapsed, setupDismissed }): SavedPreferences => ({
+        amountsHidden,
+        sidebarCollapsed,
+        setupDismissed,
       }),
     },
   ),
 );
+
+/** What this visitor had saved, which the server only knows for each request. */
+export const SavedPreferencesContext = createContext<SavedPreferences | null>(null);
+
+export function useStore<T>(selector: (state: State) => T): T {
+  const saved = useContext(SavedPreferencesContext);
+  return useSyncExternalStore(
+    store.subscribe,
+    () => selector(store.getState()),
+    // The first render, on the server and again in the browser.
+    () => selector({ ...store.getInitialState(), ...saved }),
+  );
+}

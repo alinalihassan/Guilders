@@ -1,17 +1,21 @@
-import { t } from "elysia";
+import { z } from "zod";
 
 import type { Category as DbCategory, InsertCategory } from "../../db/schema/categories";
 
-export const categoryIdParamSchema = t.Object({
-  id: t.Number(),
-});
+/** An amount above zero, or null for no budget. */
+export const monthlyBudgetSchema = z
+  .string()
+  .regex(/^\d{1,12}(\.\d{1,4})?$/)
+  .refine((value) => Number(value) > 0, "Must be more than zero")
+  .nullable();
 
-export const createCategorySchema = t.Object({
-  name: t.String({ minLength: 1, maxLength: 100 }),
-  parent_id: t.Optional(t.Union([t.Number(), t.Null()])),
-  color: t.Optional(t.String({ minLength: 4, maxLength: 7 })),
-  icon: t.Optional(t.Union([t.String({ minLength: 1, maxLength: 100 }), t.Null()])),
-  classification: t.Optional(t.Union([t.Literal("income"), t.Literal("expense")])),
+export const createCategorySchema = z.object({
+  name: z.string().min(1).max(100),
+  parent_id: z.number().int().nullable().optional(),
+  color: z.string().min(4).max(7).optional(),
+  icon: z.string().min(1).max(100).nullable().optional(),
+  classification: z.enum(["income", "expense"]).optional(),
+  monthly_budget: monthlyBudgetSchema.optional(),
 });
 
 export type Category = DbCategory;

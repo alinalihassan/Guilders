@@ -1,9 +1,21 @@
-import { type InferPageType, loader, multiple, source as createSource } from "fumadocs-core/source";
+import { type InferPageType, loader } from "fumadocs-core/source";
 import { lucideIconsPlugin } from "fumadocs-core/source/lucide-icons";
-import { docs } from "fumadocs-mdx:collections/server";
-import { openapiPlugin, openapiSource } from "fumadocs-openapi/server";
+import { metaSchema, pageSchema } from "fumadocs-core/source/schema";
+import { defineDocs } from "fumadocs-mdx/macro";
+import { openapiSource } from "fumadocs-openapi/server";
 
 import { openapi } from "@/lib/openapi";
+
+const docs = defineDocs({
+  dir: "content/docs",
+  docs: {
+    schema: pageSchema,
+    async: false,
+  },
+  meta: {
+    schema: metaSchema,
+  },
+});
 
 async function getOpenApiPages() {
   try {
@@ -12,10 +24,7 @@ async function getOpenApiPages() {
       groupBy: "tag",
     });
   } catch {
-    return createSource({
-      pages: [],
-      metas: [],
-    });
+    return { files: [] };
   }
 }
 
@@ -42,14 +51,14 @@ function hasGetText(
 }
 
 export const source = loader(
-  multiple({
+  {
     docs: docs.toFumadocsSource(),
     openapi: openapiPages,
-  }),
+  },
   {
     baseUrl: "/",
     // TODO: Issues with Bun Catalogs
-    plugins: [lucideIconsPlugin(), openapiPlugin() as ReturnType<typeof lucideIconsPlugin>],
+    plugins: [lucideIconsPlugin(), openapi.loaderPlugin() as ReturnType<typeof lucideIconsPlugin>],
   },
 );
 
@@ -67,11 +76,15 @@ export async function getLLMText(page: InferPageType<typeof source>) {
     return JSON.stringify(page.data.getSchema().bundled, null, 2);
   }
 
-  if (!hasGetText(page.data)) return `# ${page.data.title}`;
+  const title =
+    typeof page.data === "object" && page.data && "title" in page.data
+      ? String(page.data.title)
+      : "Untitled";
+  if (!hasGetText(page.data)) return `# ${title}`;
 
   const processed = await page.data.getText("processed");
 
-  return `# ${page.data.title}
+  return `# ${title}
 
 ${processed}`;
 }

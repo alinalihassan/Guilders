@@ -1,145 +1,105 @@
-import { and, eq, inArray } from "drizzle-orm";
-import { Elysia, status, t } from "elysia";
+import { and, eq, getColumns } from "drizzle-orm";
+import { Hono } from "hono";
+import { z } from "zod";
 
-import {
-  institutionConnection,
-  selectInstitutionConnectionSchema,
-} from "../../db/schema/institution-connections";
+import { institutionConnection } from "../../db/schema/institution-connections";
 import { institution } from "../../db/schema/institutions";
 import { providerConnection } from "../../db/schema/provider-connections";
-import { authPlugin } from "../../middleware/auth";
+import { provider } from "../../db/schema/providers";
+import type { Database } from "../../lib/db";
+import { isProviderPaused, PAUSED_PROVIDER_MESSAGE } from "../../lib/features";
+import { documented, idParamSchema, jsonError, successSchema, validate } from "../../lib/http";
+import { queueSyncs } from "../../lib/sync-jobs";
+import { requireAuth, type AuthEnv } from "../../middleware/auth";
+import type { ProviderName } from "../../providers/types";
 import { errorSchema } from "../../utils/error";
-import {
-  institutionConnectionIdParamSchema,
-  institutionConnectionWithRelationsSchema,
-} from "./types";
+import { institutionConnectionWithRelationsSchema } from "./types";
 
-export const institutionConnectionRoutes = new Elysia({
-  prefix: "/institution-connection",
-  detail: {
-    tags: ["Institution Connections"],
-    security: [{ apiKeyAuth: [] }, { bearerAuth: [] }],
-  },
-})
-  .use(authPlugin)
-  .model({
-    InstitutionConnection: selectInstitutionConnectionSchema,
-  })
+const { secret: _secret, ...publicProviderConnection } = getColumns(providerConnection);
+const {
+  sync_changed_at: _changed,
+  history_complete: _complete,
+  ...publicConnection
+} = getColumns(institutionConnection);
+
+function connectionsOf(db: Database, userId: string, id?: number) {
+  return db
+    .select({
+      ...publicConnection,
+      institution,
+      provider_connection: publicProviderConnection,
+    })
+    .from(institutionConnection)
+    .innerJoin(institution, eq(institutionConnection.institution_id, institution.id))
+    .innerJoin(
+      providerConnection,
+      eq(institutionConnection.provider_connection_id, providerConnection.id),
+    )
+    .where(
+      and(
+        eq(providerConnection.user_id, userId),
+        id == null ? undefined : eq(institutionConnection.id, id),
+      ),
+    )
+    .orderBy(institutionConnection.id);
+}
+
+export const institutionConnectionRoutes = new Hono<AuthEnv>()
+  .use(requireAuth)
   .get(
-    "",
-    async ({ user, db }) => {
-      // First get user's provider connections
-      const userProviderConnections = await db.query.providerConnection.findMany({
-        where: {
-          user_id: user.id,
-        },
-      });
-
-      const providerConnectionIds = userProviderConnections.map((pc) => pc.id);
-
-      if (providerConnectionIds.length === 0) {
-        return [];
-      }
-
-      // Get institution connections for these provider connections
-      const connections = await db
-        .select({
-          institutionConnection: institutionConnection,
-          institution: institution,
-          provider_connection: providerConnection,
-        })
-        .from(institutionConnection)
-        .innerJoin(institution, eq(institutionConnection.institution_id, institution.id))
-        .leftJoin(
-          providerConnection,
-          eq(institutionConnection.provider_connection_id, providerConnection.id),
-        )
-        .where(inArray(institutionConnection.provider_connection_id, providerConnectionIds));
-
-      return connections.map((c) => ({
-        id: c.institutionConnection.id,
-        institution_id: c.institutionConnection.institution_id,
-        provider_connection_id: c.institutionConnection.provider_connection_id,
-        connection_id: c.institutionConnection.connection_id,
-        broken: c.institutionConnection.broken,
-        created_at: c.institutionConnection.created_at,
-        institution: c.institution,
-        provider_connection: c.provider_connection,
-      }));
-    },
-    {
-      auth: true,
-      response: t.Array(institutionConnectionWithRelationsSchema),
-      detail: {
-        summary: "Get all institution connections",
-        description:
-          "Retrieve all institution connections for the authenticated user with institution and provider details",
-      },
-    },
+    "/",
+    documented({
+      tags: ["Institution Connections"],
+      summary: "Get all institution connections",
+      description:
+        "Retrieve all institution connections for the authenticated user with institution and provider details",
+      responses: { 200: z.array(institutionConnectionWithRelationsSchema) },
+    }),
+    async (c) => c.json(await connectionsOf(c.get("db"), c.get("user").id), 200),
   )
   .get(
     "/:id",
-    async ({ params, user, db }) => {
-      // First get user's provider connections
-      const userProviderConnections = await db.query.providerConnection.findMany({
-        where: {
-          user_id: user.id,
-        },
-      });
-
-      const providerConnectionIds = userProviderConnections.map((pc) => pc.id);
-
-      if (providerConnectionIds.length === 0) {
-        return status(404, { error: "Institution connection not found" });
-      }
-
-      // Get specific institution connection
-      const result = await db
-        .select({
-          institutionConnection: institutionConnection,
-          institution: institution,
-          provider_connection: providerConnection,
-        })
-        .from(institutionConnection)
-        .innerJoin(institution, eq(institutionConnection.institution_id, institution.id))
-        .leftJoin(
-          providerConnection,
-          eq(institutionConnection.provider_connection_id, providerConnection.id),
-        )
-        .where(
-          and(
-            eq(institutionConnection.id, params.id),
-            inArray(institutionConnection.provider_connection_id, providerConnectionIds),
-          ),
-        );
-
-      if (result.length === 0 || !result[0]) {
-        return status(404, { error: "Institution connection not found" });
-      }
-
-      const c = result[0];
-
-      return {
-        id: c.institutionConnection.id,
-        institution_id: c.institutionConnection.institution_id,
-        provider_connection_id: c.institutionConnection.provider_connection_id,
-        connection_id: c.institutionConnection.connection_id,
-        broken: c.institutionConnection.broken,
-        created_at: c.institutionConnection.created_at,
-        institution: c.institution,
-        provider_connection: c.provider_connection,
-      };
+    documented({
+      tags: ["Institution Connections"],
+      summary: "Get institution connection by ID",
+      description: "Retrieve a specific institution connection by its ID with details",
+      responses: { 200: institutionConnectionWithRelationsSchema, 404: errorSchema },
+    }),
+    validate("param", idParamSchema),
+    async (c) => {
+      const [found] = await connectionsOf(c.get("db"), c.get("user").id, c.req.valid("param").id);
+      return found ? c.json(found, 200) : jsonError(c, 404, "Institution connection not found");
     },
-    {
-      auth: true,
-      params: institutionConnectionIdParamSchema,
-      response: {
-        200: institutionConnectionWithRelationsSchema,
-        404: errorSchema,
-      },
-      detail: {
-        summary: "Get institution connection by ID",
-        description: "Retrieve a specific institution connection by its ID with details",
-      },
+  )
+  .post(
+    "/:id/sync",
+    documented({
+      tags: ["Institution Connections"],
+      summary: "Update a connection now",
+      description: "Puts an update in line. `sync_status` of the connection says how it goes.",
+      responses: { 200: successSchema, 403: errorSchema, 404: errorSchema },
+    }),
+    validate("param", idParamSchema),
+    async (c) => {
+      const db = c.get("db");
+      const user = c.get("user");
+      const { id } = c.req.valid("param");
+      const [found] = await connectionsOf(db, user.id, id);
+      const [owner] = found
+        ? await db
+            .select({ name: provider.name })
+            .from(provider)
+            .where(eq(provider.id, found.provider_connection.provider_id))
+        : [];
+      if (!found || !owner) return jsonError(c, 404, "Institution connection not found");
+      if (isProviderPaused(owner.name)) return jsonError(c, 403, PAUSED_PROVIDER_MESSAGE);
+      await queueSyncs(db, [
+        {
+          providerName: owner.name as ProviderName,
+          userId: user.id,
+          institutionConnectionId: id,
+        },
+      ]);
+      return c.json({ success: true }, 200);
     },
   );

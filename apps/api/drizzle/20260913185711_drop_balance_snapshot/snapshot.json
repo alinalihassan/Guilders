@@ -1,0 +1,83 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "5cab8909-fa7d-4f11-b710-0dbac060c8c3",
+  "prevIds": [
+    "2a76827c-e0cd-423d-ba04-6bb299e825a5"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "balance_snapshot"
+      ],
+      "writes": [
+        "s|tbl|public.balance_snapshot",
+        "n|tbl|public.balance_snapshot",
+        "e|tbl|public.balance_snapshot",
+        "n|rel|public.balance_snapshot",
+        "n|type|public.balance_snapshot"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"balance_snapshot\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"balance_snapshot\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"balance_snapshot\",\"account_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"balance_snapshot\",\"date\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"balance_snapshot\",\"balance\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"balance_snapshot\",\"currency\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"balance_snapshot\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"balance_snapshot_account_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"balance_snapshot_date_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"balance_snapshot_account_date_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"balance_snapshot\",\"balance_snapshot_account_id_account_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"balance_snapshot\",\"balance_snapshot_currency_currency_code_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"balance_snapshot\",\"balance_snapshot_pkey\"]"
+    }
+  ]
+}

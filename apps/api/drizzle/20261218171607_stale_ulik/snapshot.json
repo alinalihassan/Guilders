@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e5041119-8ee9-44f7-85a6-43aba538abcd",
+  "prevIds": [
+    "ca98cfbc-7f93-47cb-9b1e-20c5a40e6edd"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "category",
+        "monthly_budget"
+      ],
+      "writes": [
+        "s|col|public.category.monthly_budget",
+        "n|col|public.category.monthly_budget",
+        "e|col|public.category.monthly_budget"
+      ],
+      "reads": [
+        "n|tbl|public.category",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "category",
+        "name": "monthly_budget",
+        "type": "numeric(19,4)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

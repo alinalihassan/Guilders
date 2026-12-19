@@ -1,0 +1,33 @@
+---
+const widths = (mode: string) =>
+  `/assets/preview/home-${mode}-1200.webp 1200w, /assets/preview/home-${mode}.webp 2400w`;
+const sizes = "(min-width: 1280px) 1216px, 100vw";
+---
+
+<section class="border-line bg-line/30 border-b-3 px-5 py-10 md:px-8 md:py-16">
+  <figure class="mx-auto max-w-[1216px]">
+    <div class="border-line overflow-hidden border-3">
+      <picture>
+        <source
+          media="(prefers-color-scheme: dark)"
+          type="image/webp"
+          srcset={widths("dark")}
+          sizes={sizes}
+        />
+        <img
+          src="/assets/preview/home-light-1200.webp"
+          srcset={widths("light")}
+          sizes={sizes}
+          width="2400"
+          height="1500"
+          alt="The Guilders home page: net worth over three months, this month's spending against last month, and the bills that are coming up"
+          class="block h-auto w-full max-sm:-ml-[43%] max-sm:w-[240%] max-sm:max-w-none"
+          decoding="async"
+        />
+      </picture>
+    </div>
+    <figcaption class="text-dim mt-4 text-[11px] tracking-[0.08em]">
+      The dashboard with a made-up household in it.
+    </figcaption>
+  </figure>
+</section>

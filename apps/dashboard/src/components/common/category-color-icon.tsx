@@ -1,8 +1,7 @@
 import { DEFAULT_CATEGORY_COLOR } from "@guilders/api/types";
-import { CircleDot } from "lucide-react";
-import { DynamicIcon, type IconName } from "lucide-react/dynamic";
+import { createElement } from "react";
 
-import { DEFAULT_CATEGORY_ICON } from "@/lib/constants";
+import { categoryIcon } from "@/lib/category-icons";
 import { cn } from "@/lib/utils";
 
 type CategoryLike = { color?: string | null; icon?: string | null };
@@ -21,42 +20,34 @@ type CategoryColorIconProps = {
 const sizeClasses = {
   sm: "size-5 p-1",
   default: "size-6 p-1.5",
-  lg: "size-8 p-1.5",
+  lg: "size-8 p-2",
 } as const;
 
 export function CategoryColorIcon({
   category,
   color: colorProp,
-  icon: iconProp,
+  icon,
   size = "default",
   className,
 }: CategoryColorIconProps) {
-  const color =
-    (colorProp ?? category?.color ?? DEFAULT_CATEGORY_COLOR).trim() || DEFAULT_CATEGORY_COLOR;
-  const iconName = (iconProp ?? category?.icon)?.trim() || DEFAULT_CATEGORY_ICON;
+  const color = (colorProp ?? category?.color)?.trim() || DEFAULT_CATEGORY_COLOR;
 
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full border",
+        "inline-flex shrink-0 items-center justify-center rounded-full",
         sizeClasses[size],
         className,
       )}
-      style={{
-        backgroundColor: `color-mix(in oklab, ${color} 10%, transparent)`,
-        borderColor: `color-mix(in oklab, ${color} 10%, transparent)`,
-      }}
+      style={{ backgroundColor: `color-mix(in oklab, ${color} 14%, transparent)` }}
       aria-hidden
     >
-      <DynamicIcon
-        name={iconName as IconName}
-        className="size-full shrink-0"
-        style={{ color }}
-        strokeWidth={2}
-        fallback={() => (
-          <CircleDot className="size-full shrink-0" style={{ color }} strokeWidth={2} />
-        )}
-      />
+      {createElement(categoryIcon(icon ?? category?.icon), {
+        className: "size-full shrink-0",
+        // Pulled towards the text colour so pale and dark picks both stay visible.
+        style: { color: `color-mix(in oklab, ${color} 82%, hsl(var(--foreground)))` },
+        strokeWidth: 2,
+      })}
     </span>
   );
 }

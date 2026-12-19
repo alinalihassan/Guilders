@@ -1,4 +1,3 @@
-import { Check, Minus } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -19,13 +18,17 @@ export function ThemeSelector() {
     setMounted(true);
   }, []);
 
-  // Use a fixed value until after mount so server and client render the same (avoids hydration mismatch with next-themes)
+  // Use a fixed value until after mount so server and client render the same
   const value = mounted ? theme : "system";
 
   return (
     <fieldset className="space-y-4">
-      <legend className="text-sm font-medium leading-none text-foreground">Theme Preference</legend>
-      <RadioGroup className="flex gap-3" value={value} onValueChange={(v) => setTheme(v)}>
+      <legend className="text-foreground text-sm leading-none font-medium">Theme</legend>
+      <RadioGroup
+        className="flex gap-3"
+        value={value}
+        onValueChange={(v) => setTheme(v as "light" | "dark" | "system")}
+      >
         {items.map((item) => (
           <label key={item.id} htmlFor={item.id}>
             <RadioGroupItem
@@ -38,22 +41,10 @@ export function ThemeSelector() {
               alt={item.label}
               width={88}
               height={70}
-              className="relative cursor-pointer overflow-hidden rounded-lg border border-input shadow-sm shadow-black/5 outline-offset-2 transition-colors peer-[:focus-visible]:outline peer-[:focus-visible]:outline-2 peer-[:focus-visible]:outline-ring/70 peer-data-[disabled]:cursor-not-allowed peer-data-[state=checked]:border-ring peer-data-[state=checked]:bg-accent peer-data-[disabled]:opacity-50"
+              className="border-input peer-data-[state=checked]:ring-ring peer-[:focus-visible]:outline-ring/70 peer-data-[state=checked]:border-ring peer-data-[state=checked]:bg-accent relative cursor-pointer overflow-hidden rounded-lg border shadow-sm shadow-black/5 outline-offset-2 transition-colors peer-data-[disabled]:cursor-not-allowed peer-data-[disabled]:opacity-50 peer-data-[state=checked]:ring-1 peer-[:focus-visible]:outline peer-[:focus-visible]:outline-2"
             />
-            <span className="group mt-2 flex items-center gap-1 peer-data-[state=unchecked]:text-muted-foreground/70">
-              <Check
-                size={16}
-                strokeWidth={2}
-                className="peer-data-[state=unchecked]:group-[]:hidden"
-                aria-hidden="true"
-              />
-              <Minus
-                size={16}
-                strokeWidth={2}
-                className="peer-data-[state=checked]:group-[]:hidden"
-                aria-hidden="true"
-              />
-              <span className="text-xs font-medium">{item.label}</span>
+            <span className="peer-data-[state=unchecked]:text-muted-foreground mt-2 block text-center text-xs font-medium">
+              {item.label}
             </span>
           </label>
         ))}

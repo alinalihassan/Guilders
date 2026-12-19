@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import type { MaybePromise } from "elysia/types";
+type MaybePromise<T> = T | Promise<T>;
 
 import { app } from "../src/app";
 import { getAuth } from "../src/lib/auth";
@@ -16,8 +16,9 @@ export async function resetTestDb(): Promise<void> {
   const db = createDb();
   await db.execute(sql`
     TRUNCATE TABLE
-      "oauth_access_token", "oauth_refresh_token", "oauth_consent", "oauth_client",
-      "balance_snapshot", "document", "transaction", "account", "category",
+      "oauth_access_token", "oauth_refresh_token", "oauth_consent",
+      "oauth_client_resource", "oauth_client_assertion", "oauth_resource", "oauth_client",
+      "document", "transaction", "account", "category",
       "institution_connection", "provider_connection", "institution", "provider",
       "rate", "currency", "country", "passkey", "two_factor", "apikey",
       "verification", "subscription", "session", "user_account", "conversation", "user"

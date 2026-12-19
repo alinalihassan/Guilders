@@ -1,14 +1,19 @@
-import { Elysia, t } from "elysia";
+import { Hono } from "hono";
+import { z } from "zod";
 
-function isStripeConfigured(): boolean {
-  return !!(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_PRO_PRICE_ID);
-}
+import { isBillingEnabled } from "../../lib/chat-limits";
+import { documented } from "../../lib/http";
 
-export const billingRoutes = new Elysia({
-  prefix: "/billing",
-  detail: { hide: true },
-}).get("", () => ({ billingEnabled: isStripeConfigured() }), {
-  response: t.Object({
-    billingEnabled: t.Boolean(),
-  }),
+const billingResponseSchema = z.object({
+  billingEnabled: z.boolean(),
 });
+
+export const billingRoutes = new Hono().get(
+  "/",
+  documented({
+    hide: true,
+    summary: "Billing status",
+    responses: { 200: billingResponseSchema },
+  }),
+  (c) => c.json({ billingEnabled: isBillingEnabled() }, 200),
+);

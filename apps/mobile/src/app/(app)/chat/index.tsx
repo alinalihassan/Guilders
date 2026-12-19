@@ -294,11 +294,13 @@ export default function ChatScreen() {
 
   // Create transport with auth headers
   const transport = useMemo(() => {
-    const cookies = authClient.getCookie();
     return new TextStreamChatTransport({
       api: `${BASE_URL}/api/chat`,
       fetch: expoFetch as unknown as typeof globalThis.fetch,
-      headers: cookies ? { Cookie: cookies } : undefined,
+      headers: async (): Promise<Record<string, string>> => {
+        const cookies = await authClient.getCookie();
+        return cookies ? { Cookie: cookies } : {};
+      },
     });
   }, []);
 
@@ -350,17 +352,15 @@ export default function ChatScreen() {
         "Hi! I'm your AI financial assistant. I can help you understand your spending, track your net worth, and answer questions about your finances. What would you like to know?",
       timestamp: new Date(),
     },
-    ...messages.map(
-      (msg): Message => ({
-        id: msg.id,
-        role: msg.role as "user" | "assistant",
-        content: msg.parts
-          .filter((part) => part.type === "text")
-          .map((part) => part.text)
-          .join(""),
-        timestamp: new Date(),
-      }),
-    ),
+    ...messages.map((msg): Message => ({
+      id: msg.id,
+      role: msg.role as "user" | "assistant",
+      content: msg.parts
+        .filter((part) => part.type === "text")
+        .map((part) => part.text)
+        .join(""),
+      timestamp: new Date(),
+    })),
   ];
 
   return (

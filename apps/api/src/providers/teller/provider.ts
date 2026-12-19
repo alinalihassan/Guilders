@@ -1,6 +1,7 @@
 import { AccountSubtypeEnum, AccountTypeEnum } from "../../db/schema/enums";
-import type { InsertTransaction } from "../../db/schema/transactions";
 import { createDb } from "../../lib/db";
+import { parseProviderTimestamp } from "../../lib/provider-timestamp";
+import { getProviderCallbackBaseUrl } from "../callback-url";
 import { signState } from "../state";
 import type {
   AccountParams,
@@ -11,6 +12,7 @@ import type {
   ProviderAccount,
   ProviderInstitution,
   ProviderName,
+  ProviderTransaction,
   RefreshConnectionResult,
   RegisterUserResult,
   TransactionParams,
@@ -106,9 +108,8 @@ export class TellerProvider implements IProvider {
       });
       if (!inst) return { success: false, error: "Institution not found" };
 
-      const backendUrl =
-        process.env.NODE_ENV === "development" ? process.env.NGROK_URL : process.env.BACKEND_URL;
-      if (!backendUrl) return { success: false, error: "BACKEND_URL not configured" };
+      const backendUrl = getProviderCallbackBaseUrl();
+      if (!backendUrl) return { success: false, error: "Provider callback URL is not configured." };
 
       const secret = process.env.GUILDERS_SECRET;
       if (!secret)
@@ -149,9 +150,8 @@ export class TellerProvider implements IProvider {
     try {
       if (!params.connectionId) return { success: false, error: "connectionId required" };
 
-      const backendUrl =
-        process.env.NODE_ENV === "development" ? process.env.NGROK_URL : process.env.BACKEND_URL;
-      if (!backendUrl) return { success: false, error: "BACKEND_URL not configured" };
+      const backendUrl = getProviderCallbackBaseUrl();
+      if (!backendUrl) return { success: false, error: "Provider callback URL is not configured." };
 
       const secret = process.env.GUILDERS_SECRET;
       if (!secret)
@@ -199,9 +199,8 @@ export class TellerProvider implements IProvider {
         return { success: false, error: "Connection not found" };
       }
 
-      const backendUrl =
-        process.env.NODE_ENV === "development" ? process.env.NGROK_URL : process.env.BACKEND_URL;
-      if (!backendUrl) return { success: false, error: "BACKEND_URL not configured" };
+      const backendUrl = getProviderCallbackBaseUrl();
+      if (!backendUrl) return { success: false, error: "Provider callback URL is not configured." };
 
       const secret = process.env.GUILDERS_SECRET;
       if (!secret)
@@ -282,11 +281,11 @@ export class TellerProvider implements IProvider {
     return accounts;
   }
 
-  async getTransactions(params: TransactionParams): Promise<InsertTransaction[]> {
+  async getTransactions(params: TransactionParams): Promise<ProviderTransaction[]> {
     const db = createDb();
 
     const accountRecord = await db.query.account.findFirst({
-      where: { provider_account_id: params.accountId },
+      where: { id: params.id },
       with: { institutionConnection: { with: { providerConnection: true } } },
     });
     if (!accountRecord?.institutionConnection?.providerConnection?.secret) {
@@ -300,9 +299,11 @@ export class TellerProvider implements IProvider {
       account_id: accountRecord.id,
       amount: t.amount,
       currency: accountRecord.currency,
-      timestamp: new Date(t.date),
+      timestamp: parseProviderTimestamp(t.date) ?? new Date(t.date),
       description: t.description,
       provider_transaction_id: t.id,
+      merchant_name: t.details?.counterparty?.name ?? null,
+      provider_category: t.details?.category ?? null,
     }));
   }
 }

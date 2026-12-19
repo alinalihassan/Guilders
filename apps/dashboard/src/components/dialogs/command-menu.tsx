@@ -1,10 +1,21 @@
-import type { Institution } from "@guilders/api/types";
-import { useRouter } from "@tanstack/react-router";
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { CommandLoading } from "cmdk";
-import { Banknote, Landmark, Link2, SquarePen } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import {
+  Eye,
+  EyeOff,
+  FileUp,
+  Landmark,
+  Moon,
+  ReceiptText,
+  Settings,
+  Sun,
+  Workflow,
+} from "lucide-react";
+import { useDeferredValue, useState } from "react";
 
+import { AccountIcon } from "@/components/accounts/account-icon";
+import { CategoryColorIcon } from "@/components/common/category-color-icon";
+import { MerchantLogo } from "@/components/common/merchant-logo";
+import { Money } from "@/components/common/money";
 import {
   CommandDialog,
   CommandEmpty,
@@ -13,233 +24,190 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { Shortcut } from "@/components/ui/kbd";
 import { useDialog } from "@/hooks/useDialog";
-import { bottomNavigation, mainNavigation } from "@/lib/config/navigation";
-import { useCountriesMap } from "@/lib/queries/useCountries";
-import { useInstitutions } from "@/lib/queries/useInstitutions";
-import { useProviders } from "@/lib/queries/useProviders";
+import { useThemeTransition } from "@/hooks/useThemeTransition";
+import { formatDay } from "@/lib/date-range";
+import { NAVIGATION, SETTINGS_PAGES } from "@/lib/navigation";
+import { useAccounts } from "@/lib/queries/useAccounts";
+import { useCategories } from "@/lib/queries/useCategories";
+import { useTransactionSearch } from "@/lib/queries/useTransactions";
+import { useStore } from "@/lib/store";
 
 export function CommandMenu() {
-  const { isOpen, data, close, update } = useDialog("command");
-  const { open: openManualAccount } = useDialog("addManualAccount");
+  const { isOpen, close } = useDialog("command");
+  const { open: openAddAccount } = useDialog("addAccount");
+  const { open: openRule } = useDialog("rule");
   const { open: openAddTransaction } = useDialog("addTransaction");
-  const { open: openLinkedAccount } = useDialog("addLinkedAccount");
-  const { data: institutions, isLoading } = useInstitutions();
-  const { data: providers } = useProviders();
-  const countriesMap = useCountriesMap();
+  const { open: openEdit } = useDialog("editTransaction");
+  const { open: openImport } = useDialog("import");
   const [search, setSearch] = useState("");
-  const [value, setValue] = useState("");
-  const router = useRouter();
+  const query = useDeferredValue(search.trim());
+  const navigate = useNavigate();
+  const { data: accounts } = useAccounts();
+  const { data: categories } = useCategories();
+  const amountsHidden = useStore((state) => state.amountsHidden);
+  const toggleAmounts = useStore((state) => state.toggleAmounts);
+  const { resolvedTheme, setTheme } = useThemeTransition();
+  const isDark = resolvedTheme === "dark";
+  const { data: found, isFetching } = useTransactionSearch(
+    { q: query },
+    { limit: 5, enabled: query.length >= 2 },
+  );
 
-  const pages = data?.pages ?? [];
-
-  const handleAddAccount = () => {
+  // Close first, so focus has somewhere to go when the next dialog opens.
+  const run = (action: () => void) => () => {
     close();
-    setTimeout(() => {
-      setSearch("");
-      openManualAccount();
-    }, 40);
-  };
-
-  const handleAddTransaction = () => {
-    close();
-    setTimeout(() => {
-      setSearch("");
-      openAddTransaction({});
-    }, 40);
-  };
-
-  const handleAddLinkedAccount = (institution: Institution) => {
-    close();
-    setTimeout(() => {
-      setSearch("");
-      openLinkedAccount({ institution });
-    }, 40);
-  };
-
-  const handleNavigate = (path: string) => {
-    close();
-    setSearch("");
-    router.navigate({ to: path });
-  };
-
-  const changePage = (newPage: string) => {
-    update({
-      pages: [...pages, newPage],
-    });
-  };
-
-  const currentPage = pages[pages.length - 1];
-
-  const parentRef = useRef<HTMLDivElement>(null);
-
-  const allInstitutions = institutions ?? [];
-  const filteredInstitutions = allInstitutions.filter((institution) => {
-    if (!search) return true;
-    const searchTerms = search.toLowerCase().trim().split(/\s+/);
-    const countryName = institution.country
-      ? countriesMap?.[institution.country] || "Global"
-      : "Global";
-    return searchTerms.every(
-      (term) =>
-        institution.name.toLowerCase().includes(term) || countryName.toLowerCase().includes(term),
-    );
-  });
-
-  const virtualizer = useVirtualizer({
-    count: filteredInstitutions.length,
-    getScrollElement: () => parentRef.current,
-    estimateSize: () => 48,
-    overscan: 5,
-  });
-
-  useEffect(() => {
-    if (currentPage !== "add-synced-account") return;
-    const idx = filteredInstitutions.findIndex((i) => i.id.toString() === value);
-    if (idx >= 0) {
-      virtualizer.scrollToIndex(idx, { align: "auto" });
-    }
-  }, [value, filteredInstitutions, currentPage, virtualizer]);
-
-  const handleOpenChange = (_open: boolean) => {
-    if (!_open) {
-      close();
-      setSearch("");
-      // Reset pages after a short delay to allow for closing animation
-      setTimeout(() => update({ pages: [] }), 80);
-    }
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    // Handle backspace when search is empty
-    if (e.key === "Backspace" && !search) {
-      e.preventDefault();
-      if (pages.length > 0) {
-        update({
-          pages: pages.slice(0, -1),
-        });
-      }
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      if (pages.length > 0) {
-        setSearch("");
-        update({
-          pages: pages.slice(0, -1),
-        });
-      } else {
-        setSearch("");
-        close();
-      }
-    }
+    setTimeout(action, 40);
   };
 
   return (
-    <CommandDialog
-      open={isOpen}
-      onOpenChange={handleOpenChange}
-      commandProps={{
-        onKeyDown: handleKeyDown,
-        shouldFilter: currentPage !== "add-synced-account",
-        ...(currentPage === "add-synced-account" && { value, onValueChange: setValue }),
-      }}
-    >
+    <CommandDialog open={isOpen} onOpenChange={(open) => !open && close()}>
       <CommandInput
         value={search}
         onValueChange={setSearch}
-        placeholder="Type a command or search..."
+        placeholder="Search transactions, accounts and pages"
       />
-      <CommandList ref={parentRef}>
-        <CommandEmpty>No results found.</CommandEmpty>
-        {!currentPage && (
-          <>
-            <CommandGroup heading="Manage Data">
-              <CommandItem onSelect={() => changePage("add-account")}>
-                <Landmark className="mr-2 h-4 w-4" />
-                Add Account
-              </CommandItem>
-              <CommandItem onSelect={handleAddTransaction}>
-                <Banknote className="mr-2 h-4 w-4" />
-                Add Transaction
-              </CommandItem>
-            </CommandGroup>
-            <CommandGroup heading="Navigation">
-              {[...mainNavigation, ...bottomNavigation]
-                .filter((item) => item.href)
-                .map((item) => (
-                  <CommandItem key={item.name} onSelect={() => handleNavigate(item.href ?? "")}>
-                    {item.icon && <item.icon className="mr-2 h-4 w-4" />}
-                    Go to {item.name}
-                  </CommandItem>
-                ))}
-            </CommandGroup>
-          </>
+      <CommandList className="max-h-[420px] pb-2">
+        {!found?.items.length && (
+          <CommandEmpty>
+            {isFetching ? "Searching…" : `Nothing matches “${search.trim()}”.`}
+          </CommandEmpty>
         )}
-        {currentPage === "add-account" && (
-          <CommandGroup>
-            <CommandItem onSelect={handleAddAccount}>
-              <SquarePen className="mr-2 h-4 w-4" />
-              Add Manual Account
-            </CommandItem>
-            <CommandItem onSelect={() => changePage("add-synced-account")}>
-              <Link2 className="mr-2 h-4 w-4" />
-              Add Synced Account
+        {query.length >= 2 && !!categories?.length && (
+          <CommandGroup heading="Categories">
+            {categories.map((category) => (
+              <CommandItem
+                key={category.id}
+                value={`category ${category.name} ${category.id}`}
+                onSelect={run(() =>
+                  navigate({ to: "/transactions", search: { category: category.id } }),
+                )}
+              >
+                <CategoryColorIcon category={category} className="mr-2" />
+                {category.name}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+        {query.length >= 2 && !!found?.items.length && (
+          <CommandGroup heading="Transactions" forceMount>
+            {found.items.map((item) => (
+              <CommandItem
+                key={item.id}
+                forceMount
+                value={`transaction-${item.id}`}
+                onSelect={run(() => openEdit({ transaction: item }))}
+              >
+                <MerchantLogo
+                  name={item.title}
+                  logoUrl={item.merchant?.logo_url}
+                  className="mr-2 size-6 text-xs"
+                />
+                <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                <span className="text-muted-foreground mx-3 text-xs">
+                  {formatDay(String(item.timestamp))}
+                </span>
+                <Money value={item.amount} currency={item.currency} signed />
+              </CommandItem>
+            ))}
+            <CommandItem
+              forceMount
+              value="transaction-all"
+              onSelect={run(() => navigate({ to: "/transactions", search: { q: query } }))}
+            >
+              <ReceiptText className="text-muted-foreground mr-2" />
+              Show all {found.total} matching “{query}”
             </CommandItem>
           </CommandGroup>
         )}
-        {currentPage === "add-synced-account" && (
-          <>
-            {isLoading && <CommandLoading>Loading institutions...</CommandLoading>}
-            <div
-              style={{
-                height: `${virtualizer.getTotalSize()}px`,
-                width: "100%",
-                position: "relative",
-              }}
-            >
-              {virtualizer.getVirtualItems().map((virtualItem) => {
-                const institution = filteredInstitutions[virtualItem.index];
-                if (!institution) return null;
-
-                return (
-                  <CommandItem
-                    key={institution.id}
-                    value={institution.id.toString()}
-                    onSelect={() => handleAddLinkedAccount(institution)}
-                    style={{
-                      position: "absolute",
-                      top: 0,
-                      left: 0,
-                      width: "100%",
-                      height: `${virtualItem.size}px`,
-                      transform: `translateY(${virtualItem.start}px)`,
-                    }}
-                  >
-                    <div className="flex items-center gap-2">
-                      <img
-                        src={institution.logo_url}
-                        alt={`${institution.name} logo`}
-                        width={24}
-                        height={24}
-                        className="rounded-sm"
-                      />
-                      <div className="flex flex-col justify-center">
-                        <span className="text-md">{institution.name}</span>
-                        <span className="text-xs leading-3 text-muted-foreground">
-                          {institution.country
-                            ? countriesMap?.[institution.country] || "Global"
-                            : "Global"}{" "}
-                          •{" "}
-                          {providers?.find((p) => p.id === institution.provider_id)?.name ??
-                            "Unknown Provider"}
-                        </span>
-                      </div>
-                    </div>
-                  </CommandItem>
-                );
-              })}
-            </div>
-          </>
+        <CommandGroup heading="Add">
+          <CommandItem onSelect={run(() => openAddTransaction({}))}>
+            <ReceiptText className="text-muted-foreground mr-2" />
+            Add transaction
+            <Shortcut keys={["n"]} />
+          </CommandItem>
+          <CommandItem onSelect={run(() => openImport({}))}>
+            <FileUp className="text-muted-foreground mr-2" />
+            Import a statement
+            <Shortcut keys={["i"]} />
+          </CommandItem>
+          <CommandItem onSelect={run(() => openAddAccount())}>
+            <Landmark className="text-muted-foreground mr-2" />
+            Add account
+          </CommandItem>
+          <CommandItem value="Add rule, new rule" onSelect={run(() => openRule({}))}>
+            <Workflow className="text-muted-foreground mr-2" />
+            Add rule
+          </CommandItem>
+        </CommandGroup>
+        <CommandGroup heading="Go to">
+          {NAVIGATION.map((item) => (
+            <CommandItem key={item.to} onSelect={run(() => navigate({ to: item.to }))}>
+              <item.icon className="text-muted-foreground mr-2" />
+              {item.label}
+              <Shortcut keys={["g", item.key]} />
+            </CommandItem>
+          ))}
+        </CommandGroup>
+        {!!accounts?.length && (
+          <CommandGroup heading="Accounts">
+            {accounts
+              .filter((account) => account.parent == null || query.length >= 2)
+              .map((account) => (
+                <CommandItem
+                  key={account.id}
+                  value={`${account.name} ${account.id}`}
+                  onSelect={run(() =>
+                    navigate({ to: "/accounts/$id", params: { id: String(account.id) } }),
+                  )}
+                >
+                  <AccountIcon account={account} className="mr-2 size-6" />
+                  <span className="min-w-0 flex-1 truncate">{account.name}</span>
+                  <Money
+                    value={account.value}
+                    currency={account.currency}
+                    cents={false}
+                    className="text-muted-foreground"
+                  />
+                </CommandItem>
+              ))}
+          </CommandGroup>
         )}
+        <CommandGroup heading="View">
+          <CommandItem value="Hide or show amounts" onSelect={run(toggleAmounts)}>
+            {amountsHidden ? (
+              <Eye className="text-muted-foreground mr-2" />
+            ) : (
+              <EyeOff className="text-muted-foreground mr-2" />
+            )}
+            {amountsHidden ? "Show amounts" : "Hide amounts"}
+            <Shortcut keys={["h"]} />
+          </CommandItem>
+          <CommandItem
+            value="Switch to dark or light theme"
+            onSelect={run(() => setTheme(isDark ? "light" : "dark"))}
+          >
+            {isDark ? (
+              <Sun className="text-muted-foreground mr-2" />
+            ) : (
+              <Moon className="text-muted-foreground mr-2" />
+            )}
+            Switch to {isDark ? "light" : "dark"}
+          </CommandItem>
+        </CommandGroup>
+        <CommandGroup heading="Settings">
+          {SETTINGS_PAGES.map((item) => (
+            <CommandItem
+              key={item.to}
+              value={`Settings ${item.label}`}
+              onSelect={run(() => navigate({ to: item.to }))}
+            >
+              <Settings className="text-muted-foreground mr-2" />
+              {item.label}
+            </CommandItem>
+          ))}
+        </CommandGroup>
       </CommandList>
     </CommandDialog>
   );
