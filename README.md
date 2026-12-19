@@ -34,26 +34,37 @@
 
 ## About
 
-Guilders gives you a complete picture of your finances — bank accounts, investments, crypto, property, and more — in a single dashboard. It's fully open-source, privacy-first, and built for Europe and other markets where personal finance tools are limited. Connect banks automatically via open banking, add manual accounts for anything else, chat with an AI advisor, or build your own integrations with the open API and MCP support.
+Guilders gives you a complete picture of your finances — bank accounts, investments, crypto, property, and more — in a single dashboard. It's fully open-source, privacy-first, and built for Europe and other markets where personal finance tools are limited. Import the statements your bank exports and Guilders works out merchants, categories, transfers and recurring bills. Add manual accounts for anything else, or build your own integrations with the open API and MCP support.
 
 Use the hosted version at [guilders.app](https://guilders.app) or self-host the entire stack. See [docs.guilders.app](https://docs.guilders.app) for the full documentation.
 
 ## Features
 
 - **Unified net worth** — Assets and liabilities across bank accounts, brokerages, crypto wallets, property, vehicles, credit cards, and loans
-- **Automatic syncing** — Connect institutions via EnableBanking (open banking), SnapTrade (brokerages), Teller, and Lunch Flow (personal API key), with more providers on the way
+- **Statement import** — Drop in the CSV your bank exports. Columns are recognised and transactions you already have are skipped
+- **Automatic enrichment** — Merchants, categories, transfers between your own accounts and refunds are worked out for you. Correct one and similar payments follow
+- **Bills and subscriptions** — Repeating payments are found in your history, with the next date and the monthly total
+- **Spending analysis** — Where money comes from and goes, by month, category and merchant, and day by day against last month
+- **Monthly budgets** — Start from what you usually spend, and see what is left after the bills still to come
+- **Free bank and broker connections** — European banks through your own free [Enable Banking](https://enablebanking.com) app, and Trading 212 with an API key from its app. [Lunch Flow](https://lunchflow.app), a paid service, works with your own key too
+- **Investment performance** — Write down what you bought and sold, or let Trading 212 do it, and see what you earned
+- **Market prices** — Add a stock, fund or coin by name, ticker or ISIN and its value is updated every hour
+- **Crypto wallets** — Paste a public Bitcoin, Ethereum or Solana address and its balance is followed
+- **Dutch house prices** — A home can follow the official price index of its province or city, or the values you write down yourself
 - **Manual accounts** — Track anything that doesn't have an API: cash, collectibles, real estate
-- **Transaction tracking** — Categorize spending with hierarchical, customizable categories
-- **Multi-currency** — Native support for any ISO currency with automatic exchange rate updates
-- **AI financial advisor** — Chat with an AI that understands your full financial picture
+- **Categories, tags and rules** — Nested categories you can change, and rules that sort new transactions your way
+- **Multi-currency** — Over 150 currencies, with exchange rates that update by themselves
 - **MCP server** — Let AI agents (Claude, Cursor, etc.) access or make changes to your financial data
 - **Open API** — Full REST API with OpenAPI docs, API key auth, and end-to-end type safety
+
+> [!NOTE]
+> **Paused for now:** SnapTrade and Teller connections, the built-in AI chat and paid plans. They need commercial contracts, and Guilders has no company behind it. The code is still here: see `apps/api/src/lib/features.ts` if you self-host with your own contracts.
 
 ## Getting Started
 
 ### Prerequisites
 
-- [Bun](https://bun.sh) >= 1.4.3
+- [Bun](https://bun.sh) >= 1.4.5
 - [PostgreSQL](https://www.postgresql.org/) (or a [Neon](https://neon.tech) database)
 
 ### Setup
@@ -64,10 +75,15 @@ cd Guilders
 bun install
 
 cp apps/api/.env.example apps/api/.env
-# Edit apps/api/.env (Wrangler loads this file; do not create .dev.vars)
+cp apps/dashboard/.env.example apps/dashboard/.env
+# Give GUILDERS_SECRET and BETTER_AUTH_SECRET in apps/api/.env a long random value,
+# for example from `openssl rand -base64 32`. Do not create .dev.vars.
 
 # Optional: start local Postgres (matches the default DATABASE_URL)
-docker compose up -d
+bun run db:up
+
+# Create the tables and fill in currencies, countries and providers
+bun run db:migrate && bun run db:init
 ```
 
 ### Run locally
@@ -84,13 +100,6 @@ cd apps/docs && bun run dev
 
 # Mobile (scan QR with Expo Go)
 cd apps/mobile && bun run start
-```
-
-### Database (first-time setup)
-
-```bash
-cd apps/api
-bun db:migrate && bun db:init
 ```
 
 ## API
@@ -117,15 +126,14 @@ Guilders exposes an MCP server so AI agents can access your financial data with 
 
 **Endpoint:** `https://guilders.app/mcp`
 
-Authenticates via OAuth — your AI agent requests access and you approve it through the dashboard.
+Authenticates via OAuth — your AI agent requests access and you approve it through the dashboard. [How to connect one](https://docs.guilders.app/assistants).
 
 ## Build Your Own Integrations
 
 The open API means you can extend Guilders however you like:
 
 - **Custom bank scrapers** — Push accounts and transactions on a schedule
-- **Crypto wallet sync** — Read on-chain balances and post them via the API
-- **CSV import** — Map statement rows to the transaction format
+- **Other coins and exchanges** — Read balances from anywhere and post them via the API
 
 If your bank or broker isn't supported, build a connector that calls the Guilders API to keep your data up to date. See [docs.guilders.app](https://docs.guilders.app) for guides.
 

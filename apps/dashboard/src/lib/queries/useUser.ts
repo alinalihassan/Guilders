@@ -2,37 +2,17 @@ import type { UpdateUser, User } from "@guilders/api/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { authClient } from "../auth-client";
+import { invalidateMoney } from "./invalidate";
 
-const queryKey = ["user"] as const;
+export const queryKey = ["user"] as const;
 
-async function fetchSubscription(): Promise<User["subscription"]> {
-  try {
-    const { data: subscriptions } = await authClient.subscription.list();
-    const active = subscriptions?.find(
-      (sub) => sub.status === "active" || sub.status === "trialing",
-    );
-    if (!active) return { status: null, current_period_end: null, trial_end: null };
-    return {
-      status: active.status,
-      current_period_end: active.periodEnd ? new Date(active.periodEnd).toISOString() : null,
-      trial_end: active.trialEnd ? new Date(active.trialEnd).toISOString() : null,
-    };
-  } catch (error) {
-    console.error("[useUser] Failed to fetch subscription", error);
-    return { status: null, current_period_end: null, trial_end: null };
-  }
-}
-
-function mapRawToUser(
-  user: Record<string, unknown> | undefined,
-  subscription: User["subscription"],
-): User {
+function mapRawToUser(user: Record<string, unknown> | undefined): User {
   return {
+    name: (user?.name as string) ?? "",
     email: (user?.email as string) ?? "",
     currency: (user?.currency as string) ?? "EUR",
     timeFormat: (user?.timeFormat as "12" | "24") ?? "24",
     country: (user?.country as string | null | undefined) ?? null,
-    subscription,
   } as User;
 }
 
@@ -40,12 +20,9 @@ export function useUser() {
   return useQuery<User, Error>({
     queryKey,
     queryFn: async () => {
-      const [{ data: payload }, subscription] = await Promise.all([
-        authClient.getSession(),
-        fetchSubscription(),
-      ]);
+      const { data: payload } = await authClient.getSession();
       const user = payload?.user as Record<string, unknown> | undefined;
-      return mapRawToUser(user, subscription);
+      return mapRawToUser(user);
     },
   });
 }
@@ -74,18 +51,18 @@ export function useUpdateUserSettings() {
       if (input.timeFormat !== undefined) updates.timeFormat = input.timeFormat;
       if (input.country !== undefined) updates.country = input.country;
       if (Object.keys(updates).length > 0) {
-        await authClient.updateUser(updates);
+        const { error } = await authClient.updateUser(updates);
+        if (error) throw new Error(error.message);
       }
 
-      const [{ data: payload }, subscription] = await Promise.all([
-        authClient.getSession(),
-        fetchSubscription(),
-      ]);
+      const { data: payload } = await authClient.getSession();
       const user = payload?.user as Record<string, unknown> | undefined;
-      return mapRawToUser(user, subscription);
+      return mapRawToUser(user);
     },
-    onSuccess: (data) => {
+    onSuccess: (data, input) => {
       queryClient.setQueryData(queryKey, data);
+      // Every total is in this currency.
+      if (input.currency) void invalidateMoney(queryClient);
     },
   });
 }

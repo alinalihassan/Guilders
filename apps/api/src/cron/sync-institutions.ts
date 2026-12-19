@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 
 import { institution } from "../db/schema/institutions";
 import { createDb } from "../lib/db";
+import { isProviderPaused } from "../lib/features";
 import { EnableBankingProvider } from "../providers/enablebanking/provider";
 import { LunchFlowProvider } from "../providers/lunchflow/provider";
 import { SnapTradeProvider } from "../providers/snaptrade/provider";
@@ -14,7 +15,7 @@ function getProviderAdapters(): IProvider[] {
     new SnapTradeProvider(),
     new TellerProvider(),
     new LunchFlowProvider(),
-  ];
+  ].filter((provider) => !isProviderPaused(provider.name));
 }
 
 export async function syncInstitutions() {

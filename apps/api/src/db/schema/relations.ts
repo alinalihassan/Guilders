@@ -18,6 +18,7 @@ import {
   user_account,
   verification,
 } from "./auth";
+import { accountBalance } from "./balances";
 import { category } from "./categories";
 import { conversation } from "./conversations";
 import { country } from "./countries";
@@ -29,9 +30,11 @@ import { merchant } from "./merchants";
 import { providerConnection } from "./provider-connections";
 import { provider } from "./providers";
 import { rate } from "./rates";
-import { rule, ruleAccount, ruleTag } from "./rules";
-import { tag, transactionTag } from "./tags";
+import { rule, ruleAccount } from "./rules";
+import { ruleTag, tag, transactionTag } from "./tags";
+import { trade } from "./trades";
 import { transaction } from "./transactions";
+import { transfer } from "./transfers";
 import { webhook } from "./webhooks";
 
 const schema = {
@@ -52,6 +55,7 @@ const schema = {
   conversation,
   category,
   account,
+  accountBalance,
   country,
   currency,
   document,
@@ -66,7 +70,9 @@ const schema = {
   ruleTag,
   tag,
   transactionTag,
+  trade,
   transaction,
+  transfer,
   verification,
   webhook,
 };
@@ -337,6 +343,16 @@ export const relations = defineRelations(schema, (r) => ({
     transactionTags: r.many.transactionTag({
       from: r.transaction.id,
       to: r.transactionTag.transaction_id,
+    }),
+  },
+  transfer: {
+    outflow: r.one.transaction({
+      from: r.transfer.outflow_id,
+      to: r.transaction.id,
+    }),
+    inflow: r.one.transaction({
+      from: r.transfer.inflow_id,
+      to: r.transaction.id,
     }),
   },
   tag: {

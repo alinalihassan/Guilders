@@ -5,6 +5,8 @@ import "./global.css";
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 
+import { SearchDialog } from "@/components/search-dialog";
+
 const inter = Inter({
   subsets: ["latin"],
 });
@@ -42,7 +44,7 @@ export default function Layout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={inter.className} suppressHydrationWarning>
       <body className="flex min-h-screen flex-col">
-        <RootProvider search={{ options: { type: "static" } }}>{children}</RootProvider>
+        <RootProvider search={{ SearchDialog }}>{children}</RootProvider>
       </body>
     </html>
   );

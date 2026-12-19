@@ -1,8 +1,7 @@
-import { and, eq } from "drizzle-orm";
 import * as z from "zod/v4";
 
-import { category } from "../../db/schema/categories";
 import { createDb } from "../../lib/db";
+import { deleteCategory } from "../../lib/edit-categories";
 import { makeTextPayload, type McpToolDefinition } from "./types";
 
 type DeleteCategoryInput = {
@@ -12,7 +11,7 @@ type DeleteCategoryInput = {
 export const deleteCategoryTool: McpToolDefinition<DeleteCategoryInput> = {
   name: "delete_category",
   description:
-    "Delete a category. Transactions using this category will have their category_id set to null.",
+    "Delete a category. Its transactions and subcategories move to the parent category; without a parent the transactions go back to needing a category.",
   requiredScope: "write",
   inputSchema: {
     id: z.number().int(),
@@ -35,17 +34,7 @@ export const deleteCategoryTool: McpToolDefinition<DeleteCategoryInput> = {
         };
       }
 
-      await db.transaction(async (tx) => {
-        await tx
-          .update(category)
-          .set({
-            parent_id: null,
-            updated_at: new Date(),
-          })
-          .where(and(eq(category.user_id, userId), eq(category.parent_id, id)));
-
-        await tx.delete(category).where(and(eq(category.id, id), eq(category.user_id, userId)));
-      });
+      await deleteCategory(db, userId, existing);
 
       return makeTextPayload({
         userId,

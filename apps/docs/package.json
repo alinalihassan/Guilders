@@ -5,29 +5,27 @@
     "build": "next build",
     "dev": "next dev -p 3003",
     "deploy": "wrangler deploy",
-    "typecheck": "fumadocs-mdx && next typegen && tsc --noEmit",
-    "postinstall": "fumadocs-mdx"
+    "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
-    "fumadocs-core": "16.15.9",
-    "fumadocs-mdx": "15.4.0",
-    "fumadocs-openapi": "11.4.2",
-    "fumadocs-ui": "16.15.9",
+    "fumadocs-core": "17.0.2",
+    "fumadocs-mdx": "16.1.5",
+    "fumadocs-openapi": "13.0.0",
+    "fumadocs-ui": "17.0.2",
     "lucide-react": "catalog:",
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "shiki": "^4.4.3",
     "tailwind-merge": "catalog:"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.3.3",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/mdx": "^2.0.14",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "postcss": "catalog:",
-    "tailwindcss": "^4.3.3",
+    "tailwindcss": "^4.3.5",
     "typescript": "catalog:",
     "wrangler": "catalog:"
   }

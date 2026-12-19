@@ -1,14 +1,48 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, getColumns } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import { institutionConnection } from "../../db/schema/institution-connections";
 import { institution } from "../../db/schema/institutions";
 import { providerConnection } from "../../db/schema/provider-connections";
-import { documented, idParamSchema, jsonError, validate } from "../../lib/http";
+import { provider } from "../../db/schema/providers";
+import type { Database } from "../../lib/db";
+import { isProviderPaused, PAUSED_PROVIDER_MESSAGE } from "../../lib/features";
+import { documented, idParamSchema, jsonError, successSchema, validate } from "../../lib/http";
+import { queueSyncs } from "../../lib/sync-jobs";
 import { requireAuth, type AuthEnv } from "../../middleware/auth";
+import type { ProviderName } from "../../providers/types";
 import { errorSchema } from "../../utils/error";
 import { institutionConnectionWithRelationsSchema } from "./types";
+
+const { secret: _secret, ...publicProviderConnection } = getColumns(providerConnection);
+const {
+  sync_changed_at: _changed,
+  history_complete: _complete,
+  ...publicConnection
+} = getColumns(institutionConnection);
+
+function connectionsOf(db: Database, userId: string, id?: number) {
+  return db
+    .select({
+      ...publicConnection,
+      institution,
+      provider_connection: publicProviderConnection,
+    })
+    .from(institutionConnection)
+    .innerJoin(institution, eq(institutionConnection.institution_id, institution.id))
+    .innerJoin(
+      providerConnection,
+      eq(institutionConnection.provider_connection_id, providerConnection.id),
+    )
+    .where(
+      and(
+        eq(providerConnection.user_id, userId),
+        id == null ? undefined : eq(institutionConnection.id, id),
+      ),
+    )
+    .orderBy(institutionConnection.id);
+}
 
 export const institutionConnectionRoutes = new Hono<AuthEnv>()
   .use(requireAuth)
@@ -21,48 +55,7 @@ export const institutionConnectionRoutes = new Hono<AuthEnv>()
         "Retrieve all institution connections for the authenticated user with institution and provider details",
       responses: { 200: z.array(institutionConnectionWithRelationsSchema) },
     }),
-    async (c) => {
-      const user = c.get("user");
-      const db = c.get("db");
-
-      const userProviderConnections = await db.query.providerConnection.findMany({
-        where: { user_id: user.id },
-      });
-
-      const providerConnectionIds = userProviderConnections.map((pc) => pc.id);
-
-      if (providerConnectionIds.length === 0) {
-        return c.json([], 200);
-      }
-
-      const connections = await db
-        .select({
-          institutionConnection: institutionConnection,
-          institution: institution,
-          provider_connection: providerConnection,
-        })
-        .from(institutionConnection)
-        .innerJoin(institution, eq(institutionConnection.institution_id, institution.id))
-        .leftJoin(
-          providerConnection,
-          eq(institutionConnection.provider_connection_id, providerConnection.id),
-        )
-        .where(inArray(institutionConnection.provider_connection_id, providerConnectionIds));
-
-      return c.json(
-        connections.map((row) => ({
-          id: row.institutionConnection.id,
-          institution_id: row.institutionConnection.institution_id,
-          provider_connection_id: row.institutionConnection.provider_connection_id,
-          connection_id: row.institutionConnection.connection_id,
-          broken: row.institutionConnection.broken,
-          created_at: row.institutionConnection.created_at,
-          institution: row.institution,
-          provider_connection: row.provider_connection,
-        })),
-        200,
-      );
-    },
+    async (c) => c.json(await connectionsOf(c.get("db"), c.get("user").id), 200),
   )
   .get(
     "/:id",
@@ -74,57 +67,39 @@ export const institutionConnectionRoutes = new Hono<AuthEnv>()
     }),
     validate("param", idParamSchema),
     async (c) => {
-      const { id } = c.req.valid("param");
-      const user = c.get("user");
+      const [found] = await connectionsOf(c.get("db"), c.get("user").id, c.req.valid("param").id);
+      return found ? c.json(found, 200) : jsonError(c, 404, "Institution connection not found");
+    },
+  )
+  .post(
+    "/:id/sync",
+    documented({
+      tags: ["Institution Connections"],
+      summary: "Update a connection now",
+      description: "Puts an update in line. `sync_status` of the connection says how it goes.",
+      responses: { 200: successSchema, 403: errorSchema, 404: errorSchema },
+    }),
+    validate("param", idParamSchema),
+    async (c) => {
       const db = c.get("db");
-
-      const userProviderConnections = await db.query.providerConnection.findMany({
-        where: { user_id: user.id },
-      });
-
-      const providerConnectionIds = userProviderConnections.map((pc) => pc.id);
-
-      if (providerConnectionIds.length === 0) {
-        return jsonError(c, 404, "Institution connection not found");
-      }
-
-      const result = await db
-        .select({
-          institutionConnection: institutionConnection,
-          institution: institution,
-          provider_connection: providerConnection,
-        })
-        .from(institutionConnection)
-        .innerJoin(institution, eq(institutionConnection.institution_id, institution.id))
-        .leftJoin(
-          providerConnection,
-          eq(institutionConnection.provider_connection_id, providerConnection.id),
-        )
-        .where(
-          and(
-            eq(institutionConnection.id, id),
-            inArray(institutionConnection.provider_connection_id, providerConnectionIds),
-          ),
-        );
-
-      if (result.length === 0 || !result[0]) {
-        return jsonError(c, 404, "Institution connection not found");
-      }
-
-      const row = result[0];
-
-      return c.json(
+      const user = c.get("user");
+      const { id } = c.req.valid("param");
+      const [found] = await connectionsOf(db, user.id, id);
+      const [owner] = found
+        ? await db
+            .select({ name: provider.name })
+            .from(provider)
+            .where(eq(provider.id, found.provider_connection.provider_id))
+        : [];
+      if (!found || !owner) return jsonError(c, 404, "Institution connection not found");
+      if (isProviderPaused(owner.name)) return jsonError(c, 403, PAUSED_PROVIDER_MESSAGE);
+      await queueSyncs(db, [
         {
-          id: row.institutionConnection.id,
-          institution_id: row.institutionConnection.institution_id,
-          provider_connection_id: row.institutionConnection.provider_connection_id,
-          connection_id: row.institutionConnection.connection_id,
-          broken: row.institutionConnection.broken,
-          created_at: row.institutionConnection.created_at,
-          institution: row.institution,
-          provider_connection: row.provider_connection,
+          providerName: owner.name as ProviderName,
+          userId: user.id,
+          institutionConnectionId: id,
         },
-        200,
-      );
+      ]);
+      return c.json({ success: true }, 200);
     },
   );

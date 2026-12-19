@@ -1,23 +1,24 @@
 ---
-import Layout from "../layouts/Layout.astro";
+import Assistant from "../components/Assistant.astro";
+import Developer from "../components/Developer.astro";
+import Features from "../components/Features.astro";
+import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
 import Hero from "../components/Hero.astro";
-import Ticker from "../components/Ticker.astro";
-import Features from "../components/Features.astro";
-import Integrations from "../components/Integrations.astro";
-import Advisor from "../components/Advisor.astro";
 import OpenSource from "../components/OpenSource.astro";
-import Developer from "../components/Developer.astro";
-import Footer from "../components/Footer.astro";
+import Preview from "../components/Preview.astro";
+import Ticker from "../components/Ticker.astro";
+import Layout from "../layouts/Layout.astro";
 ---
-<Layout title="Guilders">
+
+<Layout title="Guilders: your money, tracked">
   <Header />
-  <main>
+  <main id="main">
     <Hero />
+    <Preview />
     <Ticker />
     <Features />
-    <Integrations />
-    <Advisor />
+    <Assistant />
     <Developer />
     <OpenSource />
   </main>

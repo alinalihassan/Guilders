@@ -1,6 +1,7 @@
 import YahooFinance from "yahoo-finance2";
 
 import { addUtcDays, eachUtcDateInclusive, utcDateKey } from "./calendar-dates";
+import { getHousePriceSeries, isHouseSymbol } from "./house-prices";
 
 export type DailyAverageSeries = {
   currency: string;
@@ -30,8 +31,18 @@ export function dailyAveragePrice(
   return null;
 }
 
+/** Exchanges that quote in pence, cents or agorot. */
+const HUNDREDTHS: Record<string, string> = {
+  GBp: "GBP",
+  GBX: "GBP",
+  ZAc: "ZAR",
+  ZAC: "ZAR",
+  ILA: "ILS",
+};
+
 export function normalizeYahooCurrency(currency: string): { currency: string; scale: number } {
-  if (currency === "GBp" || currency === "GBX") return { currency: "GBP", scale: 0.01 };
+  const whole = HUNDREDTHS[currency];
+  if (whole) return { currency: whole, scale: 0.01 };
   return { currency: currency.toUpperCase(), scale: 1 };
 }
 
@@ -82,7 +93,10 @@ export function createPriceProvider(): (
   to: string,
 ) => Promise<DailyAverageSeries | null> {
   const yahooFinance = createYahooFinance(4);
-  return (ticker, from, to) => getDailyAveragePrices(ticker, from, to, yahooFinance);
+  return (ticker, from, to) =>
+    isHouseSymbol(ticker)
+      ? getHousePriceSeries(ticker, from, to)
+      : getDailyAveragePrices(ticker, from, to, yahooFinance);
 }
 
 export async function getDailyAveragePrices(

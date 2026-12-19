@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -7,20 +7,35 @@ type MerchantLogoProps = {
   logoUrl?: string | null;
   className?: string;
   imageClassName?: string;
+  /** Shown without a logo, in place of the first letter. */
+  fallback?: ReactNode;
 };
 
-export function MerchantLogo({ name, logoUrl, className, imageClassName }: MerchantLogoProps) {
+/** The icon service answers with a tiny globe when a website has no icon of its own. */
+const SMALLEST = 16;
+
+export function MerchantLogo({
+  name,
+  logoUrl,
+  className,
+  imageClassName,
+  fallback,
+}: MerchantLogoProps) {
   const [failed, setFailed] = useState(false);
-  const initial = name.trim().charAt(0).toUpperCase() || "?";
+  const initial = name.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? "?";
 
   if (logoUrl && !failed) {
     return (
       <img
         src={logoUrl}
-        alt={name}
+        alt=""
+        loading="lazy"
+        onLoad={({ currentTarget: image }) => {
+          if (image.naturalWidth && image.naturalWidth <= SMALLEST) setFailed(true);
+        }}
         onError={() => setFailed(true)}
         className={cn(
-          "bg-muted flex size-8 items-center justify-center rounded-full border object-cover",
+          "size-8 shrink-0 rounded-full border bg-white object-cover",
           className,
           imageClassName,
         )}
@@ -28,14 +43,16 @@ export function MerchantLogo({ name, logoUrl, className, imageClassName }: Merch
     );
   }
 
+  if (fallback) return fallback;
   return (
-    <div
+    <span
+      aria-hidden
       className={cn(
-        "bg-muted text-muted-foreground flex size-8 items-center justify-center rounded-full border font-medium",
+        "bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-full font-medium",
         className,
       )}
     >
       {initial}
-    </div>
+    </span>
   );
 }

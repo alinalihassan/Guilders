@@ -1,10 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, Pencil, Shield, Trash2, X } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { PasswordInput } from "@/components/common/password-input";
 import { SettingsSubsection } from "@/components/settings/settings-subsection";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,35 +18,23 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDialog } from "@/hooks/useDialog";
 import {
   mfaQueryKey,
   useAddPasskey,
+  useChangePassword,
   useDeletePasskey,
   useMFAStatus,
   usePasskeys,
   useRenamePasskey,
 } from "@/lib/queries/useSecurity";
-import { useUpdateUserSettings } from "@/lib/queries/useUser";
 import { useSecurityStore } from "@/lib/store/securityStore";
 
-const securityFormSchema = z
-  .object({
-    newPassword: z
-      .string()
-      .min(8, "Password must be at least 8 characters")
-      .regex(
-        /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/,
-        "Password must contain at least one uppercase letter, one lowercase letter, and one number",
-      ),
-    confirmPassword: z.string(),
-  })
-  .refine((data) => data.newPassword === data.confirmPassword, {
-    message: "Passwords don't match",
-    path: ["confirmPassword"],
-  });
+const securityFormSchema = z.object({
+  currentPassword: z.string().min(1, "Enter your current password"),
+  newPassword: z.string().min(8, "Use at least 8 characters"),
+});
 
 type SecurityFormValues = z.infer<typeof securityFormSchema>;
 type PromptConfig = {
@@ -65,7 +55,7 @@ export function SecurityForm() {
   const queryClient = useQueryClient();
   const { open: openMFADialog } = useDialog("mfa");
   const { open: openInputPrompt } = useDialog("inputPrompt");
-  const { mutateAsync: updateUserSettings } = useUpdateUserSettings();
+  const changePassword = useChangePassword();
 
   const addPasskey = useAddPasskey();
   const renamePasskey = useRenamePasskey();
@@ -77,30 +67,21 @@ export function SecurityForm() {
   const form = useForm<SecurityFormValues>({
     resolver: zodResolver(securityFormSchema),
     defaultValues: {
+      currentPassword: "",
       newPassword: "",
-      confirmPassword: "",
     },
-    mode: "onChange",
   });
 
   async function onSubmit(data: SecurityFormValues) {
     try {
-      await updateUserSettings({
-        password: data.newPassword,
-      });
-
-      form.reset({
-        newPassword: "",
-        confirmPassword: "",
-      });
-
-      toast.success("Password updated", {
-        description: "Your password has been updated successfully.",
+      await changePassword.mutateAsync(data);
+      form.reset();
+      toast.success("Password changed", {
+        description: "You've been signed out on your other devices.",
       });
     } catch (error) {
-      console.error("Error updating password:", error);
-      toast.error("Failed to update password", {
-        description: "Please try again.",
+      toast.error("Your password wasn't changed", {
+        description: error instanceof Error ? error.message : "Please try again.",
       });
     }
   }
@@ -116,24 +97,22 @@ export function SecurityForm() {
 
   const handleUnenroll = async () => {
     const password = await openPrompt({
-      title: "Disable Two-Factor Authentication",
-      description: "Enter your current password to disable 2FA.",
+      title: "Turn off two-factor authentication",
+      description: "Enter your password to confirm.",
       placeholder: "Current password",
       inputType: "password",
-      confirmText: "Disable 2FA",
+      confirmText: "Turn off",
       validate: (value) => (!value ? "Current password is required." : null),
     });
     if (!password) return;
     try {
       await unenrollMFA(password);
       queryClient.invalidateQueries({ queryKey: mfaQueryKey });
-      toast.success("2FA Removed", {
-        description: "Two-factor authentication has been removed.",
-      });
+      toast.success("Two-factor authentication is off");
     } catch (error) {
       console.error("Error disabling 2FA:", error);
-      toast.error("Failed to disable 2FA", {
-        description: "Please try again.",
+      toast.error("Two-factor authentication is still on", {
+        description: error instanceof Error ? error.message : "Please try again.",
       });
     }
   };
@@ -151,7 +130,7 @@ export function SecurityForm() {
 
   const handleRenamePasskey = async (id: string, currentName?: string) => {
     const name = await openPrompt({
-      title: "Rename Passkey",
+      title: "Rename passkey",
       description: "Enter a new name for this passkey.",
       placeholder: "Passkey name",
       defaultValue: currentName ?? "",
@@ -184,157 +163,108 @@ export function SecurityForm() {
 
   return (
     <div className="space-y-6">
-      <SettingsSubsection
-        title="Two-Factor Authentication"
-        description="Add an extra layer of security to your account by requiring both a password and authentication code."
-      >
-        <div className="flex h-10 items-center gap-4">
-          <Button
-            variant={hasMFA ? "outline" : "default"}
-            className="w-full sm:w-auto"
-            onClick={() => !hasMFA && openMFADialog()}
-            disabled={hasMFA || isLoadingMFA}
-          >
-            {isLoadingMFA ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Shield className="mr-2 h-4 w-4" />
-            )}
-            {hasMFA ? "2FA is Enabled" : "Enable 2FA"}
-          </Button>
-
-          {hasMFA && (
-            <Button
-              variant="destructive"
-              size="icon"
-              onClick={handleUnenroll}
-              className="shrink-0"
-              disabled={isLoadingMFA}
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
-      </SettingsSubsection>
-
-      <SettingsSubsection
-        title="Passkeys"
-        description="Manage biometric passkeys for passwordless sign-in."
-      >
-        <Button variant="outline" onClick={handleAddPasskey} disabled={isMutatingPasskey}>
-          Add passkey
-        </Button>
-        {isLoadingPasskeys ? (
-          <div className="space-y-4">
-            {Array.from({ length: 2 }).map((_, i) => (
-              <div
-                key={i}
-                className="flex items-center justify-between gap-3 rounded-md border px-3 py-2"
-              >
-                <div className="space-y-2">
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-3 w-48" />
-                </div>
-                <div className="flex gap-2">
-                  <Skeleton className="h-10 w-10 rounded-md" />
-                  <Skeleton className="h-10 w-10 rounded-md" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : passkeys.length === 0 ? (
-          <p className="text-muted-foreground text-sm">No passkeys registered yet.</p>
-        ) : (
-          <div className="space-y-4">
-            {passkeys.map((passkey) => (
-              <div
-                key={passkey.id}
-                className="flex items-center justify-between gap-3 rounded-md border px-3 py-2"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">
-                    {passkey.name || "Unnamed passkey"}
-                  </p>
-                  <p className="text-muted-foreground truncate text-xs">{passkey.id}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => handleRenamePasskey(passkey.id, passkey.name)}
-                    disabled={isMutatingPasskey}
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => handleDeletePasskey(passkey.id)}
-                    disabled={isMutatingPasskey}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </SettingsSubsection>
-
       <SettingsSubsection title="Password">
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
+            <FormField
+              control={form.control}
+              name="currentPassword"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Current password</FormLabel>
+                  <FormControl>
+                    <PasswordInput {...field} autoComplete="current-password" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
             <FormField
               control={form.control}
               name="newPassword"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>New Password</FormLabel>
+                  <FormLabel>New password</FormLabel>
                   <FormControl>
-                    <Input
-                      type="password"
-                      placeholder="••••••••"
-                      {...field}
-                      autoComplete="new-password"
-                    />
+                    <PasswordInput {...field} autoComplete="new-password" />
                   </FormControl>
-                  <FormDescription>
-                    Password must be at least 8 characters and contain at least one uppercase
-                    letter, one lowercase letter, and one number.
-                  </FormDescription>
+                  <FormDescription>At least 8 characters.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
             />
-            <FormField
-              control={form.control}
-              name="confirmPassword"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Confirm New Password</FormLabel>
-                  <FormControl>
-                    <Input
-                      type="password"
-                      placeholder="••••••••"
-                      {...field}
-                      autoComplete="new-password"
-                    />
-                  </FormControl>
-                  <FormDescription>Please confirm your new password.</FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <Button
-              type="submit"
-              disabled={
-                !form.formState.isDirty || form.formState.isSubmitting || !form.formState.isValid
-              }
-            >
-              {form.formState.isSubmitting ? "Updating..." : "Update password"}
+            <Button type="submit" disabled={form.formState.isSubmitting}>
+              {form.formState.isSubmitting ? "Changing password" : "Change password"}
             </Button>
           </form>
         </Form>
+      </SettingsSubsection>
+
+      <SettingsSubsection
+        title="Two-factor authentication"
+        description={
+          hasMFA
+            ? "On. Signing in also needs a code from your authenticator app."
+            : "Ask for a code from an authenticator app as well as your password."
+        }
+      >
+        {hasMFA ? (
+          <Button variant="outline" onClick={handleUnenroll}>
+            Turn off
+          </Button>
+        ) : (
+          <Button variant="outline" onClick={() => openMFADialog()} disabled={isLoadingMFA}>
+            Turn on
+          </Button>
+        )}
+      </SettingsSubsection>
+
+      <SettingsSubsection
+        title="Passkeys"
+        description="Sign in with your fingerprint, face or security key instead of a password."
+      >
+        {isLoadingPasskeys ? (
+          <Skeleton className="mb-4 h-10" />
+        ) : (
+          passkeys.length > 0 && (
+            <ul className="mb-4 divide-y">
+              {passkeys.map((passkey) => (
+                <li key={passkey.id} className="flex items-center gap-1 py-2">
+                  <p className="min-w-0 flex-1 truncate text-sm font-medium">
+                    {passkey.name || "Unnamed passkey"}
+                  </p>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Rename passkey"
+                    onClick={() => handleRenamePasskey(passkey.id, passkey.name)}
+                    disabled={isMutatingPasskey}
+                  >
+                    <Pencil />
+                  </Button>
+                  <ConfirmDialog
+                    title={`Delete ${passkey.name || "this passkey"}?`}
+                    description="You won't be able to sign in with it anymore."
+                    action="Delete passkey"
+                    onConfirm={() => void handleDeletePasskey(passkey.id)}
+                  >
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Delete passkey"
+                      disabled={isMutatingPasskey}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </ConfirmDialog>
+                </li>
+              ))}
+            </ul>
+          )
+        )}
+        <Button variant="outline" onClick={handleAddPasskey} disabled={isMutatingPasskey}>
+          Add a passkey
+        </Button>
       </SettingsSubsection>
     </div>
   );

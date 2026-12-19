@@ -1,19 +1,28 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { toast } from "sonner";
 
+import { AuthCard } from "@/components/auth/auth-card";
 import { SubmitButton } from "@/components/common/submit-button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
 import { clientEnv } from "@/lib/env";
 
 export const Route = createFileRoute("/(pages)/(auth-pages)/forgot-password/")({
+  head: () => ({ meta: [{ title: "Reset your password · Guilders" }] }),
   component: ForgotPassword,
 });
 
 function ForgotPassword() {
+  // React empties a form to its defaults after it is sent, also when that fails.
+  const [sentEmail, setSentEmail] = useState("");
+  const [sentTo, setSentTo] = useState<string | null>(null);
+
   const handleSubmit = async (formData: FormData) => {
-    const email = formData.get("email")?.toString();
+    const email = formData.get("email")?.toString() ?? "";
+    setSentEmail(email);
     if (!email) {
       toast.error("Email is required");
       return;
@@ -30,43 +39,55 @@ function ForgotPassword() {
       return;
     }
 
-    toast.success("Reset link sent", {
-      description: "Check your email for password reset instructions.",
-    });
+    setSentTo(email);
   };
 
+  if (sentTo) {
+    return (
+      <AuthCard
+        title="Check your email"
+        description={`If there's an account for ${sentTo}, a link to choose a new password is on its way.`}
+      >
+        <div className="flex flex-col gap-3">
+          <Button asChild>
+            <Link to="/login">Back to sign in</Link>
+          </Button>
+          <Button variant="ghost" onClick={() => setSentTo(null)}>
+            Use another email address
+          </Button>
+        </div>
+      </AuthCard>
+    );
+  }
+
   return (
-    <div className="w-full max-w-sm">
-      <div className="bg-card text-card-foreground rounded-lg border px-6 py-6 shadow-sm">
-        <div className="mb-4 flex flex-col items-center">
-          <img src="/assets/logo/logo_filled_rounded.svg" alt="" width={64} height={64} />
+    <AuthCard title="Reset your password" description="We'll email you a link to choose a new one.">
+      <form className="flex flex-col gap-6" action={handleSubmit}>
+        <div className="grid gap-4">
+          <div className="grid w-full items-center gap-1.5">
+            <Label htmlFor="email">Email</Label>
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              defaultValue={sentEmail}
+              required
+            />
+          </div>
+
+          <SubmitButton className="mt-2 w-full" pendingText="Sending">
+            Send the link
+          </SubmitButton>
         </div>
 
-        <h1 className="text-center text-2xl font-bold">Reset Password</h1>
-        <p className="text-muted-foreground text-center">
-          Enter your email to receive a reset link
-        </p>
-
-        <form className="mt-4 flex flex-col gap-4" action={handleSubmit}>
-          <div className="grid gap-4">
-            <div className="grid w-full items-center gap-1.5">
-              <Label htmlFor="email">Email</Label>
-              <Input name="email" type="email" placeholder="john@doe.com" required />
-            </div>
-
-            <SubmitButton className="mt-2 w-full" pendingText="Sending Reset Link...">
-              Send Reset Link
-            </SubmitButton>
-          </div>
-
-          <div className="text-muted-foreground flex justify-center gap-1 text-sm">
-            <p>Remember your password?</p>
-            <Link to="/login" className="text-primary font-medium hover:underline">
-              Sign in
-            </Link>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="text-muted-foreground flex gap-1 text-sm">
+          <p>Remembered it?</p>
+          <Link to="/login" className="text-primary font-medium hover:underline">
+            Sign in
+          </Link>
+        </div>
+      </form>
+    </AuthCard>
   );
 }

@@ -2,6 +2,7 @@ import { Check, Copy, Loader2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,7 +24,7 @@ export function ApiKeysSection() {
     setCopying(true);
     try {
       await navigator.clipboard.writeText(generatedKey);
-      toast.success("API key copied to clipboard");
+      toast.success("Copied");
     } catch {
       toast.error("Failed to copy to clipboard");
     }
@@ -34,9 +35,7 @@ export function ApiKeysSection() {
     try {
       const result = await createApiKey.mutateAsync({});
       setGeneratedKey(result.key);
-      toast.success("API Key generated", {
-        description: "Your API key has been generated successfully.",
-      });
+      toast.success("API key made");
     } catch {
       // Error already surfaced by hook
     }
@@ -46,7 +45,7 @@ export function ApiKeysSection() {
     setDeletingId(keyId);
     try {
       await deleteApiKey.mutateAsync(keyId);
-      toast.success("API key revoked");
+      toast.success("API key deleted");
     } catch {
       // Error already surfaced by hook
     } finally {
@@ -56,23 +55,18 @@ export function ApiKeysSection() {
 
   return (
     <div className="space-y-6">
-      <Button onClick={handleGenerate} disabled={createApiKey.isPending}>
-        {createApiKey.isPending ? (
-          <>
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            Generating...
-          </>
-        ) : (
-          "Generate API Key"
-        )}
-      </Button>
-
       {generatedKey && (
-        <div className="space-y-2 rounded-lg border border-amber-500/50 bg-amber-500/5 p-4">
-          <p className="text-sm font-medium">New API Key (shown once)</p>
+        <div className="bg-muted space-y-2 rounded-lg p-4">
+          <p className="text-sm font-medium">Copy your key now. It won't be shown again.</p>
           <div className="flex gap-2">
             <Input readOnly value={generatedKey} className="font-mono text-xs" />
-            <Button variant="outline" size="icon" onClick={handleCopy} disabled={copying}>
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={handleCopy}
+              disabled={copying}
+              aria-label="Copy the key"
+            >
               {copying ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
             </Button>
           </div>
@@ -80,48 +74,47 @@ export function ApiKeysSection() {
       )}
 
       {isLoading ? (
-        <div className="space-y-4">
-          {Array.from({ length: 2 }).map((_, i) => (
-            <div key={i} className="flex items-center justify-between gap-3 rounded-md border p-3">
-              <div className="min-w-0 space-y-2">
-                <Skeleton className="h-4 w-32" />
-                <Skeleton className="h-3 w-24" />
-              </div>
-              <Skeleton className="h-10 w-10 shrink-0 rounded-md" />
-            </div>
-          ))}
-        </div>
-      ) : !hasApiKeys ? (
-        <p className="text-muted-foreground text-sm">No API keys created yet.</p>
+        <Skeleton className="h-12" />
       ) : (
-        <div className="space-y-4">
-          {keys.map((key) => (
-            <div
-              key={key.id}
-              className="flex items-center justify-between gap-3 rounded-md border p-3"
-            >
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{key.name || "API key"}</p>
-                <p className="text-muted-foreground truncate text-xs">
-                  {key.prefix || "key"}-{key.start || key.id.slice(0, 8)}...
-                </p>
+        hasApiKeys && (
+          <div className="divide-y">
+            {keys.map((key) => (
+              <div key={key.id} className="flex items-center justify-between gap-3 py-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{key.name || "API key"}</p>
+                  <p className="text-muted-foreground truncate text-xs">
+                    {key.prefix || "key"}-{key.start || key.id.slice(0, 8)}...
+                  </p>
+                </div>
+                <ConfirmDialog
+                  title="Delete this API key?"
+                  description="Anything that uses it will stop working."
+                  action="Delete key"
+                  onConfirm={() => void handleDelete(key.id)}
+                >
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Delete API key"
+                    disabled={deletingId === key.id}
+                  >
+                    {deletingId === key.id ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-4 w-4" />
+                    )}
+                  </Button>
+                </ConfirmDialog>
               </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => handleDelete(key.id)}
-                disabled={deletingId === key.id}
-              >
-                {deletingId === key.id ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Trash2 className="h-4 w-4" />
-                )}
-              </Button>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )
       )}
+
+      <Button variant="outline" onClick={handleGenerate} disabled={createApiKey.isPending}>
+        {createApiKey.isPending && <Loader2 className="animate-spin" />}
+        New API key
+      </Button>
     </div>
   );
 }

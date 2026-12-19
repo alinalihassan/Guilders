@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { describeRoute } from "hono-openapi";
 
 import { createAuth } from "../lib/auth";
+import { BILLING_PAUSED, CHAT_PAUSED } from "../lib/features";
+import { jsonError } from "../lib/http";
 import { apiKeyRateLimit } from "../middleware/rate-limit";
 import { accountRoutes } from "./account";
 import { balanceHistoryRoutes } from "./balance-history";
@@ -15,8 +17,10 @@ import { currencyRoutes } from "./currency";
 import { documentRoutes } from "./document";
 import { exportRoutes } from "./export";
 import { geoRoutes } from "./geo";
+import { insightsRoutes } from "./insights";
 import { institutionRoutes } from "./institution";
 import { institutionConnectionRoutes } from "./institution-connection";
+import { marketRoutes } from "./market";
 import { merchantRoutes } from "./merchant";
 import { providerRoutes } from "./provider";
 import { providerConnectionRoutes } from "./provider-connection";
@@ -24,10 +28,17 @@ import { rateRoutes } from "./rate";
 import { ruleRoutes } from "./rule";
 import { tagRoutes } from "./tag";
 import { transactionRoutes } from "./transaction";
+import { transactionToolRoutes } from "./transaction/tools";
 import { webhookRoutes } from "./webhook";
 
 export const api = new Hono()
   .use(apiKeyRateLimit)
+  .use("/chat/*", (c, next) =>
+    CHAT_PAUSED ? Promise.resolve(jsonError(c, 403, "The AI advisor is paused")) : next(),
+  )
+  .use("/billing/*", (c, next) =>
+    BILLING_PAUSED ? Promise.resolve(jsonError(c, 403, "Billing is paused")) : next(),
+  )
   .all("/auth/*", describeRoute({ hide: true }), (c) => createAuth().handler(c.req.raw))
   .route("/account", accountRoutes)
   .route("/billing", billingRoutes)
@@ -41,6 +52,7 @@ export const api = new Hono()
   .route("/document", documentRoutes)
   .route("/export", exportRoutes)
   .route("/geo", geoRoutes)
+  .route("/market", marketRoutes)
   .route("/merchant", merchantRoutes)
   .route("/rate", rateRoutes)
   .route("/provider", providerRoutes)
@@ -49,5 +61,7 @@ export const api = new Hono()
   .route("/institution-connection", institutionConnectionRoutes)
   .route("/rule", ruleRoutes)
   .route("/tag", tagRoutes)
+  .route("/insights", insightsRoutes)
+  .route("/transaction", transactionToolRoutes)
   .route("/transaction", transactionRoutes)
   .route("/webhook", webhookRoutes);

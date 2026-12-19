@@ -1,0 +1,158 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d24a2689-64bb-49f8-ae11-fefb6cbbae8a",
+  "prevIds": [
+    "d9b4056d-3f8c-4dc0-ad44-b7d4cbc68547"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "transaction_tag",
+        "by_rule"
+      ],
+      "writes": [
+        "s|col|public.transaction_tag.by_rule",
+        "n|col|public.transaction_tag.by_rule",
+        "e|col|public.transaction_tag.by_rule"
+      ],
+      "reads": [
+        "n|tbl|public.transaction_tag",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "transaction",
+        "merchant_by_rule"
+      ],
+      "writes": [
+        "s|col|public.transaction.merchant_by_rule",
+        "n|col|public.transaction.merchant_by_rule",
+        "e|col|public.transaction.merchant_by_rule"
+      ],
+      "reads": [
+        "n|tbl|public.transaction",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "transaction",
+        "merchant_before_rule"
+      ],
+      "writes": [
+        "s|col|public.transaction.merchant_before_rule",
+        "n|col|public.transaction.merchant_before_rule",
+        "e|col|public.transaction.merchant_before_rule"
+      ],
+      "reads": [
+        "n|tbl|public.transaction",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "transaction"
+      ],
+      "writes": [
+        "s|fk|public.transaction.transaction_merchant_before_rule_merchant_id_fkey",
+        "n|fk|public.transaction.transaction_merchant_before_rule_merchant_id_fkey",
+        "e|fk|public.transaction.transaction_merchant_before_rule_merchant_id_fkey",
+        "n|con|public.transaction.transaction_merchant_before_rule_merchant_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.transaction",
+        "n|sch|public",
+        "n|tbl|public.merchant",
+        "n|sch|public",
+        "n|col|public.transaction.merchant_before_rule",
+        "n|col|public.merchant.id",
+        "e|uniqueness|public.merchant.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "transaction_tag",
+        "name": "by_rule",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "transaction",
+        "name": "merchant_by_rule",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "transaction",
+        "name": "merchant_before_rule",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "transaction",
+        "name": "transaction_merchant_before_rule_merchant_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "merchant_before_rule"
+        ],
+        "schemaTo": "public",
+        "tableTo": "merchant",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    }
+  ]
+}

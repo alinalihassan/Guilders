@@ -1,13 +1,33 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { Link2, MoreHorizontal, Pencil, RefreshCw, Trash2 } from "lucide-react";
-import { useState } from "react";
+import type { Account } from "@guilders/api/types";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import {
+  ArrowRight,
+  ChartCandlestick,
+  FileUp,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  ReceiptText,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
+import { useEffect, useState } from "react";
 
-import { AccountHoldingsDonutCard } from "@/components/dashboard/account-holdings-donut-card";
-import { AccountsCard } from "@/components/dashboard/accounts/account-card";
-import { AccountIcon } from "@/components/dashboard/accounts/account-icon";
-import { BalanceCard } from "@/components/dashboard/balance-card";
-import { TransactionsCard } from "@/components/dashboard/transactions/transactions-card";
+import { AccountIcon } from "@/components/accounts/account-icon";
+import { BalancePanel } from "@/components/accounts/balance-panel";
+import { EarningsPanel, SoldPanel } from "@/components/accounts/earnings";
+import { Change } from "@/components/accounts/symbol-field";
+import { TradesPanel } from "@/components/accounts/trades";
+import { useDeleteAccount } from "@/components/accounts/use-delete-account";
+import { ValuationsPanel } from "@/components/accounts/valuations-panel";
+import { EmptyState } from "@/components/common/empty-state";
+import { Money } from "@/components/common/money";
+import { Panel } from "@/components/common/panel";
 import { NotFoundPage } from "@/components/not-found-page";
+import {
+  TransactionList,
+  TransactionListSkeleton,
+} from "@/components/transactions/transaction-list";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -16,211 +36,347 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDialog } from "@/hooks/useDialog";
-import { useAccount, useRemoveAccount } from "@/lib/queries/useAccounts";
-import { useRefreshConnection, useSyncAccount } from "@/lib/queries/useConnections";
-
-const ID_REGEX = /^\d+$/;
+import { accountSource } from "@/lib/account-types";
+import { formatPercent, formatUnits } from "@/lib/money";
+import { isActiveProvider } from "@/lib/providers";
+import { useAccount } from "@/lib/queries/useAccounts";
+import { useSyncAccount } from "@/lib/queries/useConnections";
+import { useHousePrices } from "@/lib/queries/useMarket";
+import { useTransactionSearch } from "@/lib/queries/useTransactions";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/(pages)/(protected)/accounts/$id")({
+  head: () => ({ meta: [{ title: "Account · Guilders" }] }),
   component: AccountPage,
 });
 
 function AccountPage() {
   const { id } = Route.useParams();
-  const isValidId = ID_REGEX.test(id);
-  const accountId = isValidId ? Number.parseInt(id, 10) : NaN;
-  const router = useRouter();
+  const accountId = /^\d+$/.test(id) ? Number(id) : 0;
   const { data: account, isLoading } = useAccount(accountId);
-  const [imageError, setImageError] = useState(false);
-  const { open: openEdit } = useDialog("editAccount");
-  const { open: openConfirmation } = useDialog("confirmation");
-  const { mutate: removeAccount, isPending: isDeleting } = useRemoveAccount();
-  const { mutate: syncAccount, isPending: isSyncing } = useSyncAccount();
-  const { mutateAsync: refreshConnection, isPending: isReconnecting } = useRefreshConnection();
-  const { open: openProviderDialog } = useDialog("provider");
+  const name = account?.name;
+  useEffect(() => {
+    if (name) document.title = `${name} · Guilders`;
+  }, [name]);
 
-  if (!isValidId) {
-    return <NotFoundPage />;
+  if (isLoading) {
+    return (
+      <div className="grid grid-cols-1 gap-5 pt-8">
+        <Skeleton className="h-10 w-56" />
+        <Skeleton className="h-80 rounded-xl" />
+        <Skeleton className="h-80 rounded-xl" />
+      </div>
+    );
   }
+  if (!account) return <NotFoundPage />;
 
-  const accountValue = Number(account?.value ?? 0);
-  const accountCost = Number(account?.cost ?? 0);
-
-  const change = {
-    value: account?.cost ? accountValue - accountCost : 0,
-    percentage: account?.cost ? (accountValue - accountCost) / accountCost : 0,
-    currency: account?.currency || "EUR",
-  };
-
-  const handleEdit = () => {
-    if (account) {
-      openEdit({ account });
-    }
-  };
-
-  const handleDelete = () => {
-    if (!account) return;
-
-    openConfirmation({
-      title: "Delete Account",
-      description: "Are you sure you want to delete this account? This action cannot be undone.",
-      confirmText: "Delete Account",
-      isLoading: isDeleting,
-      onConfirm: () => {
-        removeAccount(account.id, {
-          onSuccess: () => {
-            router.navigate({ to: "/accounts" });
-          },
-        });
-      },
-    });
-  };
-
-  const handleRefresh = async () => {
-    if (!account?.institution_connection_id) return;
-
-    syncAccount({
-      accountId: account.id.toString(),
-    });
-  };
-
-  const handleReconnect = async () => {
-    const providerId = account?.institutionConnection?.institution?.provider_id;
-    const connectionId = account?.institution_connection_id;
-    if (!providerId || !connectionId) return;
-
-    const result = await refreshConnection({
-      providerId: providerId.toString(),
-      connectionId: connectionId.toString(),
-    });
-
-    if (result.redirectURI && result.type) {
-      openProviderDialog({
-        redirectUri: result.redirectURI,
-        operation: "reconnect",
-        redirectType: result.type,
-      });
-    }
-  };
+  const value = Number(account.value);
+  const cost = Number(account.cost ?? 0);
+  const holdings = (account.children ?? [])
+    // What was sold completely is in the earnings instead.
+    .filter((item) => !item.ticker || Number(item.units) !== 0)
+    .toSorted((a, b) => Number(b.value) - Number(a.value));
+  // Nothing to draw yet; the page starts with what to add.
+  const isNewPortfolio = account.subtype === "brokerage" && !holdings.length && value === 0;
+  const isDebt = account.type === "liability";
 
   return (
     <>
-      {isLoading ? (
-        <div className="space-y-6 py-4">
-          <Skeleton className="h-[400px] w-full rounded-xl" />
-          <Skeleton className="h-[400px] w-full rounded-xl" />
-        </div>
-      ) : !account ? (
-        <div className="py-4">
-          <p className="text-muted-foreground text-sm">Account not found</p>
-        </div>
-      ) : (
-        <div className="space-y-6 py-4">
-          <div className="flex items-center gap-3">
-            <AccountIcon
-              account={account}
-              width={40}
-              height={40}
-              hasImageError={imageError}
-              onImageError={() => setImageError(true)}
-            />
-            <div className="flex flex-1 items-center justify-between">
-              <div>
-                <h1 className="text-xl font-medium tracking-tight">{account.name}</h1>
-                {account.institutionConnection?.institution?.name && (
-                  <p className="text-muted-foreground text-sm">
-                    {account.institutionConnection.institution.name}
-                  </p>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                {account.institution_connection_id && (
-                  <Button variant="ghost" size="icon" onClick={handleRefresh} disabled={isSyncing}>
-                    <RefreshCw className={`h-4 w-4 ${isSyncing ? "animate-spin" : ""}`} />
-                    <span className="sr-only">Sync data</span>
-                  </Button>
-                )}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon">
-                      <MoreHorizontal className="h-4 w-4" />
-                      <span className="sr-only">Open menu</span>
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={handleEdit}>
-                      <Pencil className="mr-2 h-4 w-4" />
-                      Edit
-                    </DropdownMenuItem>
-                    {account.institution_connection_id && (
-                      <DropdownMenuItem onClick={handleReconnect} disabled={isReconnecting}>
-                        <Link2 className="mr-2 h-4 w-4" />
-                        Reconnect
-                      </DropdownMenuItem>
-                    )}
-                    {account.institution_connection_id ? (
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span className="flex w-full">
-                              <DropdownMenuItem
-                                className="text-destructive focus:text-destructive"
-                                disabled
-                                onSelect={(e) => e.preventDefault()}
-                              >
-                                <Trash2 className="mr-2 h-4 w-4" />
-                                Delete
-                              </DropdownMenuItem>
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent side="left" className="max-w-[240px]">
-                            Cannot delete linked account. Remove the connection first in Settings →
-                            Connections.
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    ) : (
-                      <DropdownMenuItem
-                        onClick={handleDelete}
-                        className="text-destructive focus:text-destructive"
-                        disabled={isDeleting}
-                      >
-                        <Trash2 className="mr-2 h-4 w-4" />
-                        Delete
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-6 sm:flex-row sm:items-stretch">
-            <div className="min-w-0 sm:flex-[65]">
-              <BalanceCard
-                title={account.subtype === "depository" ? "Balance" : "Value"}
-                value={accountValue}
-                currency={account.currency}
-                change={change}
-                accountId={account.id}
-                className="h-full"
-              />
-            </div>
-            {account.children && account.children.length > 0 ? (
-              <div className="min-w-[240px] sm:flex-[35]">
-                <AccountHoldingsDonutCard holdings={account.children} className="h-full" />
-              </div>
-            ) : null}
-          </div>
-
-          {account.subtype === "depository" ? <TransactionsCard accountId={account.id} /> : null}
-          {account.subtype === "brokerage" && (account.children?.length ?? 0) > 0 ? (
-            <AccountsCard title="Holdings" accounts={account.children} menuComponent={<></>} />
-          ) : null}
-        </div>
-      )}
+      <AccountHeader account={account} />
+      <div className="grid grid-cols-1 gap-5">
+        {!isNewPortfolio && (
+          <BalancePanel
+            accountId={account.id}
+            value={value}
+            currency={account.currency}
+            caption={account.subtype === "depository" ? "balance" : isDebt ? "owed" : "value"}
+          >
+            {cost > 0 && !isDebt && (
+              <p className="text-muted-foreground mt-5 border-t pt-4 text-sm">
+                You paid <Money value={cost} currency={account.currency} />, so you're{" "}
+                {value >= cost ? "up" : "down"}{" "}
+                <Money
+                  value={Math.abs(value - cost)}
+                  currency={account.currency}
+                  className="text-foreground font-medium"
+                />{" "}
+                ({formatPercent((value - cost) / cost)}).
+              </p>
+            )}
+          </BalancePanel>
+        )}
+        {account.ticker?.startsWith("CBS:") ? (
+          <HouseNote symbol={account.ticker} />
+        ) : (
+          account.ticker && Number(account.units) > 0 && <HoldingDetails account={account} />
+        )}
+        <EarningsPanel account={account} />
+        {account.subtype === "brokerage" && <Holdings account={account} holdings={holdings} />}
+        <History key={account.id} account={account} />
+        <ValuationsPanel account={account} />
+        {account.parent == null && <AccountTransactions account={account} />}
+      </div>
     </>
+  );
+}
+
+/** Picking something that was sold shows only its trades. */
+function History({ account }: { account: Account }) {
+  const [symbol, setSymbol] = useState<string | null>(null);
+  return (
+    <>
+      <SoldPanel account={account} selected={symbol} onSelect={setSymbol} />
+      <TradesPanel account={account} selected={symbol} onSelect={setSymbol} />
+    </>
+  );
+}
+
+function AccountHeader({ account }: { account: Account }) {
+  const { open: openEdit } = useDialog("editAccount");
+  const { open: openImport } = useDialog("import");
+  const { open: openAddTransaction } = useDialog("addTransaction");
+  const askToDelete = useDeleteAccount();
+  const { data: parent } = useAccount(account.parent ?? 0);
+  const takesTransactions = account.subtype === "depository" || account.subtype === "creditcard";
+  const { mutate: syncAccount, isPending: isSyncing } = useSyncAccount();
+  const institution = account.institutionConnection?.institution;
+  const isSynced = !!account.institution_connection_id;
+  const canSync = isSynced && isActiveProvider(institution?.provider?.name);
+
+  return (
+    <header className="flex items-center gap-3 pt-4 pb-6 md:pt-8">
+      <AccountIcon account={account} className="size-11" />
+      <div className="min-w-0 flex-1">
+        <h1 className="truncate text-2xl font-semibold tracking-tight">{account.name}</h1>
+        <p className="text-muted-foreground truncate text-sm">
+          {parent ? (
+            <>
+              In{" "}
+              <Link
+                to="/accounts/$id"
+                params={{ id: String(parent.id) }}
+                className="hover:text-foreground underline-offset-4 hover:underline"
+              >
+                {parent.name}
+              </Link>
+            </>
+          ) : (
+            accountSource(account)
+          )}
+        </p>
+      </div>
+      {canSync && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => syncAccount({ accountId: account.id })}
+          disabled={isSyncing}
+        >
+          <RefreshCw className={cn(isSyncing && "animate-spin")} />
+          <span className="max-sm:sr-only">{isSyncing ? "Syncing" : "Sync now"}</span>
+        </Button>
+      )}
+      <Button variant="outline" size="sm" onClick={() => openEdit({ account })}>
+        <Pencil />
+        <span className="max-sm:sr-only">Edit</span>
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="size-9" aria-label="More">
+            <MoreHorizontal />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52">
+          {takesTransactions && (
+            <>
+              <DropdownMenuItem onSelect={() => openAddTransaction({ accountId: account.id })}>
+                <Plus className="mr-2 size-4" />
+                Add transaction
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => openImport({ accountId: account.id })}>
+                <FileUp className="mr-2 size-4" />
+                Import a statement
+              </DropdownMenuItem>
+            </>
+          )}
+          {!isSynced && (
+            <DropdownMenuItem
+              className="text-destructive focus:text-destructive"
+              onSelect={() => askToDelete(account)}
+            >
+              <Trash2 className="mr-2 size-4" />
+              Delete
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </header>
+  );
+}
+
+function Holdings({ account, holdings }: { account: Account; holdings: Account[] }) {
+  const { open: openAddHolding } = useDialog("addHolding");
+  const isSynced = !!account.institution_connection_id;
+  const total = holdings.reduce((sum, holding) => sum + Number(holding.value), 0);
+  // Shares of the whole only mean something in one currency.
+  const sameCurrency = holdings.every((holding) => holding.currency === holdings[0]!.currency);
+  const add = () => openAddHolding({ accountId: account.id });
+
+  if (!holdings.length) {
+    if (isSynced) return null;
+    return (
+      <EmptyState
+        icon={ChartCandlestick}
+        title="What's in this account?"
+        description="Add your shares, funds and coins. Their value follows the market from then on."
+      >
+        <Button onClick={add}>Add a holding</Button>
+      </EmptyState>
+    );
+  }
+  return (
+    <Panel
+      title="Holdings"
+      action={
+        !isSynced && (
+          <Button size="sm" variant="outline" onClick={add}>
+            <Plus />
+            Add
+          </Button>
+        )
+      }
+    >
+      <ul className="-my-1">
+        {holdings.map((holding) => {
+          const value = Number(holding.value);
+          const cost = Number(holding.cost ?? 0);
+          const units = Number(holding.units ?? 0);
+          const share = sameCurrency && total > 0 ? value / total : null;
+          return (
+            <li key={holding.id}>
+              <Link
+                to="/accounts/$id"
+                params={{ id: String(holding.id) }}
+                className="hover:bg-muted focus-visible:ring-ring -mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 text-sm transition-colors outline-none focus-visible:ring-2"
+              >
+                <AccountIcon account={holding} className="size-9" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{holding.name}</span>
+                  <span className="text-muted-foreground block truncate text-xs">
+                    {units > 0 ? (
+                      <>
+                        {formatUnits(units)} ×{" "}
+                        <Money value={value / units} currency={holding.currency} />
+                      </>
+                    ) : (
+                      "In the account"
+                    )}
+                  </span>
+                </span>
+                {share != null && (
+                  <span className="hidden w-32 items-center gap-2 md:flex">
+                    <span className="bg-muted h-1.5 flex-1 overflow-hidden rounded-full">
+                      <span
+                        className="bg-primary/60 block h-full rounded-full"
+                        style={{ width: `${Math.max(share * 100, 1)}%` }}
+                      />
+                    </span>
+                    <span className="text-muted-foreground w-9 text-right text-xs tabular-nums">
+                      {formatPercent(share)}
+                    </span>
+                  </span>
+                )}
+                <span className="w-28 text-right">
+                  <Money value={value} currency={holding.currency} className="block font-medium" />
+                  {cost > 0 && units > 0 && (
+                    <Change value={value / cost - 1} className="block text-xs" />
+                  )}
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
+  );
+}
+
+function HouseNote({ symbol }: { symbol: string }) {
+  const { data } = useHousePrices(symbol, new Date().toISOString().slice(0, 10));
+  return (
+    <p className="text-muted-foreground px-1 text-sm text-pretty">
+      An estimate that follows what homes{" "}
+      {data?.region === "Netherlands" ? "in the Netherlands" : data && `in ${data.region}`} sell
+      for, from Statistics Netherlands
+      {data && `. Last updated for ${data.as_of.replace("-Q", ", quarter ")}`}.
+    </p>
+  );
+}
+
+function HoldingDetails({ account }: { account: Account }) {
+  const units = Number(account.units);
+  const cost = Number(account.cost ?? 0);
+  const facts = [
+    { label: "You own", value: formatUnits(units) },
+    {
+      label: "Price",
+      value: <Money value={Number(account.value) / units} currency={account.currency} />,
+    },
+    cost > 0 && {
+      label: "Average paid",
+      value: <Money value={cost / units} currency={account.currency} />,
+    },
+    { label: "Symbol", value: account.ticker },
+  ].filter((fact) => !!fact);
+  return (
+    <Panel>
+      <dl className="grid grid-cols-2 gap-4 sm:flex sm:justify-between">
+        {facts.map((fact) => (
+          <div key={fact.label}>
+            <dt className="text-muted-foreground text-xs">{fact.label}</dt>
+            <dd className="mt-0.5 font-medium tabular-nums">{fact.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Panel>
+  );
+}
+
+function AccountTransactions({ account }: { account: Account }) {
+  const { data } = useTransactionSearch({ account: account.id }, { limit: 25 });
+  const { open: openImport } = useDialog("import");
+  const isEveryday = account.subtype === "depository" || account.subtype === "creditcard";
+
+  if (!isEveryday && !data?.total) return null;
+  if (data?.total === 0) {
+    return (
+      <EmptyState
+        icon={ReceiptText}
+        title="No transactions in this account"
+        description="Import a statement to see where the money goes."
+      >
+        <Button onClick={() => openImport({ accountId: account.id })}>Import a statement</Button>
+      </EmptyState>
+    );
+  }
+  return (
+    <Panel
+      title="Transactions"
+      action={
+        data &&
+        data.total > data.items.length && (
+          <Link
+            to="/transactions"
+            search={{ account: account.id }}
+            className="text-muted-foreground hover:text-foreground flex items-center gap-1 text-sm"
+          >
+            All {data.total.toLocaleString()} <ArrowRight className="size-3.5" />
+          </Link>
+        )
+      }
+    >
+      {data ? <TransactionList items={data.items} /> : <TransactionListSkeleton />}
+    </Panel>
   );
 }

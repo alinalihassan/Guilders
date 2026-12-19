@@ -1,3 +1,11 @@
+export type Application = {
+  name: string;
+  environment: "SANDBOX" | "PRODUCTION";
+  redirect_urls: string[];
+  active: boolean;
+  countries: string[];
+};
+
 export type ASPSP = {
   name: string;
   country: string;

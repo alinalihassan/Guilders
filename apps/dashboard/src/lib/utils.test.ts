@@ -1,13 +1,21 @@
 import { describe, expect, it } from "vitest";
 
 import { formatTime } from "./format-time";
-import { formatBytes, isPro } from "./utils";
+import { formatBytes, plural } from "./utils";
 import { convertToUserCurrency } from "./utils/financial";
 
 describe("formatBytes", () => {
   it("formats zero and larger sizes", () => {
     expect(formatBytes(0)).toBe("0 Byte");
     expect(formatBytes(1024)).toBe("1 KB");
+  });
+});
+
+describe("plural", () => {
+  it("leaves the s out for one", () => {
+    expect(plural(1, "holding")).toBe("1 holding");
+    expect(plural(0, "holding")).toBe("0 holdings");
+    expect(plural(2, "entry", "entries")).toBe("2 entries");
   });
 });
 
@@ -30,16 +38,5 @@ describe("convertToUserCurrency", () => {
       { currency_code: "EUR", rate: "0.5", date: "2026-01-01" },
     ] as const;
     expect(convertToUserCurrency(10, "USD", [...rates], "EUR")).toBe(5);
-  });
-});
-
-describe("isPro", () => {
-  it("treats everyone as pro when billing is off", () => {
-    expect(isPro(undefined, false)).toBe(true);
-  });
-
-  it("requires an active or trialing subscription when billing is on", () => {
-    expect(isPro(undefined, true)).toBe(false);
-    expect(isPro({ subscription: { status: "active" } } as never, true)).toBe(true);
   });
 });

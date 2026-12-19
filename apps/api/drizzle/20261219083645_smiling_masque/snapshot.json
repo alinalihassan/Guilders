@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1d56c453-f146-440a-9d50-b8820a689284",
+  "prevIds": [
+    "5546031c-532d-4f8f-a922-b304a75362c1"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "trade",
+        "image"
+      ],
+      "writes": [
+        "s|col|public.trade.image",
+        "n|col|public.trade.image",
+        "e|col|public.trade.image"
+      ],
+      "reads": [
+        "n|tbl|public.trade",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "transaction",
+        "image"
+      ],
+      "writes": [
+        "s|col|public.transaction.image",
+        "n|col|public.transaction.image",
+        "e|col|public.transaction.image"
+      ],
+      "reads": [
+        "n|tbl|public.transaction",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trade",
+        "name": "image",
+        "type": "varchar(1024)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "transaction",
+        "name": "image",
+        "type": "varchar(1024)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

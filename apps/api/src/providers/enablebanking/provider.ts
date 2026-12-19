@@ -1,12 +1,9 @@
-import { AccountSubtypeEnum, AccountTypeEnum } from "../../db/schema/enums";
 import { createDb } from "../../lib/db";
-import { parseProviderTimestamp } from "../../lib/provider-timestamp";
-import { getProviderCallbackBaseUrl } from "../callback-url";
 import { signState } from "../state";
 import type {
-  AccountParams,
   ConnectionParams,
   ConnectResult,
+  DeregisterUserOptions,
   DeregisterUserResult,
   IProvider,
   ProviderAccount,
@@ -15,200 +12,102 @@ import type {
   ProviderTransaction,
   RefreshConnectionResult,
   RegisterUserResult,
-  TransactionParams,
 } from "../types";
-import { EnableBankingClient } from "./client";
-import type { CashAccountType } from "./types";
-
-function getConfig(): { clientId: string; privateKey: string } | null {
-  const clientId = process.env.ENABLEBANKING_CLIENT_ID;
-  const privateKey = process.env.ENABLEBANKING_CLIENT_PRIVATE_KEY;
-  if (!clientId || !privateKey) return null;
-  return { clientId, privateKey };
-}
-
-function mapCashAccountType(type: CashAccountType): {
-  type: (typeof AccountTypeEnum)[keyof typeof AccountTypeEnum];
-  subtype: (typeof AccountSubtypeEnum)[keyof typeof AccountSubtypeEnum];
-} {
-  switch (type) {
-    case "LOAN":
-      return { type: AccountTypeEnum.liability, subtype: AccountSubtypeEnum.loan };
-    case "CARD":
-      return { type: AccountTypeEnum.liability, subtype: AccountSubtypeEnum.creditcard };
-    case "SVGS":
-      return { type: AccountTypeEnum.asset, subtype: AccountSubtypeEnum.depository };
-    default:
-      return { type: AccountTypeEnum.asset, subtype: AccountSubtypeEnum.depository };
-  }
-}
+import { EnableBankingError } from "./client";
+import { clientForUser, clientFromSecret, enableBankingRedirectUrl, NO_APP } from "./credentials";
+import { decodeBankId } from "./institutions";
 
 /**
- * The provider_institution_id encodes ASPSP name, country, and max consent validity
- * so we can reconstruct authorization params from just the institution record.
- *
- * Stored as plain JSON — no URL-encoding — to stay well within the varchar(255) column limit.
+ * European banks, through an app each person registers at Enable Banking for themselves. That is
+ * free and needs no contract, but only opens accounts its owner has linked to it.
  */
-function encodeInstitutionId(name: string, country: string, maxConsent: number): string {
-  return JSON.stringify({ name, country, maxConsent });
-}
-
-function decodeInstitutionId(id: string): {
-  name: string;
-  country: string;
-  maxConsentValidity: string;
-} | null {
-  let parsed: { name: string; country: string; maxConsent: number };
-  try {
-    parsed = JSON.parse(id) as { name: string; country: string; maxConsent: number };
-  } catch {
-    try {
-      parsed = JSON.parse(decodeURIComponent(id)) as {
-        name: string;
-        country: string;
-        maxConsent: number;
-      };
-    } catch {
-      return null;
-    }
-  }
-  const maxConsentSeconds = Number.parseInt(String(parsed.maxConsent), 10);
-  if (Number.isNaN(maxConsentSeconds)) return null;
-
-  const validUntil = new Date(Date.now() + maxConsentSeconds * 1000)
-    .toISOString()
-    .replace("Z", "+00:00");
-
-  return { name: parsed.name, country: parsed.country, maxConsentValidity: validUntil };
-}
-
 export class EnableBankingProvider implements IProvider {
   readonly name: ProviderName = "EnableBanking";
   readonly enabled = true;
 
-  private createClient(config: { clientId: string; privateKey: string }): EnableBankingClient {
-    return new EnableBankingClient(config.clientId, config.privateKey);
-  }
-
+  /** Saved when someone adds their key (see `connect.ts`). */
   async getInstitutions(): Promise<ProviderInstitution[]> {
-    const config = getConfig();
-    if (!config) return [];
-    const client = this.createClient(config);
-    const aspsps = await client.getASPSPs();
-
-    return aspsps.map((aspsp) => ({
-      name: aspsp.name,
-      logo_url: aspsp.logo,
-      provider_institution_id: encodeInstitutionId(
-        aspsp.name,
-        aspsp.country,
-        aspsp.maximum_consent_validity,
-      ),
-      enabled: !aspsp.beta,
-      country: aspsp.country,
-    }));
+    return [];
   }
 
   async registerUser(_userId: string): Promise<RegisterUserResult> {
-    return { success: true, data: { userId: _userId, userSecret: _userId } };
+    return { success: false, error: NO_APP };
   }
 
+  /** Gives the access back to the bank. Runs after the user is gone, hence the options. */
   async deregisterUser(
     userId: string,
-    options?: { userSecret?: string; connectionIds?: string[] },
+    options?: DeregisterUserOptions,
   ): Promise<DeregisterUserResult> {
-    const config = getConfig();
-    if (!config) return { success: false, error: "EnableBanking is not configured." };
-    const client = this.createClient(config);
-    const connectionIds = options?.connectionIds;
-
-    if (connectionIds && connectionIds.length > 0) {
-      for (const connectionId of connectionIds) {
-        try {
-          await client.deleteSession(connectionId);
-        } catch (error) {
-          console.error("[EnableBanking] Failed to delete session:", connectionId, error);
-        }
-      }
-      return { success: true };
-    }
-
     const db = createDb();
-    const providerRecord = await db.query.provider.findFirst({
-      where: { name: this.name },
-    });
-    if (!providerRecord) return { success: false, error: "Provider not found" };
+    let client;
+    try {
+      client = options?.userSecret
+        ? await clientFromSecret(options.userSecret)
+        : await clientForUser(db, userId);
+    } catch {
+      // Without a readable key nothing can be given back. The access ends by itself.
+    }
+    if (!client) return { success: true };
 
-    const providerConn = await db.query.providerConnection.findFirst({
-      where: { user_id: userId, provider_id: providerRecord.id },
-    });
-    if (!providerConn) return { success: true };
-
-    const institutionConnections = await db.query.institutionConnection.findMany({
-      where: { provider_connection_id: providerConn.id },
-    });
-
-    for (const conn of institutionConnections) {
-      if (conn.connection_id) {
-        try {
-          await client.deleteSession(conn.connection_id);
-        } catch (error) {
-          console.error("[EnableBanking] Failed to delete session:", conn.connection_id, error);
-        }
+    const sessions =
+      options?.connectionIds ??
+      (
+        await db.query.institutionConnection.findMany({
+          where: {
+            providerConnection: { user_id: userId, provider: { name: this.name } },
+          },
+        })
+      ).map((item) => item.connection_id);
+    for (const session of sessions) {
+      if (!session) continue;
+      try {
+        await client.deleteSession(session);
+      } catch (error) {
+        console.error("[EnableBanking] Failed to delete session", error);
       }
     }
-
     return { success: true };
   }
 
-  async connect(params: ConnectionParams): Promise<ConnectResult> {
-    const config = getConfig();
-    if (!config) return { success: false, error: "EnableBanking is not configured." };
-    const client = this.createClient(config);
+  async connect({ userId, institutionId }: ConnectionParams): Promise<ConnectResult> {
     const db = createDb();
+    const client = await clientForUser(db, userId);
+    if (!client) return { success: false, error: NO_APP };
 
-    try {
-      const inst = await db.query.institution.findFirst({
-        where: { id: params.institutionId },
-      });
-      if (!inst) return { success: false, error: "Institution not found" };
+    const record = await db.query.institution.findFirst({ where: { id: institutionId } });
+    const bank = record && decodeBankId(record.provider_institution_id);
+    if (!bank) return { success: false, error: "Bank not found" };
 
-      const decoded = decodeInstitutionId(inst.provider_institution_id);
-      if (!decoded) return { success: false, error: "Invalid institution ID format" };
-
-      const backendUrl = getProviderCallbackBaseUrl();
-      if (!backendUrl) return { success: false, error: "Provider callback URL is not configured." };
-
-      const secret = process.env.GUILDERS_SECRET;
-      if (!secret)
-        return {
-          success: false,
-          error: "Provider connections are not configured (GUILDERS_SECRET).",
-        };
-
-      const state = await signState(
-        { userId: params.userId, institutionId: params.institutionId },
-        secret,
-      );
-
-      const authorization = await client.createAuthorization({
-        validUntil: decoded.maxConsentValidity,
-        aspspName: decoded.name,
-        aspspCountry: decoded.country,
-        redirectUrl: `${backendUrl}/callback/providers/enablebanking`,
-        state,
-        userId: params.userId,
-      });
-
-      return {
-        success: true,
-        data: { redirectURI: authorization.url, type: "redirect" },
-      };
-    } catch (error) {
+    const redirectUrl = enableBankingRedirectUrl();
+    const secret = process.env.GUILDERS_SECRET;
+    if (!redirectUrl || !secret) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : "Unknown error",
+        error: "Bank connections need a public address and GUILDERS_SECRET on this server.",
       };
+    }
+
+    try {
+      const authorization = await client.createAuthorization({
+        validUntil: new Date(Date.now() + bank.maxConsent * 1000)
+          .toISOString()
+          .replace("Z", "+00:00"),
+        aspspName: bank.name,
+        aspspCountry: bank.country,
+        redirectUrl,
+        state: await signState({ userId, institutionId }, secret),
+        userId,
+      });
+      return { success: true, data: { redirectURI: authorization.url, type: "redirect" } };
+    } catch (error) {
+      if (error instanceof EnableBankingError && error.code === "REDIRECT_URI_NOT_ALLOWED") {
+        return {
+          success: false,
+          error: `Add ${redirectUrl} to the redirect URLs of your app at Enable Banking.`,
+        };
+      }
+      return { success: false, error: error instanceof Error ? error.message : "Unknown error" };
     }
   }
 
@@ -217,135 +116,22 @@ export class EnableBankingProvider implements IProvider {
   }
 
   async refreshConnection(connectionId: string): Promise<RefreshConnectionResult> {
-    const config = getConfig();
-    if (!config) return { success: false, error: "EnableBanking is not configured." };
-    const client = this.createClient(config);
-    const db = createDb();
-
-    try {
-      const instConn = await db.query.institutionConnection.findFirst({
-        where: { connection_id: connectionId },
-        with: { providerConnection: true, institution: true },
-      });
-      if (!instConn?.providerConnection || !instConn.institution) {
-        return { success: false, error: "Connection not found" };
-      }
-
-      const decoded = decodeInstitutionId(instConn.institution.provider_institution_id);
-      if (!decoded) return { success: false, error: "Invalid institution ID format" };
-
-      const backendUrl = getProviderCallbackBaseUrl();
-      if (!backendUrl) return { success: false, error: "Provider callback URL is not configured." };
-
-      const secret = process.env.GUILDERS_SECRET;
-      if (!secret)
-        return {
-          success: false,
-          error: "Provider connections are not configured (GUILDERS_SECRET).",
-        };
-
-      const state = await signState(
-        { userId: instConn.providerConnection.user_id, institutionId: instConn.institution_id },
-        secret,
-      );
-
-      const authorization = await client.createAuthorization({
-        validUntil: decoded.maxConsentValidity,
-        aspspName: decoded.name,
-        aspspCountry: decoded.country,
-        redirectUrl: `${backendUrl}/callback/providers/enablebanking`,
-        state,
-        userId: instConn.providerConnection.user_id,
-      });
-
-      return {
-        success: true,
-        data: { redirectURI: authorization.url, type: "redirect" },
-      };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : "Failed to refresh EnableBanking session",
-      };
-    }
+    const found = await createDb().query.institutionConnection.findFirst({
+      where: { connection_id: connectionId },
+      with: { providerConnection: true },
+    });
+    if (!found?.providerConnection) return { success: false, error: "Connection not found" };
+    return this.connect({
+      userId: found.providerConnection.user_id,
+      institutionId: found.institution_id,
+    });
   }
 
-  async getAccounts(params: AccountParams): Promise<ProviderAccount[]> {
-    const config = getConfig();
-    if (!config) return [];
-    const client = this.createClient(config);
-    const db = createDb();
-
-    const instConn = await db.query.institutionConnection.findFirst({
-      where: { id: params.connectionId },
-    });
-    if (!instConn?.connection_id) throw new Error("Connection not found");
-
-    const session = await client.getSession(instConn.connection_id);
-    if (!session?.accounts?.length) throw new Error("No accounts in session");
-
-    const institution = await db.query.institution.findFirst({
-      where: { id: instConn.institution_id },
-    });
-
-    const accounts: ProviderAccount[] = [];
-    for (const accountUid of session.accounts) {
-      const details = await client.getAccountDetails(accountUid);
-      const balances = await client.getAccountBalances(accountUid);
-      const balance = balances[0];
-      if (!balance) continue;
-
-      const mapped = mapCashAccountType(details.cash_account_type);
-
-      accounts.push({
-        user_id: params.userId,
-        name: details.details ?? details.name ?? "Bank Account",
-        type: mapped.type,
-        subtype: mapped.subtype,
-        value: balance.balance_amount.amount,
-        currency: details.currency,
-        institution_connection_id: params.connectionId,
-        provider_account_id: accountUid,
-        image: institution?.logo_url ?? null,
-      });
-    }
-
-    return accounts;
+  async getAccounts(): Promise<ProviderAccount[]> {
+    throw new Error("Enable Banking is read per connection, see sync.ts");
   }
 
-  async getTransactions(params: TransactionParams): Promise<ProviderTransaction[]> {
-    const config = getConfig();
-    if (!config) return [];
-    const client = this.createClient(config);
-    const db = createDb();
-
-    const accountRecord = await db.query.account.findFirst({
-      where: { provider_account_id: params.accountId },
-    });
-    if (!accountRecord) throw new Error("Account not found");
-
-    const transactions = await client.getAccountTransactions({
-      accountId: params.accountId,
-      fetchAll: true,
-    });
-
-    return transactions.map((t) => {
-      const description = t.remittance_information?.join(", ") ?? "";
-      return {
-        account_id: accountRecord.id,
-        amount: String(
-          Number(t.transaction_amount.amount) * (t.credit_debit_indicator === "DBIT" ? -1 : 1),
-        ),
-        currency: t.transaction_amount.currency,
-        timestamp:
-          parseProviderTimestamp(
-            t.booking_date ?? t.value_date ?? t.transaction_date ?? new Date().toISOString(),
-          ) ?? new Date(),
-        description,
-        provider_transaction_id: t.transaction_id ?? t.entry_reference ?? null,
-        merchant_name: t.remittance_information?.[0] ?? description,
-        provider_category: t.merchant_category_code ?? null,
-      };
-    });
+  async getTransactions(): Promise<ProviderTransaction[]> {
+    throw new Error("Enable Banking is read per connection, see sync.ts");
   }
 }

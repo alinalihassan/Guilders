@@ -1,192 +1,473 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Plus, Search } from "lucide-react";
-import { useRef, useState } from "react";
-
-import { PeriodSelector } from "@/components/dashboard/period-selector";
 import {
-  KindSelector,
-  type TransactionKindFilter,
-} from "@/components/dashboard/transactions/kind-selector";
-import { TransactionStats } from "@/components/dashboard/transactions/transaction-stats";
-import { TransactionsEmptyPlaceholder } from "@/components/dashboard/transactions/transactions-placeholder";
-import { TransactionsVirtualList } from "@/components/dashboard/transactions/transactions-virtual-list";
+  ChevronDown,
+  Download,
+  FileUp,
+  Plus,
+  ReceiptText,
+  Search,
+  Sparkles,
+  Tag,
+  X,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { z } from "zod";
+
+import { CategoryPicker } from "@/components/common/category-picker";
+import { DateRangePicker } from "@/components/common/date-range-picker";
+import { EmptyState, ErrorState } from "@/components/common/empty-state";
+import { Money } from "@/components/common/money";
+import { PageHeader } from "@/components/common/page-header";
+import { MonthStrip } from "@/components/transactions/month-strip";
+import { SelectionBar } from "@/components/transactions/selection-bar";
+import {
+  TransactionList,
+  TransactionListSkeleton,
+} from "@/components/transactions/transaction-list";
+import { useTransactionSelection } from "@/components/transactions/use-selection";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useDialog } from "@/hooks/useDialog";
-import { isDateOnlyTimestamp } from "@/lib/format-time";
+import { toastApiError } from "@/lib/api";
+import { saveFile, toCsv } from "@/lib/csv-export";
+import { today } from "@/lib/date-range";
 import { useAccounts } from "@/lib/queries/useAccounts";
-import { type Period, periodToDateRange } from "@/lib/queries/useBalanceHistory";
 import { useCategories } from "@/lib/queries/useCategories";
+import { useReviewCount } from "@/lib/queries/useInsights";
 import { useMerchants } from "@/lib/queries/useMerchants";
-import { useRates } from "@/lib/queries/useRates";
-import { useTransactions } from "@/lib/queries/useTransactions";
-import { useUser } from "@/lib/queries/useUser";
-import { buildCategoryLookup } from "@/lib/utils/category-tree";
-import { convertToUserCurrency } from "@/lib/utils/financial";
+import {
+  fetchAllTransactions,
+  NO_CATEGORY,
+  useTransactionFeed,
+} from "@/lib/queries/useTransactions";
+import { cn } from "@/lib/utils";
 
-function toFiniteNumber(value: unknown): number {
-  const numberValue = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(numberValue) ? numberValue : 0;
-}
-
-function transactionDateKey(timestamp: string | Date): string {
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return "";
-  if (isDateOnlyTimestamp(date)) return date.toISOString().split("T")[0] ?? "";
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function isInPeriod(timestamp: string | Date, period: Period): boolean {
-  const range = periodToDateRange(period);
-  if (!range.from) return true;
-  const key = transactionDateKey(timestamp);
-  if (!key) return false;
-  if (key < range.from) return false;
-  if (range.to && key > range.to) return false;
-  return true;
-}
-
-function matchesKind(amount: number, kind: TransactionKindFilter): boolean {
-  if (kind === "income") return amount > 0;
-  if (kind === "expense") return amount < 0;
-  return true;
-}
+const searchSchema = z.object({
+  q: z.string().optional().catch(undefined),
+  from: z.iso.date().optional().catch(undefined),
+  to: z.iso.date().optional().catch(undefined),
+  account: z.number().optional().catch(undefined),
+  category: z.number().optional().catch(undefined),
+  merchant: z.number().optional().catch(undefined),
+  type: z.enum(["spending", "income", "transfer", "refund"]).optional().catch(undefined),
+  review: z.boolean().optional().catch(undefined),
+});
+type Filters = z.infer<typeof searchSchema>;
 
 export const Route = createFileRoute("/(pages)/(protected)/transactions/")({
+  head: () => ({ meta: [{ title: "Transactions · Guilders" }] }),
+  validateSearch: searchSchema,
   component: TransactionsPage,
 });
 
 function TransactionsPage() {
-  const { data: transactions, isLoading } = useTransactions();
+  const filters = Route.useSearch();
+  // Finding none of these is good news, as long as nothing else narrows the list.
+  const looksForUnsorted =
+    filters.review ||
+    (filters.category === NO_CATEGORY &&
+      Object.entries(filters).every(([name, value]) => name === "category" || value == null));
+  const navigate = Route.useNavigate();
+  const {
+    data: feed,
+    isLoading,
+    isPlaceholderData,
+    isError,
+    refetch,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useTransactionFeed(filters);
+  const { data: reviewCount = 0 } = useReviewCount();
+  const { open: openAddTransaction } = useDialog("addTransaction");
+  const { open: openImport } = useDialog("import");
+  const data = feed?.pages[0];
+  const items = feed?.pages.flatMap((page) => page.items) ?? [];
+  const selection = useTransactionSelection(items, data?.total ?? 0, filters);
+
+  const setFilters = (next: Partial<Filters>) => {
+    navigate({ search: (current) => ({ ...current, ...next }), replace: true });
+  };
+  const isFiltered = Object.values(filters).some((value) => value != null && value !== "");
+  const isEmptyLedger = !isFiltered && data?.total === 0;
+
+  return (
+    <>
+      <PageHeader title="Transactions">
+        <Button variant="outline" size="sm" onClick={() => openImport({})}>
+          <FileUp />
+          Import
+        </Button>
+        <Button size="sm" className="max-md:hidden" onClick={() => openAddTransaction({})}>
+          <Plus />
+          Add transaction
+        </Button>
+      </PageHeader>
+
+      {isEmptyLedger ? (
+        <EmptyState
+          icon={ReceiptText}
+          title="No transactions yet"
+          description="Import a statement from your bank and Guilders sorts it into categories, or add one by hand."
+        >
+          <Button onClick={() => openImport({})}>Import a statement</Button>
+          <Button variant="outline" onClick={() => openAddTransaction({})}>
+            Add one by hand
+          </Button>
+        </EmptyState>
+      ) : (
+        <>
+          <FilterBar
+            filters={filters}
+            onChange={setFilters}
+            onClear={() => navigate({ search: {}, replace: true })}
+            reviewCount={reviewCount}
+          />
+
+          {(filters.category != null || filters.merchant != null) && (
+            <MonthStrip filters={filters} onSelect={setFilters} />
+          )}
+
+          <div className="text-muted-foreground flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-b py-3 text-sm">
+            <Checkbox
+              aria-label="Select all"
+              className="max-md:hidden"
+              disabled={!items.length}
+              checked={
+                selection.size === 0 ? false : selection.coversLoaded ? true : "indeterminate"
+              }
+              onCheckedChange={() =>
+                selection.coversLoaded ? selection.clear() : selection.selectAll()
+              }
+            />
+            {data && (
+              <>
+                <span>
+                  {data.total.toLocaleString()} {data.total === 1 ? "transaction" : "transactions"}
+                </span>
+                {data.spending !== 0 && (
+                  <span>
+                    <Money
+                      value={data.spending}
+                      currency={data.currency}
+                      className="text-foreground font-medium"
+                    />{" "}
+                    spent
+                  </span>
+                )}
+                {data.income > 0 && (
+                  <span>
+                    <Money
+                      value={data.income}
+                      currency={data.currency}
+                      className="text-foreground font-medium"
+                    />{" "}
+                    came in
+                  </span>
+                )}
+                {data.total > 0 && <DownloadButton filters={filters} />}
+              </>
+            )}
+          </div>
+
+          <div
+            className={cn("pt-4 transition-opacity", isPlaceholderData && "opacity-60")}
+            aria-busy={isPlaceholderData}
+          >
+            {isLoading ? (
+              <TransactionListSkeleton rows={12} />
+            ) : isError ? (
+              <ErrorState what="your transactions" onRetry={refetch} />
+            ) : items.length === 0 ? (
+              looksForUnsorted ? (
+                <EmptyState
+                  icon={Sparkles}
+                  title="All sorted"
+                  description="Every transaction has a category. New ones that need a look will show up here."
+                >
+                  <Button
+                    variant="outline"
+                    onClick={() => setFilters({ review: undefined, category: undefined })}
+                  >
+                    See all transactions
+                  </Button>
+                </EmptyState>
+              ) : (
+                <EmptyState
+                  icon={Search}
+                  title="Nothing matches"
+                  description="Try a longer period or fewer filters."
+                >
+                  <Button variant="outline" onClick={() => navigate({ search: {} })}>
+                    Clear filters
+                  </Button>
+                </EmptyState>
+              )
+            ) : (
+              <>
+                <TransactionList
+                  items={items}
+                  showAccount={!filters.account}
+                  hasMore={hasNextPage}
+                  selection={selection}
+                />
+                {hasNextPage && (
+                  <LoadMore
+                    key={items.length}
+                    loading={isFetchingNextPage}
+                    onVisible={() => void fetchNextPage()}
+                  />
+                )}
+              </>
+            )}
+          </div>
+        </>
+      )}
+
+      {selection.size > 0 && data && <SelectionBar selection={selection} totals={data} />}
+    </>
+  );
+}
+
+/** Saves what the filters show as a spreadsheet. */
+function DownloadButton({ filters }: { filters: Filters }) {
+  const { data: accounts } = useAccounts();
+  const { data: categories } = useCategories();
+  const [isBusy, setBusy] = useState(false);
+
+  const download = async () => {
+    setBusy(true);
+    try {
+      const transactions = await fetchAllTransactions(filters);
+      saveFile(
+        `guilders-transactions-${today()}.csv`,
+        toCsv(transactions, {
+          account: (id) => accounts?.find((item) => item.id === id)?.name,
+          category: (id) => categories?.find((item) => item.id === id)?.name,
+        }),
+      );
+    } catch (error) {
+      toastApiError("Couldn't download your transactions", error);
+    }
+    setBusy(false);
+  };
+
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="text-muted-foreground -my-1.5 -mr-3 ml-auto h-8"
+      aria-label="Download these transactions as CSV"
+      disabled={isBusy || !accounts || !categories}
+      onClick={() => void download()}
+    >
+      <Download />
+      <span className="max-sm:hidden">{isBusy ? "Downloading" : "Download"}</span>
+    </Button>
+  );
+}
+
+/** Fetches the next rows a little before the end of the list comes into view. */
+function LoadMore({ loading, onVisible }: { loading: boolean; onVisible: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const load = useRef(onVisible);
+  useEffect(() => {
+    load.current = onVisible;
+  });
+  useEffect(() => {
+    // Looks again after every load, also one that was cut short by a change.
+    if (loading || !ref.current) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => entry?.isIntersecting && load.current(),
+      { rootMargin: "900px" },
+    );
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [loading]);
+  return (
+    <div ref={ref} className="min-h-24 pt-3" aria-busy={loading}>
+      <TransactionListSkeleton rows={3} />
+    </div>
+  );
+}
+
+const ALL = "all";
+
+/** Searches shortly after typing stops, and follows along when the filter is cleared elsewhere. */
+function SearchBox({ value, onSearch }: { value: string; onSearch: (text: string) => void }) {
+  // Only holds what is being typed. Once focus leaves, the box shows the search in the URL again,
+  // so the two can't drift apart.
+  const [draft, setDraft] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const commit = (text: string) => {
+    clearTimeout(timer.current);
+    if (text.trim() !== value) onSearch(text.trim());
+  };
+
+  return (
+    <div className="relative w-full sm:w-64">
+      <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+      <Input
+        type="search"
+        value={draft ?? value}
+        onChange={(event) => {
+          const next = event.target.value;
+          setDraft(next);
+          clearTimeout(timer.current);
+          timer.current = setTimeout(() => onSearch(next.trim()), 250);
+        }}
+        onBlur={() => {
+          if (draft === null) return;
+          commit(draft);
+          setDraft(null);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && draft !== null) commit(draft);
+        }}
+        placeholder="Name, note or amount"
+        aria-label="Search transactions"
+        data-search
+        className="h-9 pl-9"
+      />
+    </div>
+  );
+}
+
+function FilterBar({
+  filters,
+  onChange,
+  onClear,
+  reviewCount,
+}: {
+  filters: Filters;
+  onChange: (next: Partial<Filters>) => void;
+  onClear: () => void;
+  reviewCount: number;
+}) {
   const { data: accounts } = useAccounts();
   const { data: categories } = useCategories();
   const { data: merchants } = useMerchants();
-  const { data: rates } = useRates();
-  const { data: user, isLoading: isLoadingUser } = useUser();
-  const { open: openAddTransaction } = useDialog("addTransaction");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [period, setPeriod] = useState<Period>("1M");
-  const [kind, setKind] = useState<TransactionKindFilter>("all");
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const userCurrency = user?.currency ?? "EUR";
-
-  const categoryLookup = buildCategoryLookup(categories ?? []);
-  const merchantsById = new Map(merchants?.map((merchant) => [merchant.id, merchant]) ?? []);
-  const merchantLookup = new Map(
-    merchants?.map((merchant) => [merchant.id, merchant.name ?? ""] as const) ?? [],
-  );
-  const accountsById = new Map(accounts?.map((account) => [account.id, account.name]) ?? []);
-
-  const periodTransactions = (transactions ?? []).filter((transaction) =>
-    isInPeriod(transaction.timestamp, period),
-  );
-  const scopedTransactions = periodTransactions.filter((transaction) =>
-    matchesKind(toFiniteNumber(transaction.amount), kind),
-  );
-
-  const totalIncome = periodTransactions.reduce((sum, transaction) => {
-    const amount = toFiniteNumber(transaction.amount);
-    if (amount <= 0) return sum;
-    const converted = convertToUserCurrency(amount, transaction.currency, rates, userCurrency);
-    return sum + (Number.isFinite(converted) ? converted : 0);
-  }, 0);
-
-  const totalExpenses = periodTransactions.reduce((sum, transaction) => {
-    const amount = toFiniteNumber(transaction.amount);
-    if (amount >= 0) return sum;
-    const converted = convertToUserCurrency(amount, transaction.currency, rates, userCurrency);
-    return sum + Math.abs(Number.isFinite(converted) ? converted : 0);
-  }, 0);
-
-  const searchLower = searchQuery.toLowerCase();
-  const visibleTransactions = scopedTransactions.filter((transaction) => {
-    if (!searchLower) return true;
-    const categoryName =
-      (transaction.category_id != null
-        ? categoryLookup.get(transaction.category_id)?.name
-        : undefined) ?? "";
-    const merchantLabel =
-      (transaction.merchant_id != null ? merchantLookup.get(transaction.merchant_id) : undefined) ??
-      "";
-    const accountName =
-      transaction.account_id != null ? (accountsById.get(transaction.account_id) ?? "") : "";
-    return (
-      transaction.description?.toLowerCase().includes(searchLower) ||
-      categoryName.toLowerCase().includes(searchLower) ||
-      merchantLabel.toLowerCase().includes(searchLower) ||
-      accountName.toLowerCase().includes(searchLower) ||
-      toFiniteNumber(transaction.amount).toString().includes(searchLower) ||
-      transaction.currency.toLowerCase().includes(searchLower)
-    );
-  });
+  const active = Object.values({ ...filters, to: undefined }).filter(
+    (value) => value != null && value !== "" && value !== false,
+  ).length;
+  // The ones worth choosing from, and the one chosen if that is inside another account.
+  const choices =
+    accounts?.filter((account) => account.parent == null || account.id === filters.account) ?? [];
+  const isGone = !!accounts && !choices.some((account) => account.id === filters.account);
+  const category = categories?.find((item) => item.id === filters.category);
+  const merchant = merchants?.find((item) => item.id === filters.merchant);
 
   return (
-    <div className="space-y-6 py-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-medium tracking-tight">Transactions</h1>
-        <Button onClick={() => openAddTransaction({})} size="sm">
-          <Plus className="h-4 w-4" />
-          Add Transaction
-        </Button>
-      </div>
-
-      <TransactionStats
-        count={periodTransactions.length}
-        income={totalIncome}
-        expenses={totalExpenses}
-        currency={userCurrency}
-        isLoading={isLoading || isLoadingUser}
-      />
-
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div
-          className="bg-muted/70 flex w-full items-center rounded-full px-3 py-1.5 md:max-w-xs"
-          onClick={() => searchInputRef.current?.focus()}
-        >
-          <Search className="text-muted-foreground h-3.5 w-3.5 shrink-0" />
-          <input
-            ref={searchInputRef}
-            type="search"
-            placeholder="Search"
-            className="placeholder:text-muted-foreground ml-2 w-full bg-transparent text-sm outline-none"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <KindSelector value={kind} onChange={setKind} />
-          <PeriodSelector value={period} onChange={setPeriod} />
-        </div>
-      </div>
-
-      {isLoading ? (
-        <div className="flex flex-col gap-2">
-          {[...Array(6)].map((_, index) => (
-            <Skeleton key={index} className="h-12 w-full" />
-          ))}
-        </div>
-      ) : visibleTransactions.length === 0 ? (
-        searchQuery || kind !== "all" ? (
-          <p className="text-muted-foreground py-8 text-center text-sm">
-            No transactions match these filters
-          </p>
-        ) : (
-          <TransactionsEmptyPlaceholder />
-        )
-      ) : (
-        <TransactionsVirtualList
-          scroll="page"
-          variant="ledger"
-          transactions={visibleTransactions.toSorted(
-            (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
-          )}
-          merchantsById={merchantsById}
-          accountsById={accountsById}
+    <div className="flex flex-wrap items-center gap-2">
+      <SearchBox value={filters.q ?? ""} onSearch={(q) => onChange({ q: q || undefined })} />
+      {/* One row to swipe through on a phone, part of the same row everywhere else. */}
+      <div className="flex gap-2 max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:[scrollbar-width:none] max-sm:overflow-x-auto max-sm:px-4 max-sm:py-0.5 sm:contents [&>*]:shrink-0">
+        <DateRangePicker
+          allowAll
+          value={{ from: filters.from, to: filters.to }}
+          onChange={({ from, to }) => onChange({ from, to })}
         />
-      )}
+        <CategoryPicker
+          allLabel="All categories"
+          value={filters.category}
+          onSelect={(next) => onChange({ category: next?.id })}
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            className={cn(filters.category != null && "border-primary")}
+          >
+            <Tag className="text-muted-foreground" />
+            {category?.name ??
+              (filters.category === NO_CATEGORY ? "No category" : "All categories")}
+            <ChevronDown className="text-muted-foreground" />
+          </Button>
+        </CategoryPicker>
+        <Select
+          value={filters.type ?? ALL}
+          onValueChange={(value) =>
+            onChange({ type: value === ALL ? undefined : (value as Filters["type"]) })
+          }
+        >
+          <SelectTrigger
+            aria-label="Type"
+            className={cn("h-9 w-auto gap-2 font-medium", filters.type && "border-primary")}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All types</SelectItem>
+            <SelectItem value="spending">Spending</SelectItem>
+            <SelectItem value="income">Income</SelectItem>
+            <SelectItem value="refund">Money back</SelectItem>
+            <SelectItem value="transfer">Transfers</SelectItem>
+          </SelectContent>
+        </Select>
+        {(choices.length > 1 || filters.account) && (
+          <Select
+            value={!filters.account ? ALL : isGone ? "" : String(filters.account)}
+            onValueChange={(value) =>
+              onChange({ account: value === ALL ? undefined : Number(value) })
+            }
+          >
+            <SelectTrigger
+              aria-label="Account"
+              className={cn(
+                "h-9 w-auto max-w-44 gap-2 font-medium",
+                filters.account && "border-primary",
+              )}
+            >
+              <SelectValue placeholder="Deleted account" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All accounts</SelectItem>
+              {choices.map((account) => (
+                <SelectItem key={account.id} value={String(account.id)}>
+                  {account.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        {merchant && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="border-primary"
+            aria-label={`Stop filtering by ${merchant.name}`}
+            onClick={() => onChange({ merchant: undefined })}
+          >
+            {merchant.name}
+            <X className="text-muted-foreground" />
+          </Button>
+        )}
+        {(reviewCount > 0 || filters.review) && (
+          <Button
+            variant={filters.review ? "default" : "outline"}
+            size="sm"
+            aria-pressed={!!filters.review}
+            onClick={() => onChange({ review: filters.review ? undefined : true })}
+          >
+            To review
+            <span className="tabular-nums opacity-70">{reviewCount}</span>
+          </Button>
+        )}
+        {active > 1 && (
+          <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onClear}>
+            Clear
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

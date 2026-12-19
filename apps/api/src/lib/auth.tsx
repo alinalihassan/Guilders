@@ -18,6 +18,7 @@ import * as authSchema from "../db/schema/auth";
 import { seedDefaultCategoriesForUser } from "./categories";
 import { createDb, type Database } from "./db";
 import { sendEmail } from "./email";
+import { sharedDomain } from "./site";
 import { enqueueUserDeleteCleanupJobs } from "./user-delete-cleanup";
 
 /**
@@ -59,18 +60,11 @@ export function getAuthIssuer() {
   return `${process.env.BACKEND_URL}/api/auth`;
 }
 
-/** Cookie / WebAuthn rpID host. Apex `guilders.app` stays as-is; subdomains use the registrable domain. */
-function cookieRootDomain(hostname: string): string {
-  if (hostname === "localhost" || hostname.endsWith(".localhost")) return hostname;
-  const parts = hostname.split(".");
-  return parts.length > 2 ? parts.slice(-2).join(".") : hostname;
-}
-
 export function createAuth(db?: Database) {
   const authDb = db ?? createDb();
   const baseUrl = process.env.BACKEND_URL;
   const mcpResource = `${baseUrl}/mcp`;
-  const rootDomain = cookieRootDomain(new URL(baseUrl).hostname);
+  const cookieDomain = sharedDomain(baseUrl, process.env.DASHBOARD_URL);
   const stripeAuth = stripePlugin();
 
   return betterAuth({
@@ -82,10 +76,9 @@ export function createAuth(db?: Database) {
     appName: "Guilders",
     secret: process.env.BETTER_AUTH_SECRET,
     advanced: {
-      crossSubDomainCookies: {
-        enabled: true,
-        domain: rootDomain,
-      },
+      ...(cookieDomain && {
+        crossSubDomainCookies: { enabled: true, domain: cookieDomain },
+      }),
       backgroundTasks: {
         handler: (task: Promise<unknown>) => {
           waitUntil(task);
@@ -189,7 +182,8 @@ export function createAuth(db?: Database) {
       twoFactor(),
       jwt(),
       passkey({
-        rpID: rootDomain,
+        // A passkey works on the page it was made on, which is the dashboard.
+        rpID: cookieDomain ?? new URL(process.env.DASHBOARD_URL).hostname,
         rpName: "Guilders",
       }),
       bearer(),

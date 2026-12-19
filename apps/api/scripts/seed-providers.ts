@@ -26,6 +26,11 @@ const providers = [
     name: "LunchFlow",
     logo_url: `${BACKEND_URL}/static/provider_logo/lunchflow.svg`,
   },
+  {
+    id: 5,
+    name: "Trading212",
+    logo_url: "https://www.google.com/s2/favicons?sz=128&domain=trading212.com",
+  },
 ];
 
 export async function seedProviders() {

@@ -22,7 +22,8 @@ function isNeonConnectionString(url: string): boolean {
 }
 
 function neonDbWithRelations(url: string) {
-  neonConfig.webSocketConstructor ??= WebSocket;
+  neonConfig.webSocketConstructor ??=
+    WebSocket as unknown as typeof neonConfig.webSocketConstructor;
   return drizzleNeon({ client: new Pool({ connectionString: url }), relations });
 }
 

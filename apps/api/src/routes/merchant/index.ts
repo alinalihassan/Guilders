@@ -1,12 +1,14 @@
 import { env } from "cloudflare:workers";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, getColumns, inArray, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import { document } from "../../db/schema/documents";
 import type { DocumentEntityTypeEnum } from "../../db/schema/enums";
 import { merchant, selectMerchantSchema } from "../../db/schema/merchants";
+import { transaction } from "../../db/schema/transactions";
 import { cleanupEntityDocuments } from "../../lib/cleanup-documents";
+import { mergeMerchants } from "../../lib/enrichment/tidy-merchants";
 import { documented, idParamSchema, jsonError, successSchema, validate } from "../../lib/http";
 import { requireAuth, type AuthEnv } from "../../middleware/auth";
 import { errorSchema } from "../../utils/error";
@@ -20,15 +22,24 @@ export const merchantRoutes = new Hono<AuthEnv>()
       tags: ["Merchants"],
       summary: "Get merchants",
       description: "Retrieve all merchants for the authenticated user.",
-      responses: { 200: z.array(selectMerchantSchema) },
+      responses: {
+        200: z.array(
+          selectMerchantSchema.extend({
+            payments: z.number().describe("Transactions at this merchant"),
+          }),
+        ),
+      },
     }),
     async (c) => {
       const user = c.get("user");
       const db = c.get("db");
-      const merchants = await db.query.merchant.findMany({
-        where: { user_id: user.id },
-        orderBy: (m) => asc(m.name),
-      });
+      const merchants = await db
+        .select({ ...getColumns(merchant), payments: count(transaction.id) })
+        .from(merchant)
+        .leftJoin(transaction, eq(transaction.merchant_id, merchant.id))
+        .where(eq(merchant.user_id, user.id))
+        .groupBy(merchant.id)
+        .orderBy(asc(merchant.name));
       return c.json(merchants, 200);
     },
   )
@@ -86,7 +97,8 @@ export const merchantRoutes = new Hono<AuthEnv>()
     documented({
       tags: ["Merchants"],
       summary: "Update merchant",
-      description: "Update a merchant for the authenticated user",
+      description:
+        "Update a merchant for the authenticated user. Giving it the name of another merchant puts the two together, and returns that one.",
       responses: {
         200: selectMerchantSchema,
         400: errorSchema,
@@ -116,6 +128,23 @@ export const merchantRoutes = new Hono<AuthEnv>()
       const normalizedName = body.name.trim();
       if (!normalizedName) {
         return jsonError(c, 400, "Merchant name is required");
+      }
+
+      const [same] = await db
+        .select()
+        .from(merchant)
+        .where(
+          and(
+            eq(merchant.user_id, user.id),
+            ne(merchant.id, id),
+            eq(sql`lower(${merchant.name})`, normalizedName.toLowerCase()),
+          ),
+        )
+        .limit(1);
+      if (same) {
+        await cleanupEntityDocuments(db, user.id, "merchant", id);
+        await mergeMerchants(db, user.id, id, same.id, { reviewed: true });
+        return c.json(same, 200);
       }
 
       const newLogoUrl = body.logo_url;

@@ -1,103 +1,132 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { Plus, XCircle } from "lucide-react";
+import type { Account } from "@guilders/api/types";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Landmark, Plus } from "lucide-react";
 
-import { AccountsCard } from "@/components/dashboard/accounts/account-card";
-import { AccountsEmptyPlaceholder } from "@/components/dashboard/accounts/accounts-placeholder";
-import { CompactBalanceCard } from "@/components/dashboard/compact-balance-card";
+import { AccountIcon } from "@/components/accounts/account-icon";
+import { Sparkline } from "@/components/charts/line-chart";
+import { EmptyState, ErrorState } from "@/components/common/empty-state";
+import { Money } from "@/components/common/money";
+import { PageHeader } from "@/components/common/page-header";
+import { Panel } from "@/components/common/panel";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDialog } from "@/hooks/useDialog";
+import { groupAccounts } from "@/lib/account-groups";
+import { accountSource } from "@/lib/account-types";
 import { useAccounts } from "@/lib/queries/useAccounts";
+import { useBalanceHistory } from "@/lib/queries/useBalanceHistory";
+import { useRates } from "@/lib/queries/useRates";
+import { useUser } from "@/lib/queries/useUser";
+import { plural } from "@/lib/utils";
 
 export const Route = createFileRoute("/(pages)/(protected)/accounts/")({
+  head: () => ({ meta: [{ title: "Accounts · Guilders" }] }),
   component: AccountsPage,
 });
 
 function AccountsPage() {
-  const { data: accounts, isLoading, error } = useAccounts();
+  const { data: accounts, isLoading, isError, refetch } = useAccounts();
+  const { data: rates } = useRates();
+  const { data: user } = useUser();
   const { open: openAddAccount } = useDialog("addAccount");
-
-  const topLevelAccounts =
-    accounts?.filter((account) => (account as { parent?: number | null }).parent == null) ?? [];
-  const assetAccounts = topLevelAccounts.filter((account) => account.type === "asset");
-  const liabilities = topLevelAccounts.filter((account) => account.type === "liability");
+  const currency = user?.currency ?? "EUR";
+  const groups = groupAccounts(accounts, rates, currency);
+  const owned = groups.reduce((sum, group) => sum + Math.max(group.total, 0), 0);
+  const owed = groups.reduce((sum, group) => sum - Math.min(group.total, 0), 0);
 
   return (
-    <div className="py-4">
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-xl font-medium tracking-tight">Accounts</h1>
-        <Button onClick={() => openAddAccount()} size="sm">
-          <Plus className="h-4 w-4" />
-          Add Account
+    <>
+      <PageHeader
+        title="Accounts"
+        description={
+          groups.length > 0 && (
+            <>
+              You own <Money value={owned} currency={currency} cents="auto" />
+              {owed > 0 && (
+                <>
+                  {" "}
+                  and owe <Money value={owed} currency={currency} cents="auto" />
+                </>
+              )}
+              .
+            </>
+          )
+        }
+      >
+        <Button size="sm" onClick={() => openAddAccount()}>
+          <Plus />
+          Add account
         </Button>
-      </div>
-
-      {isLoading ? (
-        <div className="grid gap-6">
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            {Array.from({ length: 2 }).map((_, i) => (
-              <Card key={i} className="shadow-none">
-                <CardContent className="flex flex-col gap-5 p-6">
-                  <Skeleton className="h-3 w-16" />
-                  <Skeleton className="h-10 w-40" />
-                  <Skeleton className="h-6 w-28 rounded-full" />
-                  <Skeleton className="h-[160px] w-full rounded-xl" />
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            {Array.from({ length: 2 }).map((_, i) => (
-              <Card key={i} className="flex flex-col shadow-none">
-                <CardContent className="flex flex-col gap-5 p-6">
-                  <Skeleton className="h-3 w-20" />
-                  {Array.from({ length: 5 }).map((_row, j) => (
-                    <Skeleton key={j} className="h-9 w-full" />
-                  ))}
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+      </PageHeader>
+      {isError ? (
+        <ErrorState what="your accounts" onRetry={refetch} />
+      ) : isLoading ? (
+        <div className="grid grid-cols-1 gap-5">
+          <Skeleton className="h-40 rounded-xl" />
+          <Skeleton className="h-40 rounded-xl" />
         </div>
-      ) : error ? (
-        <Card className="p-6 shadow-none">
-          <div className="flex flex-col items-center justify-center gap-4 text-center">
-            <div className="bg-destructive/10 rounded-full p-3">
-              <XCircle className="text-destructive h-6 w-6" />
-            </div>
-            <div className="space-y-2">
-              <h4 className="font-medium">Failed to load accounts</h4>
-              <p className="text-muted-foreground text-sm">
-                There was an error loading your accounts. Please try again later.
-              </p>
-            </div>
-          </div>
-        </Card>
-      ) : !accounts || accounts.length === 0 ? (
-        <AccountsEmptyPlaceholder />
+      ) : groups.length === 0 ? (
+        <EmptyState
+          icon={Landmark}
+          title="No accounts yet"
+          description="Add what you own and what you owe: bank accounts, investments, a house, a car, a loan."
+        >
+          <Button onClick={() => openAddAccount()}>Add account</Button>
+        </EmptyState>
       ) : (
-        <div className="grid gap-6">
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            <CompactBalanceCard title="Assets" accounts={assetAccounts} />
-            <CompactBalanceCard title="Liabilities" accounts={liabilities} invertColors />
-          </div>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            <AccountsCard
-              className="min-h-[420px]"
-              title="Assets"
-              accounts={assetAccounts}
-              menuComponent={<></>}
-            />
-            <AccountsCard
-              className="min-h-[420px]"
-              title="Liabilities"
-              accounts={liabilities}
-              menuComponent={<></>}
-            />
-          </div>
+        <div className="grid grid-cols-1 gap-5">
+          {groups.map((group) => (
+            <Panel
+              key={group.key}
+              title={group.label}
+              action={<Money value={group.total} currency={currency} className="font-semibold" />}
+            >
+              <ul className="-my-1">
+                {group.accounts.map((account) => (
+                  <AccountRow key={account.id} account={account} />
+                ))}
+              </ul>
+            </Panel>
+          ))}
         </div>
       )}
-    </div>
+    </>
+  );
+}
+
+function AccountRow({ account }: { account: Account }) {
+  const { data: history } = useBalanceHistory(account.id, "3M");
+  const holdings = account.children?.length ?? 0;
+  return (
+    <li>
+      <Link
+        to="/accounts/$id"
+        params={{ id: String(account.id) }}
+        className="hover:bg-muted focus-visible:ring-ring -mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 outline-none focus-visible:ring-2"
+      >
+        <AccountIcon account={account} className="size-9" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">{account.name}</span>
+          <span className="text-muted-foreground block truncate text-xs">
+            {[
+              accountSource(account),
+              holdings > 0 && plural(holdings, "holding"),
+              account.institutionConnection?.broken && "Not syncing",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        </span>
+        <Sparkline
+          values={(history ?? []).map((item) => Number(item.balance))}
+          className="hidden h-6 w-28 sm:block"
+        />
+        <Money
+          value={account.value}
+          currency={account.currency}
+          className="w-28 text-right text-sm font-medium"
+        />
+      </Link>
+    </li>
   );
 }

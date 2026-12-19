@@ -1,134 +1,69 @@
-import { eq } from "drizzle-orm";
-
-import { institutionConnection } from "../db/schema/institution-connections";
-import { providerConnection } from "../db/schema/provider-connections";
+import { saveInstitutionConnection } from "../lib/connections";
 import { createDb } from "../lib/db";
-import { EnableBankingClient } from "../providers/enablebanking/client";
+import { clientFromSecret } from "../providers/enablebanking/credentials";
 import { verifyState } from "../providers/state";
 import type { EnableBankingWebhookEvent } from "../queues/types";
-import { errorResponse, successResponse } from "./template";
 
+type Outcome = "connected" | "cancelled" | "failed" | "no-accounts";
+
+/** Back to the app, which says how it went. */
+function backToDashboard(outcome: Outcome): Response {
+  const url = new URL("/settings/connections", process.env.DASHBOARD_URL);
+  url.searchParams.set("bank", outcome);
+  return Response.redirect(url.toString(), 302);
+}
+
+/** Someone comes back here from their bank after allowing, or refusing, access. */
 export async function handleEnableBankingCallback(
-  request: Request,
+  _request: Request,
   env: Env,
   url: URL,
 ): Promise<Response> {
-  const code = url.searchParams.get("code");
-  const stateParam = url.searchParams.get("state");
   const error = url.searchParams.get("error");
-
   if (error) {
-    console.error(
-      "[EnableBanking callback] Authorization error:",
-      error,
-      url.searchParams.get("error_description"),
-    );
-    return errorResponse("Bank authorization was cancelled or failed. Please try again.");
+    console.warn("[EnableBanking callback] refused", error);
+    return backToDashboard(error === "access_denied" ? "cancelled" : "failed");
   }
 
-  if (!code || !stateParam) {
-    console.error("[EnableBanking callback] Missing code or state");
-    return errorResponse("Missing required parameters. Please try again.");
-  }
-
+  const code = url.searchParams.get("code");
   const secret = process.env.GUILDERS_SECRET;
-  if (!secret) {
-    console.error("[EnableBanking callback] Missing GUILDERS_SECRET");
-    return errorResponse("Server configuration error. Please try again later.");
+  const state = secret && (await verifyState(url.searchParams.get("state") ?? "", secret));
+  if (!code || !state) {
+    console.error("[EnableBanking callback] invalid request");
+    return backToDashboard("failed");
   }
-
-  const state = await verifyState(stateParam, secret);
-  if (!state) {
-    console.error("[EnableBanking callback] State HMAC verification failed");
-    return errorResponse("Invalid connection state. Please try again.");
-  }
-
-  const db = createDb();
 
   try {
-    const providerRecord = await db.query.provider.findFirst({
-      where: { name: "EnableBanking" },
-    });
-    if (!providerRecord) return errorResponse("Provider configuration error.");
+    const db = createDb();
+    const record = await db.query.provider.findFirst({ where: { name: "EnableBanking" } });
+    const connection =
+      record &&
+      (await db.query.providerConnection.findFirst({
+        where: { provider_id: record.id, user_id: state.userId },
+      }));
+    if (!connection?.secret) return backToDashboard("failed");
 
-    let providerConn = await db.query.providerConnection.findFirst({
-      where: {
-        provider_id: providerRecord.id,
-        user_id: state.userId,
-      },
-    });
-
-    if (providerConn) {
-      await db
-        .update(providerConnection)
-        .set({ updated_at: new Date() })
-        .where(eq(providerConnection.id, providerConn.id));
-    } else {
-      const [created] = await db
-        .insert(providerConnection)
-        .values({
-          provider_id: providerRecord.id,
-          user_id: state.userId,
-        })
-        .returning();
-      providerConn = created;
-    }
-
-    if (!providerConn) return errorResponse("Failed to establish connection.");
-
-    const clientId = process.env.ENABLEBANKING_CLIENT_ID;
-    const privateKey = process.env.ENABLEBANKING_CLIENT_PRIVATE_KEY;
-    if (!clientId || !privateKey) return errorResponse("Provider configuration error.");
-
-    const enableBankingClient = new EnableBankingClient(clientId, privateKey);
-    const session = await enableBankingClient.authorizeSession(code);
-
-    let existingInstConn = await db.query.institutionConnection.findFirst({
-      where: {
-        institution_id: state.institutionId,
-        provider_connection_id: providerConn.id,
-      },
-    });
-
-    let isReconnect = false;
-    if (existingInstConn) {
-      isReconnect = true;
-      await db
-        .update(institutionConnection)
-        .set({ connection_id: session.session_id, broken: false })
-        .where(eq(institutionConnection.id, existingInstConn.id));
-    } else {
-      const [created] = await db
-        .insert(institutionConnection)
-        .values({
-          institution_id: state.institutionId,
-          provider_connection_id: providerConn.id,
-          connection_id: session.session_id,
-        })
-        .returning();
-      existingInstConn = created;
-    }
-
-    if (!existingInstConn) return errorResponse("Failed to create connection.");
+    const client = await clientFromSecret(connection.secret);
+    const session = await client.authorizeSession(code);
+    // Enable Banking leaves out accounts that weren't linked to the app there first.
+    if (!session.accounts?.length) return backToDashboard("no-accounts");
 
     const event: EnableBankingWebhookEvent = {
       source: "enablebanking",
       eventType: "CONNECTION_CREATED",
       payload: {
         userId: state.userId,
-        institutionConnectionId: existingInstConn.id,
+        institutionConnectionId: await saveInstitutionConnection(db, {
+          institutionId: state.institutionId,
+          providerConnectionId: connection.id,
+          connectionId: session.session_id,
+        }),
       },
     };
-
     await env.WEBHOOK_QUEUE.send(event);
-    console.log(`[EnableBanking callback] enqueued CONNECTION_CREATED`, {
-      institutionConnectionId: existingInstConn.id,
-      isReconnect,
-    });
-
-    return successResponse("Successfully connected your bank account!");
+    return backToDashboard("connected");
   } catch (callbackError) {
-    console.error("[EnableBanking callback] Unexpected error:", callbackError);
-    return errorResponse("An unexpected error occurred. Please try again later.");
+    console.error("[EnableBanking callback] failed", callbackError);
+    return backToDashboard("failed");
   }
 }

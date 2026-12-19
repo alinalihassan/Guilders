@@ -15,7 +15,6 @@ import { createInsertSchema, createSelectSchema } from "drizzle-orm/zod";
 import { account } from "./accounts";
 import { user } from "./auth";
 import { category } from "./categories";
-import { tag } from "./tags";
 
 export const rule = pgTable(
   "rule",
@@ -34,7 +33,9 @@ export const rule = pgTable(
     payee_value: text("payee_value"),
     amount_enabled: boolean("amount_enabled").notNull().default(false),
     amount_kind: varchar("amount_kind", { length: 20 }).$type<"any" | "spending" | "income">(),
-    amount_compare: varchar("amount_compare", { length: 20 }).$type<"lt" | "gt" | "between">(),
+    amount_compare: varchar("amount_compare", { length: 20 }).$type<
+      "lt" | "gt" | "between" | "eq"
+    >(),
     amount_value: numeric("amount_value", { precision: 19, scale: 4 }),
     amount_value_max: numeric("amount_value_max", { precision: 19, scale: 4 }),
     set_category_id: integer("set_category_id").references(() => category.id, {
@@ -76,32 +77,9 @@ export const ruleAccount = pgTable(
   ],
 );
 
-export const ruleTag = pgTable(
-  "rule_tag",
-  {
-    rule_id: integer("rule_id")
-      .notNull()
-      .references(() => rule.id, {
-        onDelete: "cascade",
-        onUpdate: "cascade",
-      }),
-    tag_id: integer("tag_id")
-      .notNull()
-      .references(() => tag.id, {
-        onDelete: "cascade",
-        onUpdate: "cascade",
-      }),
-  },
-  (table) => [
-    primaryKey({ columns: [table.rule_id, table.tag_id] }),
-    index("rule_tag_tag_idx").on(table.tag_id),
-  ],
-);
-
 export type Rule = typeof rule.$inferSelect;
 export type InsertRule = typeof rule.$inferInsert;
 export type RuleAccount = typeof ruleAccount.$inferSelect;
-export type RuleTag = typeof ruleTag.$inferSelect;
 
 export const selectRuleSchema = createSelectSchema(rule);
 export const insertRuleSchema = createInsertSchema(rule);

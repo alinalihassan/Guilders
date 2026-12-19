@@ -15,37 +15,10 @@ export const Route = createRootRoute({
         name: "viewport",
         content: "width=device-width, initial-scale=1",
       },
-      {
-        title: "Guilders - AI-Powered Personal Finance Management",
-      },
-      {
-        name: "description",
-        content:
-          "Take control of your finances with Guilders. Track accounts, investments, and spending all in one place.",
-      },
-      {
-        name: "keywords",
-        content:
-          "personal finance, money management, investment tracking, budgeting, financial planning, net worth tracking, financial dashboard",
-      },
-      { name: "authors", content: "Guilders", attrs: { url: "https://guilders.app" } },
-      { name: "creator", content: "Guilders" },
-      { name: "publisher", content: "Guilders" },
-      { property: "og:title", content: "Guilders - AI-Powered Personal Finance Management" },
-      {
-        property: "og:description",
-        content:
-          "Take control of your finances with Guilders. Connect your accounts, track investments, and manage your money smarter.",
-      },
-      { property: "og:type", content: "website" },
-      { property: "og:url", content: "https://guilders.app" },
-      { property: "twitter:card", content: "summary_large_image" },
-      { property: "twitter:title", content: "Guilders - AI-Powered Personal Finance Management" },
-      {
-        property: "twitter:description",
-        content:
-          "Take control of your finances with Guilders. Connect your accounts, track investments, and manage your money smarter.",
-      },
+      { title: "Guilders" },
+      { name: "description", content: "All your accounts, spending and investments in one place." },
+      // The app is private; only the website should turn up in search results.
+      { name: "robots", content: "noindex" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
@@ -64,7 +37,7 @@ function RootLayout() {
       <body className="bg-background text-foreground">
         <Providers>
           <Outlet />
-          <Toaster />
+          <Toaster position="bottom-center" mobileOffset={{ bottom: 76 }} />
         </Providers>
         <Scripts />
       </body>

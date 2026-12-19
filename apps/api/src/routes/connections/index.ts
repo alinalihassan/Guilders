@@ -5,11 +5,20 @@ import { z } from "zod";
 import { institutionConnection } from "../../db/schema/institution-connections";
 import { providerConnection } from "../../db/schema/provider-connections";
 import { cleanupInstitutionConnectionDocuments } from "../../lib/cleanup-documents";
-import { documented, jsonError, successSchema, validate } from "../../lib/http";
-import { syncAccountData } from "../../lib/sync-connection-data";
+import { isProviderPaused, PAUSED_PROVIDER_MESSAGE } from "../../lib/features";
+import { documented, idParamSchema, jsonError, successSchema, validate } from "../../lib/http";
+import { syncConnection } from "../../lib/sync-jobs";
 import { requireAuth, type AuthEnv } from "../../middleware/auth";
 import { getProvider } from "../../providers";
+import { EnableBankingError } from "../../providers/enablebanking/client";
+import {
+  connectEnableBanking,
+  EnableBankingSetupError,
+} from "../../providers/enablebanking/connect";
+import { enableBankingRedirectUrl } from "../../providers/enablebanking/credentials";
 import { connectLunchFlow, isInvalidLunchFlowKey } from "../../providers/lunchflow/connect";
+import { Trading212Error } from "../../providers/trading212/client";
+import { connectTrading212 } from "../../providers/trading212/connect";
 import { API_KEY_PROVIDERS, type ProviderName } from "../../providers/types";
 import { errorSchema } from "../../utils/error";
 import {
@@ -25,8 +34,37 @@ import {
 } from "./types";
 import { parseId } from "./utils";
 
+function connectWithKey(
+  record: { id: number; name: string; logo_url: string },
+  userId: string,
+  { api_key: apiKey, api_secret: apiSecret = "" }: z.infer<typeof apiKeyConnectionSchema>,
+) {
+  const common = { userId, providerId: record.id };
+  switch (record.name) {
+    case "Trading212":
+      return connectTrading212({ ...common, apiKey, apiSecret, logoUrl: record.logo_url });
+    case "EnableBanking":
+      return connectEnableBanking({
+        ...common,
+        app: { applicationId: apiKey, privateKey: apiSecret },
+      });
+    default:
+      return connectLunchFlow({ ...common, apiKey, fallbackLogoUrl: record.logo_url });
+  }
+}
+
 export const connectionsRoutes = new Hono<AuthEnv>()
   .use(requireAuth)
+  .get(
+    "/enable-banking",
+    documented({
+      tags: ["Connections"],
+      summary: "Get Enable Banking setup details",
+      description: "What to fill in when registering your own app at Enable Banking",
+      responses: { 200: z.object({ redirect_url: z.string().nullable() }) },
+    }),
+    (c) => c.json({ redirect_url: enableBankingRedirectUrl() }, 200),
+  )
   .post(
     "/",
     documented({
@@ -56,6 +94,9 @@ export const connectionsRoutes = new Hono<AuthEnv>()
         where: { id: providerId },
       });
       if (!providerRecord) return jsonError(c, 404, "Provider not found");
+      if (isProviderPaused(providerRecord.name)) {
+        return jsonError(c, 403, PAUSED_PROVIDER_MESSAGE);
+      }
 
       const institutionRecord = await db.query.institution.findFirst({
         where: { id: institutionId },
@@ -119,6 +160,9 @@ export const connectionsRoutes = new Hono<AuthEnv>()
         where: { id: providerId },
       });
       if (!providerRecord) return jsonError(c, 404, "Provider not found");
+      if (isProviderPaused(providerRecord.name)) {
+        return jsonError(c, 403, PAUSED_PROVIDER_MESSAGE);
+      }
 
       const institutionRecord = await db.query.institution.findFirst({
         where: { id: institutionId },
@@ -189,6 +233,9 @@ export const connectionsRoutes = new Hono<AuthEnv>()
         where: { id: providerId },
       });
       if (!providerRecord) return jsonError(c, 404, "Provider not found");
+      if (isProviderPaused(providerRecord.name)) {
+        return jsonError(c, 403, PAUSED_PROVIDER_MESSAGE);
+      }
 
       const providerConn = await db.query.providerConnection.findFirst({
         where: {
@@ -259,6 +306,9 @@ export const connectionsRoutes = new Hono<AuthEnv>()
         where: { id: providerId },
       });
       if (!providerRecord) return jsonError(c, 404, "Provider not found");
+      if (API_KEY_PROVIDERS.includes(providerRecord.name as ProviderName)) {
+        return jsonError(c, 400, "Connect this provider with an API key");
+      }
 
       try {
         const provider = getProvider(providerRecord.name as ProviderName);
@@ -372,7 +422,8 @@ export const connectionsRoutes = new Hono<AuthEnv>()
     documented({
       tags: ["Connections"],
       summary: "Connect with a personal API key",
-      description: "Save a Lunch Flow API key and import accounts from that destination",
+      description:
+        "Save your own Lunch Flow, Trading 212 or Enable Banking key and bring those accounts in",
       responses: {
         200: apiKeyConnectionResultSchema,
         400: errorSchema,
@@ -398,32 +449,78 @@ export const connectionsRoutes = new Hono<AuthEnv>()
       }
 
       try {
-        const result = await connectLunchFlow({
-          userId: user.id,
-          providerId: providerRecord.id,
-          apiKey: body.api_key,
-          fallbackLogoUrl: providerRecord.logo_url,
-        });
+        const result = await connectWithKey(providerRecord, user.id, body);
         return c.json({ success: true, ...result }, 200);
       } catch (error) {
+        if (error instanceof EnableBankingSetupError) return jsonError(c, 400, error.message);
+        if (error instanceof EnableBankingError) return jsonError(c, 500, error.message);
+        if (error instanceof Trading212Error) {
+          return jsonError(c, error.status < 429 ? 400 : 500, error.message);
+        }
         if (isInvalidLunchFlowKey(error)) {
           return jsonError(c, 400, "Invalid Lunch Flow API key");
         }
-        return jsonError(
-          c,
-          500,
-          error instanceof Error ? error.message : "Failed to connect Lunch Flow",
-        );
+        console.error("[Connections] api key failed", { provider: providerRecord.name, error });
+        return jsonError(c, 500, "Something went wrong while connecting. Try again later.");
       }
+    },
+  )
+  .delete(
+    "/institution/:id",
+    documented({
+      tags: ["Connections"],
+      summary: "Disconnect one institution",
+      description: "Gives the access back and deletes the accounts that came from it",
+      responses: { 200: successSchema, 404: errorSchema },
+    }),
+    validate("param", idParamSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const db = c.get("db");
+      const found = await db.query.institutionConnection.findFirst({
+        where: { id, providerConnection: { user_id: c.get("user").id } },
+        with: { providerConnection: { with: { provider: true } } },
+      });
+      const name = found?.providerConnection?.provider?.name;
+      if (!found || !name) return jsonError(c, 404, "Connection not found");
+
+      if (name === "EnableBanking" && found.connection_id) {
+        await getProvider(name).deregisterUser(c.get("user").id, {
+          userSecret: found.providerConnection?.secret ?? undefined,
+          connectionIds: [found.connection_id],
+        });
+      }
+      await cleanupInstitutionConnectionDocuments(db, id);
+      await db.delete(institutionConnection).where(eq(institutionConnection.id, id));
+      // For these the key is only there for this one connection.
+      if (name !== "EnableBanking") {
+        const left = await db.query.institutionConnection.findFirst({
+          where: { provider_connection_id: found.provider_connection_id },
+        });
+        if (!left) {
+          await db
+            .delete(providerConnection)
+            .where(eq(providerConnection.id, found.provider_connection_id));
+        }
+      }
+      return c.json({ success: true }, 200);
     },
   )
   .post(
     "/sync",
     documented({
       tags: ["Connections"],
-      summary: "Sync account data",
-      description: "Pull latest balance and transactions for a single account",
-      responses: { 200: successSchema, 400: errorSchema, 404: errorSchema, 500: errorSchema },
+      summary: "Update an account now",
+      description:
+        "Brings in the latest balances and transactions of the connection an account belongs to",
+      responses: {
+        200: successSchema,
+        400: errorSchema,
+        403: errorSchema,
+        404: errorSchema,
+        409: errorSchema,
+        500: errorSchema,
+      },
     }),
     validate("json", syncSchema),
     async (c) => {
@@ -438,20 +535,26 @@ export const connectionsRoutes = new Hono<AuthEnv>()
 
       const accountRecord = await db.query.account.findFirst({
         where: { id: accountId, user_id: user.id },
+        with: {
+          institutionConnection: { with: { providerConnection: { with: { provider: true } } } },
+        },
       });
-      if (!accountRecord?.institution_connection_id) {
-        return jsonError(c, 404, "Synced account not found");
-      }
+      const connection = accountRecord?.institutionConnection;
+      const providerName = connection?.providerConnection?.provider?.name as
+        | ProviderName
+        | undefined;
+      if (!connection || !providerName) return jsonError(c, 404, "Synced account not found");
+      if (isProviderPaused(providerName)) return jsonError(c, 403, PAUSED_PROVIDER_MESSAGE);
 
-      try {
-        await syncAccountData(accountId);
-        return c.json({ success: true }, 200);
-      } catch (error) {
-        return jsonError(
-          c,
-          500,
-          error instanceof Error ? error.message : "Failed to sync account data",
-        );
+      const outcome = await syncConnection({
+        providerName,
+        userId: user.id,
+        institutionConnectionId: connection.id,
+      });
+      if (outcome.status === "skipped") {
+        return jsonError(c, 409, "This account is already being updated");
       }
+      if (outcome.status === "failed") return jsonError(c, 500, outcome.message);
+      return c.json({ success: true }, 200);
     },
   );

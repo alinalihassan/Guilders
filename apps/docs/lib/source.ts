@@ -1,9 +1,21 @@
-import { type InferPageType, loader, multiple } from "fumadocs-core/source";
+import { type InferPageType, loader } from "fumadocs-core/source";
 import { lucideIconsPlugin } from "fumadocs-core/source/lucide-icons";
-import { docs } from "fumadocs-mdx:collections/server";
-import { openapiPlugin, openapiSource } from "fumadocs-openapi/server";
+import { metaSchema, pageSchema } from "fumadocs-core/source/schema";
+import { defineDocs } from "fumadocs-mdx/macro";
+import { openapiSource } from "fumadocs-openapi/server";
 
 import { openapi } from "@/lib/openapi";
+
+const docs = defineDocs({
+  dir: "content/docs",
+  docs: {
+    schema: pageSchema,
+    async: false,
+  },
+  meta: {
+    schema: metaSchema,
+  },
+});
 
 async function getOpenApiPages() {
   try {
@@ -39,14 +51,14 @@ function hasGetText(
 }
 
 export const source = loader(
-  multiple({
+  {
     docs: docs.toFumadocsSource(),
     openapi: openapiPages,
-  }),
+  },
   {
     baseUrl: "/",
     // TODO: Issues with Bun Catalogs
-    plugins: [lucideIconsPlugin(), openapiPlugin() as ReturnType<typeof lucideIconsPlugin>],
+    plugins: [lucideIconsPlugin(), openapi.loaderPlugin() as ReturnType<typeof lucideIconsPlugin>],
   },
 );
 

@@ -1,3 +1,4 @@
+// oxlint-disable typescript/no-explicit-any -- bindings are intentionally loose, see Env below
 declare module "cloudflare:workers" {
   export const env: Env;
   export function waitUntil(promise: Promise<unknown>): void;
@@ -5,6 +6,14 @@ declare module "cloudflare:workers" {
     ctx: unknown;
     env: Env;
     constructor(ctx: unknown, env: Env);
+  }
+}
+
+// API source is type-checked through the RPC types and reads these from process.env
+declare namespace NodeJS {
+  interface ProcessEnv {
+    BACKEND_URL: string;
+    DASHBOARD_URL: string;
   }
 }
 

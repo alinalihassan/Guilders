@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { api, rpcJson } from "../api";
 import { buildCategoryTree } from "../utils/category-tree";
+import { invalidateMoney } from "./invalidate";
 
 export const queryKey = ["categories"] as const;
 
@@ -34,13 +35,14 @@ export function useAddCategory() {
         icon: payload.icon ?? undefined,
         parent_id: payload.parent_id ?? undefined,
         classification: categoryClassification(payload.classification),
+        monthly_budget: payload.monthly_budget,
       };
       return rpcJson<Category>(await api.category.$post({ json: body }));
     },
     onError: (error) => {
       console.error("Failed to add category:", error);
       toast.error("Failed to add category", {
-        description: "Please try again later",
+        description: error.message,
       });
     },
     onSuccess: () => {
@@ -60,6 +62,7 @@ export function useUpdateCategory() {
         icon: category.icon ?? undefined,
         parent_id: category.parent_id ?? undefined,
         classification: categoryClassification(category.classification),
+        monthly_budget: category.monthly_budget,
       };
       return rpcJson<Category>(
         await api.category[":id"].$put({
@@ -71,11 +74,12 @@ export function useUpdateCategory() {
     onError: (error) => {
       console.error("Failed to update category:", error);
       toast.error("Failed to update category", {
-        description: "Please try again later",
+        description: error.message,
       });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey });
+      void invalidateMoney(queryClient);
       toast.success("Category updated");
     },
   });
@@ -91,11 +95,12 @@ export function useRemoveCategory() {
     onError: (error) => {
       console.error("Failed to delete category:", error);
       toast.error("Failed to delete category", {
-        description: "Please try again later",
+        description: error.message,
       });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey });
+      void invalidateMoney(queryClient);
       toast.success("Category deleted");
     },
   });

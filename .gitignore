@@ -27,7 +27,6 @@ next-env.d.ts
 .react-email/
 
 # Fumadocs
-.source
 
 # Astro
 .astro/
@@ -55,3 +54,7 @@ coverage/
 **/*.tgz
 **/*.log
 **/*.bun
+
+# Local reference projects (not part of Guilders)
+/sure/
+/wondermoney/

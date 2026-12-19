@@ -1,0 +1,39 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ca98cfbc-7f93-47cb-9b1e-20c5a40e6edd",
+  "prevIds": [
+    "9f5468ce-7b3f-43ec-9018-99d6b9d4430a"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "provider_connection",
+        "secret"
+      ],
+      "writes": [
+        "s|colprop|public.provider_connection.secret.type",
+        "s|colprop|public.provider_connection.secret.default"
+      ],
+      "reads": [
+        "n|tbl|public.provider_connection",
+        "n|sch|public",
+        "n|col|public.provider_connection.secret"
+      ],
+      "sqlHash": "4376df3955ac7a04"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"provider_connection\",\"secret\"]",
+      "set": {
+        "type": "text"
+      }
+    }
+  ]
+}

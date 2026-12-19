@@ -68,12 +68,3 @@ export const ICON_OPTIONS = [
   { value: "receipt", label: "Bills" },
   { value: "circle-dollar-sign", label: "Income" },
 ] as const;
-
-export type EditState = {
-  id: number;
-  name: string;
-  parent_id: number | null;
-  color: string | null;
-  icon: string | null;
-  classification: "income" | "expense";
-};

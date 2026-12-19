@@ -1,21 +1,33 @@
 ---
-title: Guilders API Overview
-description: Use the hosted Guilders API with an API key, or run your own instance
+title: Overview
+description: Use your financial data in scripts and assistants, or run Guilders yourself
 ---
 
-The Guilders API lets you read and write accounts, transactions, categories, and connections — the same data the dashboard uses.
+The Guilders API lets you read and write accounts, transactions, categories, and connections: the same data the dashboard uses.
 
 You can call the **hosted API** at [guilders.app](https://guilders.app) with an API key from your Guilders account, or point the same API at a **self-hosted** instance.
 
-## Documentation Sections
+## Where to go
 
 <Cards>
-  <Card title="Using the API" href="/using-the-api" />
-  <Card title="OpenAPI Reference" href="/api-reference" />
-  <Card title="API Models" href="/models" />
-  <Card title="Core Concepts" href="/concepts" />
-  <Card title="Webhooks" href="/webhooks" />
-  <Card title="Self Hosting" href="/self-hosting" />
+  <Card title="Using the API" href="/using-the-api">
+    Make a key and call the common endpoints.
+  </Card>
+  <Card title="Assistants (MCP)" href="/assistants">
+    Ask Claude, Cursor or another assistant about your money.
+  </Card>
+  <Card title="Webhooks" href="/webhooks">
+    Hear about changes as they happen.
+  </Card>
+  <Card title="Concepts" href="/concepts">
+    How payments are sorted, and how rules and prices work.
+  </Card>
+  <Card title="Self Hosting" href="/self-hosting">
+    Run Guilders on your own Cloudflare account.
+  </Card>
+  <Card title="OpenAPI Reference" href="/api-reference">
+    Every endpoint, with its parameters and answers.
+  </Card>
 </Cards>
 
 ## Quick Start
@@ -23,7 +35,7 @@ You can call the **hosted API** at [guilders.app](https://guilders.app) with an 
 Most people use the live server. You do not need to run anything locally.
 
 1. Sign in at [dashboard.guilders.app](https://dashboard.guilders.app).
-2. Open **Settings → Developer** and generate an API key. Copy it immediately — it is shown only once.
+2. Open **Settings → Developer** and generate an API key. Copy it right away, because it is shown only once.
 3. Call the hosted API with the `x-api-key` header:
 
 ```bash
