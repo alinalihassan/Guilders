@@ -2,15 +2,15 @@ import type { Budgets } from "@guilders/api/types";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { BudgetBar } from "@/components/budgets/budget-bar";
 import { CategoryColorIcon } from "@/components/common/category-color-icon";
 import { Money } from "@/components/common/money";
 import type { DateRange } from "@/lib/date-range";
 import { useCategories } from "@/lib/queries/useCategories";
-import { cn } from "@/lib/utils";
 
 const SHOWN = 6;
 
-/** Each budget with what is left of it. The notch is where you would be when spending evenly. */
+/** The budgets closest to their limit, with what is left of each. */
 export function BudgetList({
   budgets: { currency, budgets },
   range,
@@ -28,15 +28,16 @@ export function BudgetList({
       <div className="mb-1 flex items-center justify-between">
         <h3 className="text-muted-foreground text-xs font-medium">Budgets</h3>
         <Link
-          to="/settings/categories"
+          to="/budgets"
           className="text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded text-xs outline-none focus-visible:ring-2"
         >
-          Change
+          All budgets
         </Link>
       </div>
       <ul className="grid gap-1">
-        {(showAll ? budgets : budgets.slice(0, SHOWN)).map(({ category_id, budget, spent }) => {
-          const category = categories?.find((item) => item.id === category_id);
+        {(showAll ? budgets : budgets.slice(0, SHOWN)).map((item) => {
+          const { category_id, budget, spent } = item;
+          const category = categories?.find((candidate) => candidate.id === category_id);
           const left = budget - spent;
           const isOver = left < 0;
           return (
@@ -61,24 +62,7 @@ export function BudgetList({
                       </span>
                     </span>
                   </span>
-                  <span className="relative mt-1.5 block">
-                    <span className="bg-muted block h-1.5 overflow-hidden rounded-full">
-                      <span
-                        className={cn(
-                          "block h-full rounded-full transition-[width] duration-500",
-                          isOver ? "bg-destructive" : "bg-chart-income",
-                        )}
-                        style={{ width: `${Math.min(1, spent / budget) * 100}%` }}
-                      />
-                    </span>
-                    {daysGone < 1 && (
-                      <span
-                        aria-hidden
-                        className="bg-foreground/45 absolute -inset-y-0.5 w-0.5 rounded-full"
-                        style={{ left: `${daysGone * 100}%` }}
-                      />
-                    )}
-                  </span>
+                  <BudgetBar {...item} gone={daysGone} className="mt-1.5" />
                 </span>
               </Link>
             </li>

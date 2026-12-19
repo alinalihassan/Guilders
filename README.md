@@ -45,7 +45,7 @@ Use the hosted version at [guilders.app](https://guilders.app) or self-host the 
 - **Automatic enrichment** — Merchants, categories, transfers between your own accounts and refunds are worked out for you. Correct one and similar payments follow
 - **Bills and subscriptions** — Repeating payments are found in your history, with the next date and the monthly total
 - **Spending analysis** — Where money comes from and goes, by month, category and merchant, and day by day against last month
-- **Monthly budgets** — Give a category a budget and see what is left of it
+- **Monthly budgets** — Start from what you usually spend, and see what is left after the bills still to come
 - **Free bank and broker connections** — European banks through your own free [Enable Banking](https://enablebanking.com) app, and Trading 212 with an API key from its app. [Lunch Flow](https://lunchflow.app), a paid service, works with your own key too
 - **Investment performance** — Write down what you bought and sold, or let Trading 212 do it, and see what you earned
 - **Market prices** — Add a stock, fund or coin by name, ticker or ISIN and its value is updated every hour

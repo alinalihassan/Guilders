@@ -12,7 +12,8 @@ import { SettingsPage } from "@/components/settings/settings-page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { currencyDigits } from "@/lib/money";
-import { useCategories, useUpdateCategory } from "@/lib/queries/useCategories";
+import { useCategories } from "@/lib/queries/useCategories";
+import { useSetBudgets } from "@/lib/queries/useInsights";
 import { useUser } from "@/lib/queries/useUser";
 import { flattenCategoryTree } from "@/lib/utils/category-tree";
 
@@ -40,7 +41,7 @@ function CategoriesPage() {
   return (
     <SettingsPage
       title="Categories"
-      description="Give a category a monthly budget and Home shows what is left of it."
+      description="What your payments are sorted into. Money out can have a monthly budget."
       action={
         <Button size="sm" onClick={() => setEditing({ category: null, classification: "expense" })}>
           <Plus />
@@ -97,11 +98,10 @@ function CategoriesPage() {
 }
 
 function Budget({ category, currency }: { category: Category; currency: string }) {
-  const { mutate } = useUpdateCategory();
+  const { mutate } = useSetBudgets();
   const budget = Number(category.monthly_budget) || null;
   const digits = currencyDigits(currency);
-  const save = (monthly_budget: string | null) =>
-    mutate({ id: category.id, category: { ...category, monthly_budget } });
+  const save = (amount: string | null) => mutate([{ category_id: category.id, budget: amount }]);
   return (
     <div className="w-32 shrink-0">
       <InlineNumber

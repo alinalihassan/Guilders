@@ -23,6 +23,7 @@ import { Route as pagesauthPagesSignUpPageRouteImport } from './app/(pages)/(aut
 import { Route as pagesprotectedAccountsPageRouteImport } from './app/(pages)/(protected)/accounts/page'
 import { Route as pagesprotectedAccountsIdRouteImport } from './app/(pages)/(protected)/accounts/$id'
 import { Route as pagesprotectedAnalysisPageRouteImport } from './app/(pages)/(protected)/analysis/page'
+import { Route as pagesprotectedBudgetsPageRouteImport } from './app/(pages)/(protected)/budgets/page'
 import { Route as pagesprotectedRecurringPageRouteImport } from './app/(pages)/(protected)/recurring/page'
 import { Route as pagesprotectedSettingsPageRouteImport } from './app/(pages)/(protected)/settings/page'
 import { Route as pagesprotectedTransactionsPageRouteImport } from './app/(pages)/(protected)/transactions/page'
@@ -111,6 +112,12 @@ const pagesprotectedAnalysisPageRoute =
     path: '/analysis/',
     getParentRoute: () => pagesprotectedLayoutRoute,
   } as any)
+const pagesprotectedBudgetsPageRoute =
+  pagesprotectedBudgetsPageRouteImport.update({
+    id: '/budgets/',
+    path: '/budgets/',
+    getParentRoute: () => pagesprotectedLayoutRoute,
+  } as any)
 const pagesprotectedRecurringPageRoute =
   pagesprotectedRecurringPageRouteImport.update({
     id: '/recurring/',
@@ -195,6 +202,7 @@ export interface FileRoutesByFullPath {
   '/sign-up/': typeof pagesauthPagesSignUpPageRoute
   '/accounts/': typeof pagesprotectedAccountsPageRoute
   '/analysis/': typeof pagesprotectedAnalysisPageRoute
+  '/budgets/': typeof pagesprotectedBudgetsPageRoute
   '/recurring/': typeof pagesprotectedRecurringPageRoute
   '/settings/': typeof pagesprotectedSettingsPageRoute
   '/transactions/': typeof pagesprotectedTransactionsPageRoute
@@ -219,6 +227,7 @@ export interface FileRoutesByTo {
   '/sign-up': typeof pagesauthPagesSignUpPageRoute
   '/accounts': typeof pagesprotectedAccountsPageRoute
   '/analysis': typeof pagesprotectedAnalysisPageRoute
+  '/budgets': typeof pagesprotectedBudgetsPageRoute
   '/recurring': typeof pagesprotectedRecurringPageRoute
   '/settings': typeof pagesprotectedSettingsPageRoute
   '/transactions': typeof pagesprotectedTransactionsPageRoute
@@ -248,6 +257,7 @@ export interface FileRoutesById {
   '/(pages)/(auth-pages)/sign-up/': typeof pagesauthPagesSignUpPageRoute
   '/(pages)/(protected)/accounts/': typeof pagesprotectedAccountsPageRoute
   '/(pages)/(protected)/analysis/': typeof pagesprotectedAnalysisPageRoute
+  '/(pages)/(protected)/budgets/': typeof pagesprotectedBudgetsPageRoute
   '/(pages)/(protected)/recurring/': typeof pagesprotectedRecurringPageRoute
   '/(pages)/(protected)/settings/': typeof pagesprotectedSettingsPageRoute
   '/(pages)/(protected)/transactions/': typeof pagesprotectedTransactionsPageRoute
@@ -275,6 +285,7 @@ export interface FileRouteTypes {
     | '/sign-up/'
     | '/accounts/'
     | '/analysis/'
+    | '/budgets/'
     | '/recurring/'
     | '/settings/'
     | '/transactions/'
@@ -299,6 +310,7 @@ export interface FileRouteTypes {
     | '/sign-up'
     | '/accounts'
     | '/analysis'
+    | '/budgets'
     | '/recurring'
     | '/settings'
     | '/transactions'
@@ -327,6 +339,7 @@ export interface FileRouteTypes {
     | '/(pages)/(auth-pages)/sign-up/'
     | '/(pages)/(protected)/accounts/'
     | '/(pages)/(protected)/analysis/'
+    | '/(pages)/(protected)/budgets/'
     | '/(pages)/(protected)/recurring/'
     | '/(pages)/(protected)/settings/'
     | '/(pages)/(protected)/transactions/'
@@ -447,6 +460,13 @@ declare module '@tanstack/react-router' {
       path: '/analysis'
       fullPath: '/analysis/'
       preLoaderRoute: typeof pagesprotectedAnalysisPageRouteImport
+      parentRoute: typeof pagesprotectedLayoutRoute
+    }
+    '/(pages)/(protected)/budgets/': {
+      id: '/(pages)/(protected)/budgets/'
+      path: '/budgets'
+      fullPath: '/budgets/'
+      preLoaderRoute: typeof pagesprotectedBudgetsPageRouteImport
       parentRoute: typeof pagesprotectedLayoutRoute
     }
     '/(pages)/(protected)/recurring/': {
@@ -607,6 +627,7 @@ interface pagesprotectedLayoutRouteChildren {
   pagesprotectedSettingsLayoutRoute: typeof pagesprotectedSettingsLayoutRouteWithChildren
   pagesprotectedAccountsPageRoute: typeof pagesprotectedAccountsPageRoute
   pagesprotectedAnalysisPageRoute: typeof pagesprotectedAnalysisPageRoute
+  pagesprotectedBudgetsPageRoute: typeof pagesprotectedBudgetsPageRoute
   pagesprotectedRecurringPageRoute: typeof pagesprotectedRecurringPageRoute
   pagesprotectedTransactionsPageRoute: typeof pagesprotectedTransactionsPageRoute
   pagesprotectedAccountsIdRoute: typeof pagesprotectedAccountsIdRoute
@@ -618,6 +639,7 @@ const pagesprotectedLayoutRouteChildren: pagesprotectedLayoutRouteChildren = {
     pagesprotectedSettingsLayoutRouteWithChildren,
   pagesprotectedAccountsPageRoute: pagesprotectedAccountsPageRoute,
   pagesprotectedAnalysisPageRoute: pagesprotectedAnalysisPageRoute,
+  pagesprotectedBudgetsPageRoute: pagesprotectedBudgetsPageRoute,
   pagesprotectedRecurringPageRoute: pagesprotectedRecurringPageRoute,
   pagesprotectedTransactionsPageRoute: pagesprotectedTransactionsPageRoute,
   pagesprotectedAccountsIdRoute: pagesprotectedAccountsIdRoute,

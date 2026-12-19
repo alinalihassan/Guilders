@@ -1,10 +1,11 @@
-import { CalendarSync, ChartPie, House, Landmark, ReceiptText } from "lucide-react";
+import { CalendarSync, ChartPie, Goal, House, Landmark, ReceiptText } from "lucide-react";
 
 /** `key` opens the page after pressing G. */
 export const NAVIGATION = [
   { label: "Home", to: "/", icon: House, key: "h" },
   { label: "Transactions", to: "/transactions", icon: ReceiptText, key: "t" },
   { label: "Analysis", to: "/analysis", icon: ChartPie, key: "n" },
+  { label: "Budgets", to: "/budgets", icon: Goal, key: "b" },
   { label: "Recurring", to: "/recurring", icon: CalendarSync, key: "r" },
   { label: "Accounts", to: "/accounts", icon: Landmark, key: "a" },
 ] as const;

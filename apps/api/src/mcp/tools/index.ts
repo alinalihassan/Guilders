@@ -13,6 +13,7 @@ import { deleteTagTool } from "./delete-tag";
 import { deleteTransactionTool } from "./delete-transaction";
 import { getAccountsTool } from "./get-accounts";
 import { getBalanceHistoryTool } from "./get-balance-history";
+import { getBudgetsTool } from "./get-budgets";
 import { getCashFlowTool } from "./get-cash-flow";
 import { getCategoriesTool } from "./get-categories";
 import { getDocumentFileTool } from "./get-document-file";
@@ -45,6 +46,7 @@ export const mcpTools: McpToolDefinition<any>[] = [
   searchSymbolsTool,
   searchTransactionsTool,
   getCashFlowTool,
+  getBudgetsTool,
   getRecurringTool,
   getCategoriesTool,
   getTagsTool,

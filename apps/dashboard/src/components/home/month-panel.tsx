@@ -7,6 +7,7 @@ import { Money } from "@/components/common/money";
 import { Panel } from "@/components/common/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDialog } from "@/hooks/useDialog";
+import { monthProgress } from "@/lib/budgets";
 import {
   formatDay,
   formatMonth,
@@ -106,11 +107,7 @@ export function MonthPanel() {
       </p>
       {pace && data.spending > 0 && <PaceChart pace={pace} month={month} />}
       {budgets?.budgets.length ? (
-        <BudgetList
-          budgets={budgets}
-          range={range}
-          daysGone={isNow ? Number(today().slice(8)) / Number(range.to.slice(8)) : 1}
-        />
+        <BudgetList budgets={budgets} range={range} daysGone={monthProgress(month).gone} />
       ) : (
         <ul className="mt-4 grid gap-1">
           {top.map((item) => {
@@ -139,6 +136,16 @@ export function MonthPanel() {
               </li>
             );
           })}
+          {budgets && top.length > 0 && (
+            <li>
+              <Link
+                to="/budgets"
+                className="text-muted-foreground hover:text-foreground focus-visible:ring-ring mt-1 inline-block rounded text-xs outline-none focus-visible:ring-2"
+              >
+                Set a monthly budget
+              </Link>
+            </li>
+          )}
         </ul>
       )}
       {isBehind && (

@@ -308,6 +308,15 @@ export function nextDate(last: string, cadence: Cadence, today: string): string 
   }
 }
 
+/** When it is expected from its next date up to and including `until`. */
+export function expectedDates(next: string, cadence: Cadence, until: string): string[] {
+  const dates: string[] = [];
+  for (let date = next; date <= until; date = addCadence(next, cadence, dates.length)) {
+    dates.push(date);
+  }
+  return dates;
+}
+
 function addCadence(date: string, cadence: Cadence, steps: number): string {
   const [year, month, day] = date.split("-").map(Number) as [number, number, number];
   if (cadence === "weekly") {

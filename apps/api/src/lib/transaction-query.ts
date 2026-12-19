@@ -89,10 +89,10 @@ function whereFor(userId: string, filters: TransactionFilters) {
 }
 
 /** Spending is what went out minus what came back; transfers count as neither. */
-const spendingSum = sql<string>`coalesce(sum(case
+export const spendingSum = sql<string>`coalesce(sum(case
   when ${transaction.kind} = 'refund' or (${transaction.kind} = 'standard' and ${transaction.amount} < 0)
   then -${transaction.amount} else 0 end), 0)`;
-const incomeSum = sql<string>`coalesce(sum(case
+export const incomeSum = sql<string>`coalesce(sum(case
   when ${transaction.kind} = 'standard' and ${transaction.amount} > 0
   then ${transaction.amount} else 0 end), 0)`;
 
@@ -227,7 +227,7 @@ export async function getMonths(
 }
 
 /** The month `count` months later, or earlier when negative, as YYYY-MM. */
-function addUtcMonths(date: string, count: number): string {
+export function addUtcMonths(date: string, count: number): string {
   const [year, month] = date.split("-").map(Number) as [number, number];
   return new Date(Date.UTC(year, month - 1 + count, 1)).toISOString().slice(0, 7);
 }
@@ -404,38 +404,6 @@ export async function getSpendingPace(
   return { currency: userCurrency, month: addedUp(start, end), previous: addedUp(before, start) };
 }
 
-/** How far each monthly budget has been used. What is spent in subcategories counts too. */
-export async function getBudgets(
-  db: Database,
-  userId: string,
-  userCurrency: string,
-  month: string,
-) {
-  const start = `${month}-01`;
-  const end = addUtcDays(`${addUtcDays(start, 31).slice(0, 7)}-01`, -1);
-  const [categories, flow] = await Promise.all([
-    db.query.category.findMany({ where: { user_id: userId } }),
-    getCashFlow(db, userId, userCurrency, start, end),
-  ]);
-  const spent = new Map(flow.spending_categories.map((item) => [item.id, item.amount]));
-  const within = (id: number): number =>
-    categories
-      .filter((item) => item.parent_id === id)
-      .reduce((sum, item) => sum + within(item.id), spent.get(id) ?? 0);
-
-  return {
-    currency: userCurrency,
-    budgets: categories
-      .filter((item) => item.classification === "expense" && Number(item.monthly_budget) > 0)
-      .map((item) => ({
-        category_id: item.id,
-        budget: Number(item.monthly_budget),
-        spent: Math.round(Math.max(0, within(item.id)) * 100) / 100,
-      }))
-      .toSorted((a, b) => b.spent / b.budget - a.spent / a.budget),
-  };
-}
-
 const RECURRING_LOOKBACK_DAYS = 800;
 
 export async function getRecurring(
@@ -556,7 +524,7 @@ export async function ownedTransactionIds(
   return rows.map((row) => row.id);
 }
 
-async function loadConverter(db: Database, userId: string, target: string) {
+export async function loadConverter(db: Database, userId: string, target: string) {
   // Some currencies aren't published any more, and an old rate beats none.
   const rows = await newestRates(db, {
     only: or(
@@ -574,7 +542,7 @@ async function loadConverter(db: Database, userId: string, target: string) {
   };
 }
 
-function monthsBetween(from: string, to: string): string[] {
+export function monthsBetween(from: string, to: string): string[] {
   const months: string[] = [];
   let [year, month] = from.split("-").map(Number) as [number, number];
   for (;;) {

@@ -3,6 +3,9 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { NAVIGATION } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
+/** Six don't fit on a phone. Home links to the budgets. */
+const ITEMS = NAVIGATION.filter((item) => item.to !== "/budgets");
+
 export function MobileNav() {
   const { pathname } = useLocation();
   return (
@@ -10,7 +13,7 @@ export function MobileNav() {
       aria-label="Main"
       className="bg-background grid grid-cols-5 border-t pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      {NAVIGATION.map((item) => {
+      {ITEMS.map((item) => {
         const active = item.to === "/" ? pathname === "/" : pathname.startsWith(item.to);
         return (
           <Link

@@ -1,12 +1,24 @@
-import type { Budgets, CashFlow, Months, Recurring, SpendingPace } from "@guilders/api/types";
+import type {
+  Budgets,
+  CashFlow,
+  Category,
+  Months,
+  Recurring,
+  SpendingPace,
+} from "@guilders/api/types";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { api, rpcJson, toastApiError } from "../api";
 import type { DateRange } from "../date-range";
+import { toastWithUndo } from "../undo";
+import { queryKey as categoriesKey } from "./useCategories";
 import { toQuery, type TransactionFilters } from "./useTransactions";
 
 const recurringKey = ["insights", "recurring"] as const;
+const budgetsKey = ["insights", "budgets"] as const;
+
+type BudgetChange = { category_id: number; budget: string | null };
 
 export function useCashFlow(range: DateRange | undefined) {
   return useQuery({
@@ -39,11 +51,67 @@ export function useMonths(filters: TransactionFilters) {
 
 export function useBudgets(month: string | undefined) {
   return useQuery({
-    queryKey: ["insights", "budgets", month],
+    queryKey: [...budgetsKey, month],
     queryFn: async () =>
       rpcJson<Budgets>(await api.insights.budgets.$get({ query: { month: month! } })),
     enabled: !!month,
     placeholderData: keepPreviousData,
+  });
+}
+
+/** Sets, changes or (with null) takes away budgets, and offers to take that back. */
+export function useSetBudgets() {
+  const queryClient = useQueryClient();
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: categoriesKey }),
+      queryClient.invalidateQueries({ queryKey: budgetsKey }),
+    ]);
+  const save = async (budgets: BudgetChange[]) =>
+    rpcJson(await api.insights.budgets.$put({ json: { budgets } }));
+  return useMutation({
+    mutationFn: save,
+    onMutate: (changes) => {
+      const ids = new Map(changes.map((item) => [item.category_id, item.budget]));
+      const before = queryClient
+        .getQueryData<Category[]>(categoriesKey)
+        ?.filter((item) => ids.has(item.id))
+        .map((item) => ({ category_id: item.id, budget: item.monthly_budget }));
+      // Or the old amount would show again until the answer is in.
+      queryClient.setQueriesData<Budgets>(
+        { queryKey: budgetsKey },
+        (data) =>
+          data && {
+            ...data,
+            budgets: data.budgets.map((item) => ({
+              ...item,
+              budget: Number(ids.get(item.category_id) ?? item.budget),
+            })),
+          },
+      );
+      return before;
+    },
+    onError: (error) => {
+      toastApiError("That budget wasn't saved", error);
+      void refresh();
+    },
+    onSuccess: (_result, changes, before) => {
+      const message =
+        changes.length > 1
+          ? `${changes.length} budgets set`
+          : changes[0]?.budget == null
+            ? "Budget removed"
+            : "Budget saved";
+      if (before?.length !== changes.length) toast(message);
+      else {
+        toastWithUndo(message, () => {
+          save(before)
+            .catch((error: unknown) => toastApiError("That budget wasn't put back", error))
+            .finally(refresh);
+        });
+      }
+      return refresh();
+    },
   });
 }
 

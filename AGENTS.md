@@ -151,7 +151,8 @@ All routes live under `/api` (see `apps/api/src/routes/`).
 | `GET`    | `/api/insights/cash-flow`      | Income and spending for a period         |
 | `GET`    | `/api/insights/spending-pace`  | Spending by day against last month       |
 | `GET`    | `/api/insights/months`         | Last 12 months of matching transactions  |
-| `GET`    | `/api/insights/budgets`        | Monthly budgets and what was spent       |
+| `GET`    | `/api/insights/budgets`        | Budgets, and spending outside them       |
+| `PUT`    | `/api/insights/budgets`        | Set or remove monthly budgets            |
 | `GET`    | `/api/insights/recurring`      | Detected bills, subscriptions, income    |
 | `PUT`    | `/api/insights/recurring`      | Confirm or dismiss one or more of them   |
 | `POST`   | `/api/insights/recurring`      | Say that a payment repeats, or is coming |
@@ -253,6 +254,7 @@ Chat is paused (see Overview), so the endpoint answers 403 and the dashboard has
 - Never change a reviewed transaction. Running it twice must change nothing the second time (tested).
 - Rules are a step of `run.ts`, not something applied once. `match-rules.ts` decides what fits and `lib/rules.ts` is the one place that saves, previews and reorders them, for the API and MCP alike. Every run asks every rule again, so a rule's category (`rule_id`), name (`merchant_by_rule`, `merchant_before_rule`) and tags (`transaction_tag.by_rule`) follow the rule when it changes and go back when it is deleted (tested). Rules see the merchant a payment has by itself, never a name a rule gave it. A category of `Transfers` from a rule makes it a transfer.
 - The model never sees or overwrites what a rule filed. What a rule lets go of has no `category_source` again, so the model is asked.
+- Budgets are `monthly_budget` on a category, so they are the same every month. `lib/budgets.ts` works out how a month stands: a budget covers its subcategories and one inside another counts once, recurring payments that are still to come are `upcoming`, and `usual` is the median of the six full months before.
 - Totals come from `lib/transaction-query.ts`. Transfers are never income or spending, and refunds lower spending. Don't add up amounts in the client.
 
 ## Market prices
@@ -268,7 +270,7 @@ An account with a `ticker` and `units` is worth `units × price`. `lib/holdings.
 
 Endpoint: `/mcp` (OAuth-authenticated via Better Auth as OAuth provider).
 
-**Tools:** `get_accounts`, `get_transactions`, `search_transactions`, `get_cash_flow`, `get_recurring`, `get_categories`, `get_tags`, `get_rules`, `get_merchants`, `get_documents`, `get_document_file`, `get_balance_history`, `get_exchange_rates`, `get_institutions`, `search_symbols`, `get_performance`, `create_trade`, `delete_trade`, `create_recurring`, `stop_recurring`, plus create/update/delete for accounts, transactions, categories, merchants, tags, and rules (`apply_rule`, `preview_rule`; a rule is saved with one call and applies at once).
+**Tools:** `get_accounts`, `get_transactions`, `search_transactions`, `get_cash_flow`, `get_recurring`, `get_budgets`, `get_categories`, `get_tags`, `get_rules`, `get_merchants`, `get_documents`, `get_document_file`, `get_balance_history`, `get_exchange_rates`, `get_institutions`, `search_symbols`, `get_performance`, `create_trade`, `delete_trade`, `create_recurring`, `stop_recurring`, plus create/update/delete for accounts, transactions, categories, merchants, tags, and rules (`apply_rule`, `preview_rule`; a rule is saved with one call and applies at once).
 
 Implementation: `apps/api/src/mcp/`
 

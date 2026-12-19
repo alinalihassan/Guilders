@@ -2,12 +2,12 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import { CADENCES } from "../../db/schema/recurring";
+import { getBudgets, setBudgets } from "../../lib/budgets";
 import { daysBetweenUtc } from "../../lib/calendar-dates";
 import { documented, idParamSchema, jsonError, successSchema, validate } from "../../lib/http";
 import { createPlan, decide, updatePlan } from "../../lib/recurring-plans";
 import {
   countNeedsReview,
-  getBudgets,
   getCashFlow,
   getMonths,
   getRecurring,
@@ -15,6 +15,7 @@ import {
 } from "../../lib/transaction-query";
 import { requireAuth, type AuthEnv } from "../../middleware/auth";
 import { errorSchema } from "../../utils/error";
+import { monthlyBudgetSchema } from "../category/types";
 import { filterShape } from "../transaction/tools";
 
 const bucketSchema = z.object({
@@ -43,9 +44,30 @@ const cashFlowSchema = z.object({
 
 const monthQuerySchema = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) });
 
+const budgetFigures = {
+  spent: z.number(),
+  upcoming: z.number().describe("Recurring payments still expected this month"),
+};
+const usual = z.number().describe("The middle one of the six full months before");
 const budgetsSchema = z.object({
   currency: z.string(),
-  budgets: z.array(z.object({ category_id: z.number(), budget: z.number(), spent: z.number() })),
+  total: z
+    .object({ budget: z.number(), ...budgetFigures })
+    .describe("A budget inside another one only counts once"),
+  outside: z.object({ ...budgetFigures, usual }).describe("What isn't covered by any budget"),
+  usual_income: z.number(),
+  budgets: z.array(
+    z.object({
+      category_id: z.number(),
+      within_id: z.number().nullable().describe("The category whose budget covers this one too"),
+      budget: z.number(),
+      ...budgetFigures,
+      usual,
+    }),
+  ),
+  others: z
+    .array(z.object({ category_id: z.number().nullable(), ...budgetFigures, usual }))
+    .describe("Spending without a budget, the usual largest first"),
 });
 
 const monthsSchema = z.object({
@@ -162,7 +184,7 @@ export const insightsRoutes = new Hono<AuthEnv>()
       tags: ["Insights"],
       summary: "Get monthly budgets",
       description:
-        "Every category with a monthly budget and what was spent in it, including its subcategories. The one closest to its limit comes first.",
+        "Every category with a monthly budget, what was spent in it and what is still to come, including its subcategories. The one closest to its limit comes first. `others` has the categories without a budget and what usually goes there.",
       responses: { 200: budgetsSchema },
     }),
     validate("query", monthQuerySchema),
@@ -170,6 +192,29 @@ export const insightsRoutes = new Hono<AuthEnv>()
       const user = c.get("user");
       const { month } = c.req.valid("query");
       return c.json(await getBudgets(c.get("db"), user.id, user.currency ?? "EUR", month), 200);
+    },
+  )
+  .put(
+    "/budgets",
+    documented({
+      tags: ["Insights"],
+      summary: "Set monthly budgets",
+      description:
+        "Only the categories you send change. `null` takes a budget away. Amounts are in your own currency.",
+      responses: { 200: successSchema, 400: errorSchema, 404: errorSchema },
+    }),
+    validate(
+      "json",
+      z.object({
+        budgets: z
+          .array(z.object({ category_id: z.number().int(), budget: monthlyBudgetSchema }))
+          .min(1)
+          .max(500),
+      }),
+    ),
+    async (c) => {
+      await setBudgets(c.get("db"), c.get("user").id, c.req.valid("json").budgets);
+      return c.json({ success: true }, 200);
     },
   )
   .get(

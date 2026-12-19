@@ -205,8 +205,10 @@ describe("Transaction tools", () => {
     expect((await put("50")).status).toBe(200);
     // Saving something else about the category leaves its budget alone.
     expect((await put()).status).toBe(200);
-    expect(await budgets()).toEqual([{ category_id: home.id, budget: 50, spent: 60 }]);
-    expect(await budgets("2026-02")).toEqual([{ category_id: home.id, budget: 50, spent: 0 }]);
+    expect(await budgets()).toMatchObject([{ category_id: home.id, budget: 50, spent: 60 }]);
+    expect(await budgets("2026-02")).toMatchObject([
+      { category_id: home.id, budget: 50, spent: 0 },
+    ]);
 
     const parent = (await (
       await send("/api/category", "POST", { name: "Everything at home", monthly_budget: "100" })
@@ -214,7 +216,7 @@ describe("Transaction tools", () => {
     const { parent_id } = home;
     home.parent_id = parent.id;
     expect((await put(null)).status).toBe(200);
-    expect(await budgets()).toEqual([{ category_id: parent.id, budget: 100, spent: 60 }]);
+    expect(await budgets()).toMatchObject([{ category_id: parent.id, budget: 100, spent: 60 }]);
 
     home.parent_id = parent_id;
     await put();
