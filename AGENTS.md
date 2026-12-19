@@ -338,7 +338,7 @@ Queue: `guilders-webhook-events` (Cloudflare Queues, max batch 10, 5 retries, DL
 
 ### Local verification (agents)
 
-Local services: website `http://localhost:3001`, API `http://localhost:3000`, dashboard `http://localhost:3002`, docs `http://localhost:3003`. Start Postgres with `bun run db:up`, then `bun run db:migrate && bun run db:init`.
+Local services: website `http://localhost:3001`, API `http://localhost:3000`, dashboard `http://localhost:3002`, docs `http://localhost:3003`, email previews `http://localhost:3004`, Metro for the mobile app `http://localhost:8081`. `bun run dev` in the root starts Postgres and all of them, each line of output named after its app. The first time, run `bun run db:up`, then `bun run db:migrate && bun run db:init`.
 
 **Database.** Prefer `bun run db:query -- "SELECT id, email FROM \"user\" LIMIT 10"` (runs `psql` in `guilders-postgres`). `bun run db:studio` opens Drizzle Studio. Do not guess connection strings — local is `postgresql://postgres:postgres@localhost:5433/guilders` (host 5433 so it does not collide with other local Postgres).
 

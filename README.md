@@ -89,6 +89,13 @@ bun run db:migrate && bun run db:init
 ### Run locally
 
 ```bash
+# Everything at once: Postgres, API, dashboard, website, docs, email previews and Metro
+bun run dev
+```
+
+Or one at a time:
+
+```bash
 # API → http://localhost:3000
 cd apps/api && bun run dev
 
@@ -98,8 +105,8 @@ cd apps/dashboard && bun run dev
 # Docs → http://localhost:3003
 cd apps/docs && bun run dev
 
-# Mobile (scan QR with Expo Go)
-cd apps/mobile && bun run start
+# Mobile: a development build, not Expo Go
+cd apps/mobile && bun run ios   # or: bun run android
 ```
 
 ## API
