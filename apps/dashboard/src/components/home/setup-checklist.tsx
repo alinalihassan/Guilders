@@ -1,11 +1,9 @@
-import { useNavigate } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 
 import { Panel } from "@/components/common/panel";
 import { Button } from "@/components/ui/button";
 import { useDialog } from "@/hooks/useDialog";
 import { useAccounts } from "@/lib/queries/useAccounts";
-import { useReviewCount } from "@/lib/queries/useInsights";
 import { useTransactionSearch } from "@/lib/queries/useTransactions";
 import { useStore } from "@/lib/store";
 
@@ -15,12 +13,10 @@ export function SetupChecklist() {
   const dismiss = useStore((state) => state.dismissSetup);
   const { open: openAddAccount } = useDialog("addAccount");
   const { open: openImport } = useDialog("import");
-  const navigate = useNavigate();
   const { data: accounts } = useAccounts();
   const { data: transactions } = useTransactionSearch({}, { limit: 1 });
-  const { data: reviewCount } = useReviewCount();
 
-  if (dismissed || !accounts || !transactions || reviewCount == null) return null;
+  if (dismissed || !accounts || !transactions) return null;
   const hasTransactions = transactions.total > 0;
   if (accounts.length > 0 && hasTransactions) return null;
 
@@ -40,11 +36,9 @@ export function SetupChecklist() {
     {
       title: "Sort what's left",
       text: "Put a category on the few it wasn't sure about. It remembers for next time.",
-      done: hasTransactions && reviewCount === 0,
-      action: {
-        label: "Review",
-        run: () => navigate({ to: "/transactions", search: { review: true } }),
-      },
+      // Comes after this list is gone: Home then links to what needs a category.
+      done: false,
+      action: null,
     },
   ];
   const current = steps.findIndex((step) => !step.done);
@@ -73,7 +67,7 @@ export function SetupChecklist() {
             <div>
               <p className="text-sm font-medium">{step.title}</p>
               <p className="text-muted-foreground mt-0.5 text-sm text-pretty">{step.text}</p>
-              {index === current && (
+              {index === current && step.action && (
                 <Button size="sm" className="mt-3" onClick={step.action.run}>
                   {step.action.label}
                 </Button>
