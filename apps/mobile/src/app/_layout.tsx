@@ -57,7 +57,15 @@ function RootNavigation() {
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="(app)" options={{ animation: "none" }} />
-          <Stack.Screen name="transaction/new" options={{ ...sheet, title: "New Transaction" }} />
+          {/* Draws its own way in, over the page it was opened from. */}
+          <Stack.Screen
+            name="transaction/new"
+            options={{
+              presentation: "transparentModal",
+              animation: "none",
+              contentStyle: { backgroundColor: "transparent" },
+            }}
+          />
           <Stack.Screen name="transaction/[id]" options={{ ...sheet, title: "Transaction" }} />
           <Stack.Screen name="account/new" options={{ ...sheet, title: "New Account" }} />
           <Stack.Screen name="account/edit/[id]" options={{ ...sheet, title: "Edit Account" }} />

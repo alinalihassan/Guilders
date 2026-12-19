@@ -14,14 +14,12 @@ import { accountSource, accountSubtypeLabels, type AccountSubtype } from "@/lib/
 import { formatAgo } from "@/lib/format-time";
 import { toolbarIcon } from "@/lib/icons";
 import { formatPercent, formatUnits } from "@/lib/money";
-import { showTransactions } from "@/lib/navigate";
+import { openAccount, showTransactions } from "@/lib/navigate";
 import { useAccount, useRemoveAccount } from "@/lib/queries/useAccounts";
 import { useSyncAccount } from "@/lib/queries/useConnections";
 import { usePerformance } from "@/lib/queries/useInvestments";
 import { useTransactionSearch } from "@/lib/queries/useTransactions";
 import { colors } from "@/theme/colors";
-
-import { openAccount } from "../index";
 
 export default function AccountScreen() {
   const id = Number(useLocalSearchParams<{ id: string }>().id);

@@ -45,11 +45,14 @@ export function MerchantLogo({
   name,
   logoUrl,
   size = 36,
+  disc,
   fallback,
 }: {
   name: string;
   logoUrl?: string | null;
   size?: number;
+  /** The colour behind what is shown without a logo. */
+  disc?: string;
   /** Shown without a logo, in place of the first letter. */
   fallback?: ReactNode;
 }) {
@@ -67,7 +70,7 @@ export function MerchantLogo({
   }
   if (fallback) return fallback;
   return (
-    <Disc size={size}>
+    <Disc size={size} color={disc}>
       <Text style={{ fontSize: size * 0.42, fontWeight: "600", color: colors.secondaryLabel }}>
         {name.match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "?"}
       </Text>
@@ -97,16 +100,25 @@ function iconFor({ kind, amount, description }: LogoItem): LucideIcon | null {
 }
 
 /** The share it is about, the shop, or a sign for what happened. */
-export function TransactionLogo({ item, size = 36 }: { item: LogoItem; size?: number }) {
+export function TransactionLogo({
+  item,
+  size = 36,
+  disc,
+}: {
+  item: LogoItem;
+  size?: number;
+  disc?: string;
+}) {
   const Icon = iconFor(item);
   return (
     <MerchantLogo
       name={item.title}
       logoUrl={item.image ?? item.merchant?.logo_url}
       size={size}
+      disc={disc}
       fallback={
         Icon ? (
-          <Disc size={size}>
+          <Disc size={size} color={disc}>
             {createElement(Icon, { size: size * 0.45, color: colors.secondaryLabel as string })}
           </Disc>
         ) : undefined
@@ -129,9 +141,11 @@ const ACCOUNT_ICONS: Record<AccountSubtype, LucideIcon> = {
 export function AccountIcon({
   account,
   size = 36,
+  disc,
 }: {
   account: { image: string | null; subtype: string };
   size?: number;
+  disc?: string;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
   if (account.image && failed !== account.image) {
@@ -148,7 +162,7 @@ export function AccountIcon({
   }
   const Icon = ACCOUNT_ICONS[account.subtype as AccountSubtype] ?? Landmark;
   return (
-    <Disc size={size}>
+    <Disc size={size} color={disc}>
       <Icon size={size * 0.5} color={colors.secondaryLabel as string} />
     </Disc>
   );

@@ -11,3 +11,7 @@ export function showTransactions(filters: TransactionFilters = {}) {
   );
   router.navigate({ pathname: "/(app)/(transactions)", params: { ...params, at: Date.now() } });
 }
+
+export function openAccount(account: { id: number }) {
+  router.push({ pathname: "/(app)/(home)/account/[id]", params: { id: account.id } });
+}

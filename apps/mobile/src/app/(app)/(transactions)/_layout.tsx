@@ -14,7 +14,10 @@ export default function TransactionsLayout() {
         contentStyle: { backgroundColor: colors.groupedBackground },
       }}
     >
-      <Stack.Screen name="index" options={{ title: "Transactions" }} />
+      <Stack.Screen
+        name="index"
+        options={{ title: "Activity", headerShown: false, scrollEdgeEffects: { top: "hidden" } }}
+      />
     </Stack>
   );
 }
