@@ -1,12 +1,12 @@
 import * as LocalAuthentication from "expo-local-authentication";
 import { router } from "expo-router";
 import { Stack } from "expo-router/stack";
-import { Alert, Linking, Platform } from "react-native";
+import { Alert, Platform } from "react-native";
 
 import { NativeSwitch } from "@/components/native-switch";
 import { IconBadge, Note, Row, Screen, Section } from "@/components/ui";
 import { signOut } from "@/lib/auth-client";
-import { APP_VERSION, DASHBOARD_URL } from "@/lib/config";
+import { APP_VERSION } from "@/lib/config";
 import { toolbarIcon } from "@/lib/icons";
 import { disableNotifications, enableNotifications } from "@/lib/notifications";
 import { pick } from "@/lib/picker";
@@ -192,11 +192,6 @@ export default function Settings() {
             title="Change Password"
             chevron
             onPress={() => router.push("/settings/password")}
-          />
-          <Row
-            title="Open Web Dashboard"
-            titleStyle={{ color: colors.accent }}
-            onPress={() => void Linking.openURL(DASHBOARD_URL)}
           />
           <Row testID="sign-out" title="Sign Out" destructive onPress={confirmSignOut} />
         </Section>
