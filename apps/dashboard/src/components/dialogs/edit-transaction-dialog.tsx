@@ -154,8 +154,17 @@ function Details({
   const merchant = merchants?.find((candidate) => candidate.id === transaction.merchant_id);
   const account = accounts?.find((candidate) => candidate.id === transaction.account_id);
   const listedTitle = "title" in initial ? (initial as ListedTransaction).title : undefined;
-  const title = merchant?.name ?? listedTitle ?? transaction.description;
   const amount = Number(transaction.amount);
+  const otherAccountId =
+    transaction.kind === "transfer"
+      ? (transaction.other_side?.account_id ??
+        ("other_account_id" in initial ? (initial as ListedTransaction).other_account_id : null))
+      : null;
+  const otherAccount = accounts?.find((candidate) => candidate.id === otherAccountId)?.name;
+  // The same name as in the list it was opened from.
+  const title = otherAccount
+    ? `${amount < 0 ? "To" : "From"} ${otherAccount}`
+    : (merchant?.name ?? listedTitle ?? transaction.description);
   const timestamp = new Date(transaction.timestamp);
   const day = String(transaction.timestamp).slice(0, 10);
   const time = useFormattedTime(timestamp);
