@@ -6,6 +6,7 @@ import { BalanceCard } from "@/components/balance-card";
 import { Bar, PaceChart } from "@/components/charts";
 import { CategoryIcon, RecurringLogo } from "@/components/logos";
 import { Money } from "@/components/money";
+import { PaceNote } from "@/components/pace-note";
 import { RowsSkeleton, Skeleton } from "@/components/skeleton";
 import { SymbolView } from "@/components/symbol";
 import { TransactionRows } from "@/components/transaction-list";
@@ -64,32 +65,7 @@ export default function Home() {
         ) : (
           <Welcome />
         )}
-        {reviewCount > 0 ? (
-          <Card>
-            <Row
-              testID="review"
-              title={`${reviewCount.toLocaleString()} to review`}
-              subtitle={
-                reviewCount === 1
-                  ? "A transaction needs a category"
-                  : "Transactions that need a category"
-              }
-              leading={
-                <View
-                  style={{
-                    width: 10,
-                    height: 10,
-                    borderRadius: 5,
-                    marginHorizontal: 13,
-                    backgroundColor: colors.attention,
-                  }}
-                />
-              }
-              chevron
-              onPress={() => showTransactions({ review: true })}
-            />
-          </Card>
-        ) : null}
+        {reviewCount > 0 ? <ToReview count={reviewCount} /> : null}
         {recent?.total ? (
           <>
             <ThisMonth />
@@ -104,6 +80,33 @@ export default function Home() {
         ) : null}
       </Screen>
     </>
+  );
+}
+
+/** The first few that need a category, and the way to go through them one by one. */
+function ToReview({ count }: { count: number }) {
+  const { data } = useTransactionSearch({ review: true }, { limit: 3 });
+  return (
+    <Section
+      title="To Review"
+      inset={64}
+      action={
+        <SectionLink
+          label={`All ${count.toLocaleString()}`}
+          onPress={() => showTransactions({ review: true })}
+        />
+      }
+    >
+      {data ? <TransactionRows items={data.items} /> : <RowsSkeleton rows={Math.min(count, 3)} />}
+      <View style={{ padding: 12, paddingTop: 6 }}>
+        <Button
+          testID="review"
+          title={count === 1 ? "Give It a Category" : "Sort Them Out"}
+          variant="primary"
+          onPress={() => router.push("/review")}
+        />
+      </View>
+    </Section>
   );
 }
 
@@ -264,12 +267,46 @@ function ThisMonth() {
           {pace && data.spending > 0 ? (
             <View style={{ marginTop: 10, gap: 6 }}>
               <PaceChart pace={pace} />
-              <Note style={{ fontSize: 12 }}>
-                Spending by day, against the month before (dashed)
-              </Note>
+              <PaceNote pace={pace} month={month!} />
             </View>
           ) : null}
         </View>
+        {budgets && budgets.budgets.length > 1 ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() =>
+              router.navigate({ pathname: "/(app)/(insights)", params: { view: "budgets" } })
+            }
+            style={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 10, gap: 8 }}
+          >
+            <Text style={{ fontSize: 16, color: colors.secondaryLabel }}>
+              <Money
+                value={Math.abs(budgets.total.budget - budgets.total.spent)}
+                currency={budgets.currency}
+                cents={false}
+                style={{
+                  fontSize: 16,
+                  fontWeight: "600",
+                  color:
+                    budgets.total.spent > budgets.total.budget ? colors.destructive : colors.label,
+                }}
+              />{" "}
+              {budgets.total.spent > budgets.total.budget ? "over" : "left of"}{" "}
+              <Money
+                value={budgets.total.budget}
+                currency={budgets.currency}
+                cents={false}
+                style={{ fontSize: 16, color: colors.secondaryLabel }}
+              />{" "}
+              budgeted
+            </Text>
+            <Bar
+              ratio={budgets.total.budget > 0 ? budgets.total.spent / budgets.total.budget : 1}
+              marker={isNow ? gone : undefined}
+              color={budgets.total.spent > budgets.total.budget ? palette.over : undefined}
+            />
+          </Pressable>
+        ) : null}
         {budgets?.budgets.length
           ? budgets.budgets.slice(0, 5).map((item) => {
               const category = categories?.find((candidate) => candidate.id === item.category_id);

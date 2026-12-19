@@ -7,6 +7,7 @@ import { Bar, CashFlowChart } from "@/components/charts";
 import { EmptyState } from "@/components/empty-state";
 import { CategoryIcon, MerchantLogo, RecurringLogo } from "@/components/logos";
 import { Money, useMoneyText } from "@/components/money";
+import { PaceNote } from "@/components/pace-note";
 import { Segmented } from "@/components/segmented";
 import { RowsSkeleton, Skeleton } from "@/components/skeleton";
 import { SymbolView } from "@/components/symbol";
@@ -23,10 +24,10 @@ import {
 } from "@/lib/date-range";
 import { showTransactions } from "@/lib/navigate";
 import { useCategories } from "@/lib/queries/useCategories";
-import { useBudgets, useCashFlow, useRecurring } from "@/lib/queries/useInsights";
+import { useBudgets, useCashFlow, useRecurring, useSpendingPace } from "@/lib/queries/useInsights";
 import { useMerchants } from "@/lib/queries/useMerchants";
 import { NO_CATEGORY } from "@/lib/queries/useTransactions";
-import { CADENCE_LABEL, daysUntil } from "@/lib/recurring";
+import { CADENCE_LABEL, daysUntil, occurrencesIn } from "@/lib/recurring";
 import { chartColors, colors } from "@/theme/colors";
 
 const VIEWS = [
@@ -161,6 +162,7 @@ function CashFlowView({
 }) {
   const range = monthRange(month);
   const { data, isLoading } = useCashFlow(range);
+  const { data: pace } = useSpendingPace(month);
   const { data: categories } = useCategories();
   const { data: merchants } = useMerchants();
   const palette = chartColors();
@@ -194,6 +196,7 @@ function CashFlowView({
         {year?.months.length ? (
           <CashFlowChart months={year.months} selected={month} onSelect={onMonth} />
         ) : null}
+        {pace && data.spending > 0 ? <PaceNote pace={pace} month={month} /> : null}
       </Card>
       {empty ? (
         <EmptyState
@@ -542,6 +545,11 @@ function RecurringView() {
   const monthly = (items: Recurring[]) =>
     items.reduce((sum, item) => sum + Math.abs(item.monthly_converted), 0);
 
+  // The day it left the account this month, for the ones that are done until the next.
+  const thisMonth = today().slice(0, 7);
+  const paidOn = (item: Recurring) =>
+    item.history.findLast((payment) => payment.date.startsWith(thisMonth))?.date;
+
   const rows = (items: Recurring[]) =>
     items.map((item) => {
       const merchant = merchants?.find((candidate) => candidate.id === item.merchant_id);
@@ -554,7 +562,9 @@ function RecurringView() {
           subtitle={
             item.missed_date
               ? `Expected ${formatDay(item.missed_date)}, not seen since`
-              : `${CADENCE_LABEL[item.cadence]} · ${formatDay(item.next_date)}, ${daysUntil(item.next_date)}`
+              : paidOn(item)
+                ? `Paid ${formatDay(paidOn(item)!)} · next ${formatDay(item.next_date)}`
+                : `${CADENCE_LABEL[item.cadence]} · ${formatDay(item.next_date)}, ${daysUntil(item.next_date)}`
           }
           leading={<RecurringLogo merchant={merchant} category={category} />}
           trailing={
@@ -572,7 +582,7 @@ function RecurringView() {
 
   return (
     <>
-      <RecurringTotals bills={monthly(bills)} income={monthly(income)} />
+      <RecurringTotals bills={monthly(bills)} income={monthly(income)} items={bills} />
       {bills.length ? (
         <Section title="Bills & Subscriptions" inset={64}>
           {rows(bills)}
@@ -587,14 +597,64 @@ function RecurringView() {
   );
 }
 
-function RecurringTotals({ bills, income }: { bills: number; income: number }) {
+function RecurringTotals({
+  bills,
+  income,
+  items,
+}: {
+  bills: number;
+  income: number;
+  items: Recurring[];
+}) {
   const { data } = useCashFlow(presetRange("this-month"));
   const currency = data?.currency ?? "EUR";
   const palette = chartColors();
+  // What this month's bills come to, and how much of that has left the account already.
+  const month = today().slice(0, 7);
+  let paid = 0;
+  let coming = 0;
+  let open = 0;
+  for (const item of items) {
+    // Amounts are in the payment's own currency; this is what one of them is in the user's.
+    const rate = item.monthly_amount ? item.monthly_converted / item.monthly_amount : 1;
+    for (const occurrence of occurrencesIn(item, month)) {
+      const amount = Math.abs(occurrence.amount * rate);
+      if (occurrence.paid) paid += amount;
+      else {
+        coming += amount;
+        open += 1;
+      }
+    }
+  }
+  const total = paid + coming;
   return (
-    <Card style={{ padding: 16, flexDirection: "row", gap: 12 }}>
-      <Stat label="Bills a month" value={bills} currency={currency} color={palette.spending} />
-      <Stat label="Income a month" value={income} currency={currency} color={palette.income} />
+    <Card style={{ padding: 16, gap: 14 }}>
+      <View style={{ flexDirection: "row", gap: 12 }}>
+        <Stat label="Bills a month" value={bills} currency={currency} color={palette.spending} />
+        <Stat label="Income a month" value={income} currency={currency} color={palette.income} />
+      </View>
+      {total > 0 ? (
+        <View style={{ gap: 8 }}>
+          <Bar ratio={paid / total} color={palette.spending} />
+          <Note>
+            <Money
+              value={paid}
+              currency={currency}
+              cents={false}
+              style={{ color: colors.label, fontWeight: "600" }}
+            />{" "}
+            of{" "}
+            <Money
+              value={total}
+              currency={currency}
+              cents={false}
+              style={{ color: colors.secondaryLabel }}
+            />{" "}
+            paid in {formatMonth(month)}
+            {open > 0 ? `, ${open} still to come` : ""}
+          </Note>
+        </View>
+      ) : null}
     </Card>
   );
 }

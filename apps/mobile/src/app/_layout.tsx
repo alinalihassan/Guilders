@@ -57,6 +57,7 @@ function RootNavigation() {
           <Stack.Screen name="category/[id]" options={{ ...sheet, title: "Category" }} />
           <Stack.Screen name="recurring/[key]" options={{ ...sheet, title: "Recurring" }} />
           <Stack.Screen name="budget/[id]" options={{ ...sheet, title: "Budget" }} />
+          <Stack.Screen name="review" options={{ ...sheet, title: "Review" }} />
           <Stack.Screen name="picker" options={{ ...sheet, title: "" }} />
           <Stack.Screen name="settings" options={{ presentation: "modal" }} />
         </Stack.Protected>
