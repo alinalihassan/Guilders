@@ -1,8 +1,8 @@
 import { institution } from "../../db/schema/institutions";
 import { saveInstitutionConnection, saveProviderConnection } from "../../lib/connections";
 import { createDb } from "../../lib/db";
-import { trackSync } from "../../lib/sync-jobs";
-import { Trading212Error } from "./client";
+import { queueSyncs, trackSync } from "../../lib/sync-jobs";
+import { QUICK_LOOK, Trading212Error } from "./client";
 import { fetchPortfolio, saveTrading212 } from "./sync";
 
 const connectionKey = (userId: string) => `trading212:${userId}`;
@@ -60,7 +60,22 @@ export async function connectTrading212(params: {
   });
 
   await trackSync(db, connectionId, () =>
-    saveTrading212(db, params.userId, connectionId, credentials, params.logoUrl, portfolio),
+    saveTrading212(
+      db,
+      params.userId,
+      connectionId,
+      credentials,
+      params.logoUrl,
+      portfolio,
+      QUICK_LOOK,
+    ),
   );
+  const saved = await db.query.institutionConnection.findFirst({ where: { id: connectionId } });
+  if (saved?.sync_status === "done" && !saved.history_complete) {
+    // The older part can take minutes, so nobody has to wait for it.
+    await queueSyncs(db, [
+      { providerName: "Trading212", userId: params.userId, institutionConnectionId: connectionId },
+    ]);
+  }
   return { accounts: 1, institutions: 1 };
 }

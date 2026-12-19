@@ -16,7 +16,11 @@ import { errorSchema } from "../../utils/error";
 import { institutionConnectionWithRelationsSchema } from "./types";
 
 const { secret: _secret, ...publicProviderConnection } = getColumns(providerConnection);
-const { sync_changed_at: _changed, ...publicConnection } = getColumns(institutionConnection);
+const {
+  sync_changed_at: _changed,
+  history_complete: _complete,
+  ...publicConnection
+} = getColumns(institutionConnection);
 
 function connectionsOf(db: Database, userId: string, id?: number) {
   return db

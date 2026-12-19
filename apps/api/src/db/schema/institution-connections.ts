@@ -42,6 +42,8 @@ export const institutionConnection = pgTable(
     /** What went wrong last time, in words for the user. */
     sync_error: varchar("sync_error", { length: 300 }),
     last_synced_at: timestamp("last_synced_at", { withTimezone: true }),
+    /** Whether the past was read to its very start. Until then, new rows alone aren't enough. */
+    history_complete: boolean("history_complete").notNull().default(false),
   },
   (table) => [
     index("institution_connection_institution_idx").on(table.institution_id),

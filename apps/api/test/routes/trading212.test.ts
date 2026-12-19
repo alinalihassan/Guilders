@@ -34,6 +34,9 @@ let positions = [position(apple, 2, 400, 300), position(fund, 5, 500, 400)];
 let dividends: object[] = [];
 let orders: object[] | null = null;
 let ordersStatus = 403;
+/** Deposits, 50 a page. Null for a key that may not read them. */
+let deposits: number | null = null;
+let depositPages: number[] = [];
 const order = (id: number, side: "BUY" | "SELL", quantity: number, net: number, more = {}) => ({
   order: { id, side, ticker: "AAPL_US_EQ", instrument: apple },
   fill: {
@@ -68,7 +71,19 @@ const broker = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.pathname.endsWith("/orders")) {
     return orders ? Response.json({ items: orders }) : new Response(null, { status: ordersStatus });
   }
-  // Deposits are a permission this key doesn't have.
+  if (url.pathname.endsWith("/transactions") && deposits != null) {
+    const start = Number(url.searchParams.get("cursor") ?? 0);
+    depositPages.push(start / 50);
+    const items = Array.from({ length: Math.min(50, deposits - start) }, (_, index) => ({
+      amount: 1,
+      currency: "EUR",
+      dateTime: new Date(Date.UTC(2026, 0, 1) - (start + index) * 3_600_000).toISOString(),
+      reference: `m${deposits! - start - index}`,
+      type: "DEPOSIT",
+    }));
+    const next = start + 50 < deposits ? `limit=50&cursor=${start + 50}` : null;
+    return Response.json({ items, nextPagePath: next });
+  }
   return new Response(null, { status: 403 });
 });
 
@@ -238,6 +253,40 @@ describe("Trading 212", () => {
     });
     expect(removed.status).toBe(409);
     orders = null;
+  });
+
+  it("reads a long history to its start, and only what is new after that", async () => {
+    const db = createDb();
+    const connection = () => db.query.institutionConnection.findFirst();
+    const job = {
+      providerName: "Trading212" as const,
+      userId,
+      institutionConnectionId: (await connection())!.id,
+    };
+    const parent = (await accounts()).find((row) => row.parent == null)!;
+    const saved = async () =>
+      (await db.query.transaction.findMany({ where: { account_id: parent.id } })).filter((row) =>
+        row.provider_transaction_id?.startsWith("movement:"),
+      ).length;
+
+    deposits = 981;
+    const send = vi.spyOn(env.WEBHOOK_QUEUE, "sendBatch");
+    expect((await connect()).status).toBe(200);
+    expect(await saved()).toBe(750);
+    expect(await connection()).toMatchObject({ sync_status: "queued", history_complete: false });
+    expect(send).toHaveBeenCalledOnce();
+    send.mockRestore();
+
+    expect(await syncConnection(job)).toEqual({ status: "done" });
+    expect(await saved()).toBe(981);
+    expect((await connection())!.history_complete).toBe(true);
+
+    deposits = 984;
+    depositPages = [];
+    expect(await syncConnection(job)).toEqual({ status: "done" });
+    expect(await saved()).toBe(984);
+    expect(depositPages).toEqual([0, 1]);
+    deposits = null;
   });
 
   it("shows how the last update went, also when half of it worked", async () => {

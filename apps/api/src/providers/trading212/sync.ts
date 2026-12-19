@@ -13,7 +13,16 @@ import { SYNCED_ACCOUNT_LOCKED_ATTRIBUTES } from "../../lib/locked-attributes";
 import { insertNewTransactions } from "../../lib/persist-transactions";
 import { openSecret } from "../../lib/secrets";
 import { ProviderError } from "../provider-error";
-import { getActivity, getOrders, getPositions, getSummary, isRejectedKey } from "./client";
+import {
+  FULL_READ,
+  getActivity,
+  getOrders,
+  getPositions,
+  getSummary,
+  type HistoryQuery,
+  type HistoryReach,
+  isRejectedKey,
+} from "./client";
 import { activityRows, instrumentLogo, marketSymbol, tradeRows } from "./map";
 import type { Trading212Position, Trading212Summary } from "./types";
 
@@ -52,6 +61,7 @@ export async function syncTrading212Connection(
       credentials,
       connection.institution?.logo_url ?? "",
       portfolio,
+      FULL_READ,
     );
     if (connection.broken) await setBroken(db, institutionConnectionId, false);
     return problem;
@@ -73,6 +83,7 @@ export async function saveTrading212(
   credentials: string,
   logoUrl: string,
   { summary, positions }: Trading212Portfolio,
+  reach: HistoryReach,
 ): Promise<string | null> {
   const existing = await db.query.account.findMany({
     where: { institution_connection_id: institutionConnectionId, user_id: userId },
@@ -158,10 +169,22 @@ export async function saveTrading212(
     );
   }
 
+  const connection = await db.query.institutionConnection.findFirst({
+    where: { id: institutionConnectionId },
+    columns: { history_complete: true },
+  });
+  const history = { readAll: !connection?.history_complete, reach };
   const lists = await Promise.allSettled([
-    saveActivity(db, userId, parentId, currency, credentials),
-    saveOrders(db, parentId, currency, credentials),
+    saveActivity(db, userId, parentId, currency, credentials, history),
+    saveOrders(db, parentId, currency, credentials, history),
   ]);
+  const isCutShort = lists.some((list) => list.status === "fulfilled" && !list.value);
+  if (isCutShort || lists.every((list) => list.status === "fulfilled")) {
+    await db
+      .update(institutionConnection)
+      .set({ history_complete: !isCutShort })
+      .where(eq(institutionConnection.id, institutionConnectionId));
+  }
   const failed = lists.find((list) => list.status === "rejected");
   if (!failed) return null;
   // The balances are right without it, and the next sync picks it up.
@@ -171,20 +194,23 @@ export async function saveTrading212(
     : "Balances are up to date, but the history couldn't be read. We'll try again later.";
 }
 
-/** Purchases and sales, each tied to what is left of it. */
+type Reading = Omit<HistoryQuery, "isKnown">;
+
+/** Purchases and sales, each tied to what is left of it. Returns whether that was all of them. */
 async function saveOrders(
   db: Database,
   accountId: number,
   currency: string,
   credentials: string,
-): Promise<void> {
+  reading: Reading,
+): Promise<boolean> {
   const saved = await db
     .select({ id: trade.provider_trade_id })
     .from(trade)
     .where(and(eq(trade.account_id, accountId), isNotNull(trade.provider_trade_id)));
   const known = new Set(saved.map((row) => row.id));
-  const orders = await getOrders(credentials, (id) => known.has(id));
-  const rows = tradeRows(orders, accountId, currency);
+  const orders = await getOrders(credentials, { ...reading, isKnown: (id) => known.has(id) });
+  const rows = tradeRows(orders.items, accountId, currency);
   for (let i = 0; i < rows.length; i += TRADE_CHUNK) {
     await db
       .insert(trade)
@@ -200,6 +226,7 @@ async function saveOrders(
       and holding.provider_account_id = 'position:' || ${trade.symbol}
       and ${trade.holding_id} is distinct from holding.id
   `);
+  return orders.isComplete;
 }
 
 async function saveActivity(
@@ -208,7 +235,8 @@ async function saveActivity(
   accountId: number,
   currency: string,
   credentials: string,
-): Promise<void> {
+  reading: Reading,
+): Promise<boolean> {
   const rows = await db
     .select({ id: transaction.provider_transaction_id })
     .from(transaction)
@@ -216,12 +244,16 @@ async function saveActivity(
       and(eq(transaction.account_id, accountId), isNotNull(transaction.provider_transaction_id)),
     );
   const known = new Set(rows.map((row) => row.id));
-  const activity = await getActivity(credentials, (id) => known.has(id));
+  const { activity, isComplete } = await getActivity(credentials, {
+    ...reading,
+    isKnown: (id) => known.has(id),
+  });
   const fresh = activityRows(activity, accountId, currency);
-  if (!fresh.length) return;
+  if (!fresh.length) return isComplete;
 
   await seedDefaultCategoriesForUser(db, userId);
   const added = await insertNewTransactions(db, accountId, fresh);
   await applyRulesToTransactions(db, userId, added);
   await enrichUserTransactions(db, userId);
+  return isComplete;
 }

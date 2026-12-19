@@ -10,9 +10,23 @@ import type {
 
 const BASE_URL = "https://live.trading212.com";
 const PAGE_SIZE = 50;
-/** More than anyone needs, and well inside the 20 requests a minute each list allows. */
-const MAX_PAGES = 15;
-const LONGEST_WAIT_MS = 10_000;
+
+/** How much of the past to read, and how long to wait when Trading 212 asks us to slow down. */
+export type HistoryReach = { pages: number; waitMs: number };
+/** While someone is waiting. Each list allows 20 requests a minute. */
+export const QUICK_LOOK: HistoryReach = { pages: 15, waitMs: 10_000 };
+/** In the background: everything, with a limit only against reading forever. */
+export const FULL_READ: HistoryReach = { pages: 200, waitMs: 70_000 };
+const MAX_RETRIES = 3;
+const MIN_WAIT_MS = 500;
+
+export type History<T> = { items: T[]; isComplete: boolean };
+export type HistoryQuery = {
+  isKnown: (id: string) => boolean;
+  /** Also look behind what is known already, because an earlier read stopped halfway. */
+  readAll: boolean;
+  reach: HistoryReach;
+};
 
 export class Trading212Error extends ProviderError {
   constructor(
@@ -42,7 +56,12 @@ function messageFor(status: number): string {
   }
 }
 
-async function get<T>(path: string, credentials: string, retry = true): Promise<T> {
+async function get<T>(
+  path: string,
+  credentials: string,
+  waitMs = QUICK_LOOK.waitMs,
+  retries = MAX_RETRIES,
+): Promise<T> {
   const response = await fetch(`${BASE_URL}${path}`, {
     headers: {
       Accept: "application/json",
@@ -51,12 +70,12 @@ async function get<T>(path: string, credentials: string, retry = true): Promise<
   });
   if (response.ok) return (await response.json()) as T;
 
-  if (response.status === 429 && retry) {
+  if (response.status === 429 && retries > 0) {
     const resetsAt = Number(response.headers.get("x-ratelimit-reset")) * 1000;
     const wait = resetsAt - Date.now();
-    if (wait > 0 && wait <= LONGEST_WAIT_MS) {
-      await new Promise((resolve) => setTimeout(resolve, wait));
-      return get(path, credentials, false);
+    if (wait <= waitMs) {
+      await new Promise((resolve) => setTimeout(resolve, Math.max(wait, MIN_WAIT_MS)));
+      return get(path, credentials, waitMs, retries - 1);
     }
   }
   throw new Trading212Error(response.status, messageFor(response.status));
@@ -70,34 +89,40 @@ export function getPositions(credentials: string): Promise<Trading212Position[]>
   return get("/api/v0/equity/positions", credentials);
 }
 
-/** Newest first, back to the first page that holds nothing new. */
+/** Newest first, back to the first page that holds nothing new, or to the very start. */
 async function getHistory<T>(
   list: "dividends" | "transactions" | "orders",
   credentials: string,
-  isKnown: (item: T) => boolean,
-): Promise<T[]> {
+  idOf: (item: T) => string,
+  { isKnown, readAll, reach }: HistoryQuery,
+): Promise<History<T>> {
   const items: T[] = [];
   let query = `limit=${PAGE_SIZE}`;
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (let page = 0; page < reach.pages; page++) {
     const data = await get<{ items?: T[]; nextPagePath?: string | null }>(
       `/api/v0/equity/history/${list}?${query}`,
       credentials,
+      reach.waitMs,
     );
-    const found = (data.items ?? []).filter((item) => !isKnown(item));
+    const found = (data.items ?? []).filter((item) => !isKnown(idOf(item)));
     items.push(...found);
     // Either a full path or only its query, depending on the list.
     const next = data.nextPagePath?.split("?").at(-1);
-    if (!next || !found.length) break;
+    if (!next || !data.items?.length || (!found.length && !readAll)) {
+      return { items, isComplete: true };
+    }
     query = next;
   }
-  return items;
+  return { items, isComplete: false };
 }
 
-async function optional<T>(request: Promise<T[]>): Promise<T[]> {
+async function optional<T>(request: Promise<History<T>>): Promise<History<T>> {
   try {
     return await request;
   } catch (error) {
-    if (error instanceof Trading212Error && error.status === 403) return [];
+    if (error instanceof Trading212Error && error.status === 403) {
+      return { items: [], isComplete: true };
+    }
     throw error;
   }
 }
@@ -105,11 +130,9 @@ async function optional<T>(request: Promise<T[]>): Promise<T[]> {
 /** Purchases and sales, for a key that is allowed to read them. */
 export function getOrders(
   credentials: string,
-  isKnown: (id: string) => boolean,
-): Promise<Trading212Order[]> {
-  return optional(
-    getHistory<Trading212Order>("orders", credentials, (item) => isKnown(orderId(item))),
-  );
+  query: HistoryQuery,
+): Promise<History<Trading212Order>> {
+  return optional(getHistory("orders", credentials, orderId, query));
 }
 
 /**
@@ -118,19 +141,16 @@ export function getOrders(
  */
 export async function getActivity(
   credentials: string,
-  isKnown: (id: string) => boolean,
-): Promise<Trading212Activity> {
+  query: HistoryQuery,
+): Promise<{ activity: Trading212Activity; isComplete: boolean }> {
   const [dividends, movements] = await Promise.all([
-    optional(
-      getHistory<Trading212Dividend>("dividends", credentials, (item) => isKnown(dividendId(item))),
-    ),
-    optional(
-      getHistory<Trading212Movement>("transactions", credentials, (item) =>
-        isKnown(movementId(item)),
-      ),
-    ),
+    optional(getHistory("dividends", credentials, dividendId, query)),
+    optional(getHistory("transactions", credentials, movementId, query)),
   ]);
-  return { dividends, movements };
+  return {
+    activity: { dividends: dividends.items, movements: movements.items },
+    isComplete: dividends.isComplete && movements.isComplete,
+  };
 }
 
 /** An order can be filled in parts, and each part is a trade. */
