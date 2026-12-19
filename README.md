@@ -75,10 +75,15 @@ cd Guilders
 bun install
 
 cp apps/api/.env.example apps/api/.env
-# Edit apps/api/.env (Wrangler loads this file; do not create .dev.vars)
+cp apps/dashboard/.env.example apps/dashboard/.env
+# Give GUILDERS_SECRET and BETTER_AUTH_SECRET in apps/api/.env a long random value,
+# for example from `openssl rand -base64 32`. Do not create .dev.vars.
 
 # Optional: start local Postgres (matches the default DATABASE_URL)
-docker compose up -d
+bun run db:up
+
+# Create the tables and fill in currencies, countries and providers
+bun run db:migrate && bun run db:init
 ```
 
 ### Run locally
@@ -95,13 +100,6 @@ cd apps/docs && bun run dev
 
 # Mobile (scan QR with Expo Go)
 cd apps/mobile && bun run start
-```
-
-### Database (first-time setup)
-
-```bash
-cd apps/api
-bun db:migrate && bun db:init
 ```
 
 ## API
@@ -128,7 +126,7 @@ Guilders exposes an MCP server so AI agents can access your financial data with 
 
 **Endpoint:** `https://guilders.app/mcp`
 
-Authenticates via OAuth — your AI agent requests access and you approve it through the dashboard.
+Authenticates via OAuth — your AI agent requests access and you approve it through the dashboard. [How to connect one](https://docs.guilders.app/assistants).
 
 ## Build Your Own Integrations
 
