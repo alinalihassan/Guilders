@@ -8,6 +8,7 @@ import { IconBadge, Note, Row, Screen, Section } from "@/components/ui";
 import { signOut } from "@/lib/auth-client";
 import { APP_VERSION, DASHBOARD_URL } from "@/lib/config";
 import { toolbarIcon } from "@/lib/icons";
+import { disableNotifications, enableNotifications } from "@/lib/notifications";
 import { pick } from "@/lib/picker";
 import { useCurrencies } from "@/lib/queries/useCurrencies";
 import { useDeleteAccount, useUpdateUserSettings, useUser } from "@/lib/queries/useUser";
@@ -24,6 +25,14 @@ export default function Settings() {
   const amountsHidden = usePref("amountsHidden");
   const appearance = usePref("appearance");
   const appLock = usePref("appLock");
+  const notifications = usePref("pushToken") != null;
+
+  const toggleNotifications = async (next: boolean) => {
+    if (!next) return disableNotifications();
+    const problem = await enableNotifications();
+    // An alert: on iOS this sheet covers the place where toasts appear.
+    if (problem) Alert.alert("Notifications are still off", problem);
+  };
 
   const toggleLock = async (next: boolean) => {
     if (!next) return setPref("appLock", false);
@@ -31,9 +40,10 @@ export default function Settings() {
       (await LocalAuthentication.getEnrolledLevelAsync()) !==
       LocalAuthentication.SecurityLevel.NONE;
     if (!canAsk) {
-      return toast.error("No lock on this device", {
-        description: "Set up a passcode, Face ID or a fingerprint first.",
-      });
+      return Alert.alert(
+        "No lock on this device",
+        "Set up a passcode, Face ID or a fingerprint first.",
+      );
     }
     const result = await LocalAuthentication.authenticateAsync({ promptMessage: "Lock Guilders" });
     if (result.success) setPref("appLock", true);
@@ -42,7 +52,11 @@ export default function Settings() {
   const confirmSignOut = () =>
     Alert.alert("Sign out?", undefined, [
       { text: "Cancel", style: "cancel" },
-      { text: "Sign Out", style: "destructive", onPress: () => void signOut() },
+      {
+        text: "Sign Out",
+        style: "destructive",
+        onPress: () => void disableNotifications().then(signOut),
+      },
     ]);
 
   const confirmDelete = () =>
@@ -127,7 +141,10 @@ export default function Settings() {
           />
         </Section>
 
-        <Section title="This Device">
+        <Section
+          title="This Device"
+          footer="A notification when your bank brings in new payments. It leaves the amount out while amounts are hidden."
+        >
           <Row
             testID="setting-appearance"
             title="Appearance"
@@ -148,6 +165,16 @@ export default function Settings() {
               <NativeSwitch
                 value={amountsHidden}
                 onValueChange={(value) => setPref("amountsHidden", value)}
+              />
+            }
+          />
+          <Row
+            testID="setting-notifications"
+            title="Notifications"
+            trailing={
+              <NativeSwitch
+                value={notifications}
+                onValueChange={(value) => void toggleNotifications(value)}
               />
             }
           />

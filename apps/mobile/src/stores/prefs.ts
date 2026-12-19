@@ -17,10 +17,17 @@ type Prefs = {
   appearance: AppearancePreference;
   /** Ask for Face ID, a fingerprint or the passcode when the app opens. */
   appLock: boolean;
+  /** This device's push token while notifications are on. */
+  pushToken: string | null;
 };
 
 const KEY = "guilders:prefs";
-const DEFAULTS: Prefs = { amountsHidden: false, appearance: "system", appLock: false };
+const DEFAULTS: Prefs = {
+  amountsHidden: false,
+  appearance: "system",
+  appLock: false,
+  pushToken: null,
+};
 
 let prefs = DEFAULTS;
 let loaded = false;
@@ -51,6 +58,10 @@ export function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {
   if (key === "appearance") applyAppearance(prefs.appearance);
   void storage.setItem(KEY, JSON.stringify(prefs));
   emit();
+}
+
+export function getPref<K extends keyof Prefs>(key: K): Prefs[K] {
+  return prefs[key];
 }
 
 function subscribe(listener: () => void) {

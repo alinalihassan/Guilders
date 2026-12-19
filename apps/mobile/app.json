@@ -39,6 +39,7 @@
       "expo-image",
       "expo-status-bar",
       "expo-web-browser",
+      "expo-notifications",
       [
         "expo-local-authentication",
         { "faceIDPermission": "Allow $(PRODUCT_NAME) to use Face ID to unlock your finances." }

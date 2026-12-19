@@ -24,6 +24,7 @@ import { marketRoutes } from "./market";
 import { merchantRoutes } from "./merchant";
 import { providerRoutes } from "./provider";
 import { providerConnectionRoutes } from "./provider-connection";
+import { pushTokenRoutes } from "./push-token";
 import { rateRoutes } from "./rate";
 import { ruleRoutes } from "./rule";
 import { tagRoutes } from "./tag";
@@ -61,6 +62,7 @@ export const api = new Hono()
   .route("/institution-connection", institutionConnectionRoutes)
   .route("/rule", ruleRoutes)
   .route("/tag", tagRoutes)
+  .route("/push-token", pushTokenRoutes)
   .route("/insights", insightsRoutes)
   .route("/transaction", transactionToolRoutes)
   .route("/transaction", transactionRoutes)

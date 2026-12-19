@@ -10,10 +10,17 @@ import { AppLock } from "@/components/app-lock";
 import { Toaster } from "@/components/toaster";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useSession } from "@/lib/auth-client";
+import { useNotifications } from "@/lib/notifications";
 import { queryClient } from "@/lib/query-client";
 import { stackSubheader, useModalContentStyle } from "@/lib/stack-header";
 import { usePrefsLoaded } from "@/stores/prefs";
 import { colors } from "@/theme/colors";
+
+/** Mounted only while signed in. */
+function Notifications() {
+  useNotifications();
+  return null;
+}
 
 function RootNavigation() {
   const colorScheme = useColorScheme();
@@ -65,6 +72,7 @@ function RootNavigation() {
           <Stack.Screen name="(auth)" options={{ animation: "none" }} />
         </Stack.Protected>
       </Stack>
+      {signedIn ? <Notifications /> : null}
       {signedIn ? <AppLock /> : null}
     </ThemeProvider>
   );

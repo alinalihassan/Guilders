@@ -96,6 +96,7 @@ Schema files live in `apps/api/src/db/schema/`:
 | `trades.ts`       | trade (bought or sold)                                                                                                         |
 | `documents.ts`    | documents                                                                                                                      |
 | `webhooks.ts`     | webhook                                                                                                                        |
+| `push.ts`         | push_token (a phone that gets notifications)                                                                                   |
 | `relations.ts`    | Drizzle relation definitions                                                                                                   |
 
 ### Database, Docker, and migrations
@@ -177,6 +178,8 @@ All routes live under `/api` (see `apps/api/src/routes/`).
 | `GET`    | `/api/rule/matching/:id`       | Rules that fit one transaction           |
 | `POST`   | `/api/rule/apply`              | Ask the rules again                      |
 | `GET`    | `/api/geo`                     | Detect country from CF edge              |
+| `PUT`    | `/api/push-token`              | Send notifications to a phone            |
+| `DELETE` | `/api/push-token`              | Stop sending them to it                  |
 
 ### Connections & Providers
 
@@ -264,6 +267,7 @@ Chat is paused (see Overview), so the endpoint answers 403 and the dashboard has
 - Hermes has no `toSorted`, `findLast`, `Map.groupBy` or `Intl.RelativeTimeFormat`; `src/lib/polyfills.ts` adds the first three and is imported first.
 - Every amount goes through `components/money.tsx`, so "hide amounts" hides them all.
 - Native controls (`@expo/ui`) are told the app's light or dark scheme, or they follow the system's and become unreadable.
+- Notifications go through Expo's push service (`lib/push.ts`, no key of ours). A sync that brings in payments sends one message per device: the payment itself, or how many there are. The first sync of a connection says nothing. The phone registers its token with `PUT /api/push-token` from Settings, and again when "hide amounts" changes, since a hidden amount stays off the lock screen. Real delivery needs an EAS project id in `app.json` and push credentials at Expo.
 - Sign-in is Better Auth's Expo plugin: the cookie is kept in SecureStore, and `guilders://` is in `trustedOrigins`.
 - `.env` holds `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_DASHBOARD_URL`. Restart Metro with `--clear` after changing it.
 - Run it with `bun run ios` or `bun run android` in `apps/mobile` (a development build, not Expo Go), with the API on `:3000`. Android needs `adb reverse tcp:3000 tcp:3000`.

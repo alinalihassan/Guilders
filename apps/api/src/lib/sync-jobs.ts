@@ -7,6 +7,7 @@ import type { ProviderName } from "../providers/types";
 import type { ConnectionSyncEvent } from "../queues/types";
 import { recordBalances } from "./balances";
 import { createDb, type Database } from "./db";
+import { newestTransactionId, newTransactionsMessage, sendPush } from "./push";
 import { syncConnectionData } from "./sync-connection-data";
 
 export type ConnectionToSync = {
@@ -84,10 +85,20 @@ export async function trackSync(
   return outcome;
 }
 
-export function syncConnection(connection: ConnectionToSync): Promise<SyncOutcome> {
-  return trackSync(createDb(), connection.institutionConnectionId, () =>
-    syncConnectionData(connection),
-  );
+export async function syncConnection(connection: ConnectionToSync): Promise<SyncOutcome> {
+  const db = createDb();
+  const id = connection.institutionConnectionId;
+  const [before, newest] = await Promise.all([
+    db.query.institutionConnection.findFirst({ where: { id }, columns: { last_synced_at: true } }),
+    newestTransactionId(db, id),
+  ]);
+  const outcome = await trackSync(db, id, () => syncConnectionData(connection));
+  // Not the first time: that brings in years of payments, with the user looking at it.
+  if (outcome.status !== "skipped" && before?.last_synced_at) {
+    const message = await newTransactionsMessage(db, id, newest).catch(() => null);
+    if (message) await sendPush(db, connection.userId, message);
+  }
+  return outcome;
 }
 
 /** Gives every connection its own job, so a slow or broken bank doesn't hold up the others. */
