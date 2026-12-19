@@ -35,6 +35,10 @@ function fade(collapsed: boolean): string {
   );
 }
 
+/** For what changes size along with the sidebar, at the same pace. */
+const ALONG =
+  "duration-200 ease-out group-data-[still]/sidebar:transition-none motion-reduce:transition-none";
+
 export function Sidebar() {
   const collapsed = useStore((state) => state.sidebarCollapsed);
   const moved = useStore((state) => state.sidebarMoved);
@@ -57,7 +61,15 @@ export function Sidebar() {
         </span>
       </Link>
       <Navigation collapsed={collapsed} />
-      <div className="mt-5 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pb-3">
+      <div
+        aria-hidden
+        className={cn(
+          "bg-border mx-5 h-px shrink-0 transition-[margin,opacity]",
+          ALONG,
+          collapsed ? "my-2.5" : "mt-3 mb-1.5 opacity-0",
+        )}
+      />
+      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pb-3">
         <AccountList collapsed={collapsed} />
       </div>
       <div className="border-t p-2.5">
@@ -195,7 +207,9 @@ function AccountList({ collapsed }: { collapsed: boolean }) {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-3">
+    <div
+      className={cn("grid grid-cols-1 transition-[gap]", ALONG, collapsed ? "gap-0.5" : "gap-3")}
+    >
       {groups.map((group) => {
         const isOpen = !closed.includes(group.key);
         return (
@@ -212,8 +226,9 @@ function AccountList({ collapsed }: { collapsed: boolean }) {
               tabIndex={collapsed ? -1 : undefined}
               aria-hidden={collapsed || undefined}
               className={cn(
-                "text-muted-foreground hover:text-foreground focus-visible:ring-ring flex h-7 w-full cursor-pointer items-center overflow-hidden rounded-md px-2.5 text-xs outline-none focus-visible:ring-2",
-                collapsed && "pointer-events-none",
+                "text-muted-foreground hover:text-foreground focus-visible:ring-ring flex w-full cursor-pointer items-center overflow-hidden rounded-md px-2.5 text-xs outline-none transition-[height] focus-visible:ring-2",
+                ALONG,
+                collapsed ? "pointer-events-none h-0" : "h-7",
               )}
             >
               <span className={cn(CONTENT, "gap-1", fade(collapsed))}>
