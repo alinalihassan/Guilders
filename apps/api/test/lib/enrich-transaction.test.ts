@@ -14,6 +14,8 @@ describe("enrich transaction", () => {
       "Q-Park Operations Holding Bv",
     );
     expect(normalizeMerchantName("SumUp  *PARK AMSTERDAM")).toBe("Park Amsterdam");
+    expect(normalizeMerchantName("PayPal (Europe) SCA")).toBe("Paypal (Europe) Sca");
+    expect(normalizeMerchantName("PAYPAL *CORNER SHOP")).toBe("Corner Shop");
     expect(normalizeMerchantName("transaction")).toBeNull();
     expect(normalizeMerchantName("E.LECLERC")).toBe("E.Leclerc");
   });

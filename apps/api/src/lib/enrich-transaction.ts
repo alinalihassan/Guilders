@@ -6,6 +6,7 @@ import type { InsertTransaction } from "../db/schema/transactions";
 import type { ProviderTransaction } from "../providers/types";
 import { seedDefaultCategoriesForUser } from "./categories";
 import type { Database } from "./db";
+import { merchantNameFrom, merchantText } from "./enrichment/merchant-name";
 import { parseDescription } from "./enrichment/parse-description";
 import { SYNCED_TRANSACTION_LOCKED_ATTRIBUTES } from "./locked-attributes";
 import { isDateOnlyUtcTimestamp, toUtcNoon } from "./provider-timestamp";
@@ -34,7 +35,9 @@ const GENERIC_MERCHANT_NAMES = new Set([
   "interest",
 ]);
 
-const PROCESSOR_PREFIX = /^(sumup|ccv|adyen|mollie|stripe|square|paypal|ubr|tikkie|bck)\s*\*?\s*/i;
+/** "PayPal *Corner Shop" is the shop, but "PayPal (Europe)" is PayPal. */
+const PROCESSOR_PREFIX =
+  /^(sumup|ccv|adyen|mollie|stripe|square|paypal|ubr|tikkie|bck)(?!\s*\(|\s+(?:technology|payments|europe)\b)\s*\*?\s*/i;
 const VIA_PROCESSOR = /\s+via\s+(mollie|adyen|stripe|paypal|ing betaalverzoek|rabo smart pay).*$/i;
 const CARD_REF = /\s*\*{2,}\d+\*?$/;
 const STORE_NUMBER = /\s+\d{3,5}$/;
@@ -99,7 +102,7 @@ export async function enrichSyncedAccountTransactions(
       : undefined;
     const needsMerchant = row.merchant_id == null && addedIds.has(row.id);
     const resolved = needsMerchant
-      ? resolveMerchant(hint?.merchant_name || merchantText(row.description, Number(row.amount)))
+      ? resolveMerchant(hint?.merchant_name || nameFromText(row.description, Number(row.amount)))
       : null;
     const nextTimestamp =
       isDateOnlyUtcTimestamp(row.timestamp) && row.timestamp.getUTCHours() === 0
@@ -197,10 +200,10 @@ export async function enrichSyncedAccountTransactions(
   }
 }
 
-/** A friend paying you back isn't a shop, and their name doesn't belong in the list of merchants. */
-function merchantText(description: string, amount: number): string | null {
-  const { via } = parseDescription(description, amount);
-  return via === "reimbursement" || via === "request" ? null : description;
+/** For banks that don't say which shop it was. Text that reads like a sentence isn't a name. */
+function nameFromText(description: string, amount: number): string | null {
+  const text = merchantText(parseDescription(description, amount), amount);
+  return text && merchantNameFrom(text) ? text : null;
 }
 
 function resolveMerchant(

@@ -11,6 +11,8 @@ const IBAN = "[A-Z]{2}\\d{2}[A-Z0-9]{10,30}";
 const UUID = /\s*\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{0,12}\b/gi;
 const EXCHANGE_LINE = /^[\d.,]+ [A-Z]{3}, 1 [A-Z]{3} = /;
 const REFUND_PREFIX = /^refund(?:\s*:|\s+from)\s*/i;
+/** Congratulations, you won back 1% of your € 18,50 payment at Corner Shop, simply by using … */
+const CASHBACK = /\bwon back [\d.,]+% of your .+? payment at (.+?),? simply by using\b/i;
 /** iDEAL bunq.me "RENT MAY" 00aa… NL00BANK0123456789 J Doe */
 const PAYMENT_LINK = new RegExp(`^iDEAL bunq\\.me "([^"]*)"?\\s*(.*)$`, "i");
 /** "RENT MAY", paid with bunq.me by J Doe. The note is optional. */
@@ -23,6 +25,8 @@ const PAYMENT_REQUEST = new RegExp(`^(${IBAN})\\s+\\d+\\s+(.+?)\\s+\\1$`);
 const VIA_TIKKIE = new RegExp(`^(.+?) via Tikkie,\\s*(?:\\d{6,}\\s+)+(.*?)\\s*${IBAN}$`, "i");
 /** The name in "J Doe via ING Betaalverzoek", which some banks put before the rest. */
 const ASKED_BY = /^(.+?) via /i;
+/** What Revolut fills in when the sender writes nothing. */
+const SENT_FROM = /,? (?:sent from|trimis prin|verzonden via) revolut\b/i;
 const CARD_LOCATION = /\s+(?:\S+)?,\s*[A-Z]{2}$/;
 
 export function parseDescription(description: string, amount: number): ParsedDescription {
@@ -84,6 +88,11 @@ function parseKnownForm(raw: string, amount: number): ParsedDescription | null {
     return { text: tidy(request[2]!), counterparty: null, via: "request" };
   }
 
+  const cashback = raw.match(CASHBACK);
+  if (cashback && amount > 0) {
+    return { text: tidy(cashback[1]!), counterparty: null, via: "refund" };
+  }
+
   if (REFUND_PREFIX.test(raw) && amount > 0) {
     return { text: tidy(raw.replace(REFUND_PREFIX, "")), counterparty: null, via: "refund" };
   }
@@ -94,6 +103,7 @@ function tidy(value: string): string {
   const cleaned = value
     .replace(UUID, "")
     .replace(/\bPENDING\b/g, "")
+    .replace(SENT_FROM, "")
     // Invoice numbers and bank references say nothing about the payment.
     .replace(/^[0-9a-f]{16,}\s+/i, "")
     .replace(/^\d{8,}\s+(?=\D)/, "")

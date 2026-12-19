@@ -1,3 +1,6 @@
+import type { ParsedDescription } from "./parse-description";
+import { looksPersonal } from "./personal-name";
+
 /** Words that describe the payment, not who it was with. */
 const PAYMENT_WORDS =
   /\b(sepa|ideal|incasso|betaalautomaat|bea|pos|card payment|kaartbetaling|via|payment to|payment from|salaris|salary|wages?|payroll|loon|huur|factuur|invoice|retour|refund|terugbetaling)\b/gi;
@@ -29,4 +32,23 @@ function isShouting(name: string): boolean {
 
 function titleCase(name: string): string {
   return name.toLowerCase().replace(/(^|[\s&-])(\p{L})/gu, (match) => match.toUpperCase());
+}
+
+/**
+ * The part of a description that can hold a shop's name. Banks put the sender of incoming money
+ * first and their message after it, and a friend who pays you back isn't a shop.
+ */
+export function merchantText({ text, via }: ParsedDescription, amount: number): string | null {
+  if (via === "reimbursement" || via === "request") return null;
+  if (amount < 0 || via === "refund") return text;
+  const sender = text.split(", ")[0]!;
+  return looksPersonal(sender, null) ? null : sender;
+}
+
+/** Earlier versions saved all the text that came with incoming money as the name of a shop. */
+export function isCopiedText(merchantName: string, description: string): boolean {
+  return (
+    /^refund:|, /i.test(merchantName) &&
+    merchantName.toLowerCase() === description.replace(/\s+/g, " ").trim().toLowerCase()
+  );
 }

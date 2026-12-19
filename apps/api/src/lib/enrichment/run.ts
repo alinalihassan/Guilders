@@ -15,7 +15,7 @@ import { websiteToLogoUrl } from "../enrich-transaction";
 import { brandCategory, brandSite } from "./brands";
 import { classifyKind, findTransferPairs, INVESTMENT_INCOME, SALARY } from "./classify";
 import { categoryFromKeywords, findKnownMerchant } from "./known-merchants";
-import { merchantNameFrom } from "./merchant-name";
+import { isCopiedText, merchantNameFrom, merchantText } from "./merchant-name";
 import { parseDescription } from "./parse-description";
 
 /** Names banks and earlier syncs used in place of the real merchant. */
@@ -127,12 +127,23 @@ export async function enrichUserTransactions(
     .toSorted((a, b) => b.name.length - a.name.length)
     .map((item) => ({ id: item.id, match: wholeWord(item.name) }));
 
+  /** Whether what is filled in as the shop isn't one, so it has to be found again. */
+  const hasPlaceholder = (row: (typeof rows)[number]) => {
+    const name = row.merchantId != null ? merchantById.get(row.merchantId) : undefined;
+    return (
+      name != null &&
+      (PLACEHOLDER_MERCHANTS.has(name.toLowerCase()) ||
+        TRIP_CODE.test(name) ||
+        (Number(row.amount) > 0 && isCopiedText(name, row.description)))
+    );
+  };
+
   const nameCounts = new Map<string, number>();
   for (const row of rows) {
-    if (row.merchantId != null) continue;
-    const name = merchantNameFrom(
-      parseDescription(row.description, Number(row.amount)).text,
-    )?.toLowerCase();
+    if (row.merchantId != null && !hasPlaceholder(row)) continue;
+    const amount = Number(row.amount);
+    const text = merchantText(parseDescription(row.description, amount), amount);
+    const name = text && merchantNameFrom(text)?.toLowerCase();
     if (name) nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
   }
 
@@ -143,9 +154,7 @@ export async function enrichUserTransactions(
     if (row.reviewedAt) continue;
     const amount = Number(row.amount);
     const merchantName = row.merchantId != null ? (merchantById.get(row.merchantId) ?? null) : null;
-    const isPlaceholder =
-      merchantName != null &&
-      (PLACEHOLDER_MERCHANTS.has(merchantName.toLowerCase()) || TRIP_CODE.test(merchantName));
+    const isPlaceholder = hasPlaceholder(row);
     const seen = row.merchantId != null ? direction.get(row.merchantId) : undefined;
 
     const classified = classifyKind({
@@ -172,7 +181,8 @@ export async function enrichUserTransactions(
       kind === "standard" &&
       amount > 0 &&
       !isInvestmentIncome &&
-      isOther(row.categoryId) &&
+      // Once it is one it stays one, also when it has the category of the shop by then.
+      (isOther(row.categoryId) || (row.kind === "refund" && isExpenseCategory(row.categoryId))) &&
       (known || mentioned())
     ) {
       kind = "refund";
@@ -196,7 +206,8 @@ export async function enrichUserTransactions(
       !parsed.via &&
       !isInvestmentIncome
     ) {
-      const derived = merchantNameFrom(parsed.text);
+      const text = merchantText(parsed, amount);
+      const derived = text && merchantNameFrom(text);
       const key = known?.name.toLowerCase() ?? derived?.toLowerCase();
       merchantId = key ? (merchantIdByName.get(key) ?? null) : null;
       if (merchantId == null) merchantId = mentioned();
@@ -381,14 +392,27 @@ export async function enrichUserTransactions(
   );
 
   const inUse = new Set(
-    rows.map((row) => plannedById.get(row.id)?.patch.merchant_id ?? row.merchantId),
+    rows.map(
+      (row) => (plannedById.get(row.id)?.patch ?? { merchant_id: row.merchantId }).merchant_id,
+    ),
   );
-  const trips = merchants.filter((item) => TRIP_CODE.test(item.name) && !inUse.has(item.id));
-  if (trips.length) {
+  const incoming = new Set(
+    rows
+      .filter((row) => Number(row.amount) > 0)
+      .map((row) => row.description.replace(/\s+/g, " ").trim().toLowerCase()),
+  );
+  const leftovers = merchants.filter(
+    ({ id, name }) =>
+      !inUse.has(id) &&
+      (TRIP_CODE.test(name) ||
+        /^refund: /i.test(name) ||
+        (incoming.has(name.toLowerCase()) && isCopiedText(name, name))),
+  );
+  if (leftovers.length) {
     await db.delete(merchant).where(
       inArray(
         merchant.id,
-        trips.map((item) => item.id),
+        leftovers.map((item) => item.id),
       ),
     );
   }

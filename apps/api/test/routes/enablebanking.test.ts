@@ -7,8 +7,11 @@ import { handleEnableBankingCallback } from "../../src/callbacks/enablebanking";
 import { accountBalance } from "../../src/db/schema/balances";
 import { country } from "../../src/db/schema/countries";
 import { currency } from "../../src/db/schema/currencies";
+import { merchant } from "../../src/db/schema/merchants";
 import { provider } from "../../src/db/schema/providers";
+import { transaction } from "../../src/db/schema/transactions";
 import { createDb } from "../../src/lib/db";
+import { enrichUserTransactions } from "../../src/lib/enrichment/run";
 import { syncConnectionData } from "../../src/lib/sync-connection-data";
 import { enableBankingRedirectUrl } from "../../src/providers/enablebanking/credentials";
 import { authedFetch, resetTestDb, signUpTestUser, uniqueTestEmail } from "../helpers";
@@ -282,6 +285,39 @@ describe("Enable Banking with your own app", () => {
     expect(found).toMatchObject({ kind: "refund", merchant_id: null });
     const merchants = await createDb().query.merchant.findMany({ where: { user_id: userId } });
     expect(merchants.filter((item) => /dinner/i.test(item.name))).toEqual([]);
+  });
+
+  it("repairs a merchant that was the whole text of the bank", async () => {
+    const line =
+      "Congratulations, you won back 1% of your € 12,50 payment at Corner Shop, simply by using your bunq Card!";
+    const db = createDb();
+    const owned = async () =>
+      (await db.query.merchant.findMany({ where: { user_id: userId } })).map((item) => item.name);
+    const before = transactions;
+    transactions = [
+      ...before,
+      {
+        ...coffee,
+        credit_debit_indicator: "CRDT",
+        booking_date: "2026-12-07",
+        entry_reference: "cashback",
+        remittance_information: [line],
+      },
+    ];
+    await sync();
+    expect(await owned()).toContain("Corner Shop");
+    expect(await owned()).not.toContain(line);
+
+    const [copied] = await db.insert(merchant).values({ user_id: userId, name: line }).returning();
+    const row = (await accounts())[0]!.transactions.find((item) => item.description === line)!;
+    await db.update(transaction).set({ merchant_id: copied!.id }).where(eq(transaction.id, row.id));
+    transactions = before;
+    await enrichUserTransactions(db, userId);
+    expect(await enrichUserTransactions(db, userId)).toMatchObject({ updated: 0 });
+    expect(await owned()).not.toContain(line);
+    const repaired = (await accounts())[0]!.transactions.find((item) => item.id === row.id)!;
+    expect(repaired).toMatchObject({ kind: "refund" });
+    expect(repaired.merchant_id).not.toBe(copied!.id);
   });
 
   it("disconnects one bank and nothing else", async () => {

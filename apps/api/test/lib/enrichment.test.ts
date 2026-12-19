@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { brandCategory, brandSite } from "../../src/lib/enrichment/brands";
 import { classifyKind, findTransferPairs } from "../../src/lib/enrichment/classify";
 import { categoryFromKeywords, findKnownMerchant } from "../../src/lib/enrichment/known-merchants";
-import { merchantNameFrom } from "../../src/lib/enrichment/merchant-name";
+import { merchantNameFrom, merchantText } from "../../src/lib/enrichment/merchant-name";
 import { parseDescription } from "../../src/lib/enrichment/parse-description";
 import { looksPersonal } from "../../src/lib/enrichment/personal-name";
 import { detectRecurring, nextDate } from "../../src/lib/enrichment/recurring";
@@ -44,6 +44,16 @@ describe("parseDescription", () => {
     expect(parseDescription(description, amount).via).toBe(via);
   });
 
+  it("finds the shop in what the bank says about cashback", () => {
+    const text =
+      "Congratulations, you won back 1% of your € 12,50 payment at Corner Shop, simply by using your bunq Card!";
+    expect(parseDescription(text, 0.13)).toEqual({
+      text: "Corner Shop",
+      counterparty: null,
+      via: "refund",
+    });
+  });
+
   it("never takes the one who asks for the money as the shop", () => {
     expect(
       parseDescription(
@@ -76,6 +86,19 @@ describe("merchantNameFrom", () => {
   it("ignores references and long notes", () => {
     expect(merchantNameFrom("8837261 99120")).toBeNull();
     expect(merchantNameFrom("thanks for the lovely evening we had last week")).toBeNull();
+  });
+});
+
+describe("merchantText", () => {
+  it.each([
+    ["Corner Shop, Order 12 was cancelled", 12, "Corner Shop"],
+    ["Refund: Corner Shop", 12, "Corner Shop"],
+    ["Mw J Doe, Groceries", 12, null],
+    ["Lydia Doe, Trimis prin Revolut", 12, null],
+    ["J Doe, paid with bunq.me by J Doe", 12, null],
+    ["Corner Shop, Order 12", -12, "Corner Shop, Order 12"],
+  ])("%s (%d) is about %s", (description, amount, text) => {
+    expect(merchantText(parseDescription(description, amount), amount)).toBe(text);
   });
 });
 

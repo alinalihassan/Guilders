@@ -14,7 +14,7 @@ const FIRST_NAMES = new Set(
   jasper javier jean jennifer jens jeroen jessica jesse joan joao johan johannes john jonas jonathan joost
   jordi jorge jose joseph joris jolanda joyce juan judith julia julian julie jurgen karel karin karl katarzyna
   kate katharina kees kevin kim klaus koen krzysztof lars laura lauren laurens leon lisa lieke linda lotte
-  louis louise luca lucas lucia lucy luis luuk maarten magdalena manon marc marco marcel maria marian mariana
+  louis louise luca lucas lucia lucy luis luuk lydia lidia maarten magdalena manon marc marco marcel maria marian mariana
   marie marieke marijke marina mario marius mark marleen marloes marta martijn martin martina mary mateusz
   matthias matthew max maxime melissa merel michael michal michel michelle miguel mihaela mihai mike mirela
   mohamed mohammed monica monika monique muhammad mustafa nadia natalia natalie nathalie nick nicolas nicole

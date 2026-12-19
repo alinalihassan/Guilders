@@ -167,7 +167,7 @@ function Details({
             className="size-12 text-lg"
           />
           <div className="min-w-0">
-            <SheetTitle className="truncate">{title}</SheetTitle>
+            <SheetTitle className="line-clamp-2 wrap-anywhere">{title}</SheetTitle>
             <SheetDescription>
               {formatDay(day, { weekday: true })}
               {!isDateOnlyTimestamp(timestamp) && `, ${time}`}
@@ -201,7 +201,7 @@ function Details({
           )}
         </div>
 
-        <div className="mt-6 grid gap-0.5">
+        <div className="mt-6 grid grid-cols-1 gap-0.5">
           {transaction.kind !== "transfer" && (
             <InlineField label="Category">
               <CategorySelector
@@ -303,7 +303,7 @@ function Details({
           </InlineField>
         </div>
 
-        <div className="mt-5 grid gap-4">
+        <div className="mt-5 grid grid-cols-1 gap-4">
           <AutosaveText
             label="Note"
             multiline
@@ -314,7 +314,7 @@ function Details({
           {isSynced ? (
             <div className="text-sm">
               <p className="text-muted-foreground text-xs font-medium">From your bank</p>
-              <p className="mt-1 break-words">{transaction.description}</p>
+              <p className="mt-1 wrap-anywhere">{transaction.description}</p>
             </div>
           ) : (
             <AutosaveText
@@ -339,7 +339,7 @@ function Details({
             />
           </div>
           {merchant && (
-            <Button variant="outline" className="justify-between" asChild>
+            <Button variant="outline" className="min-w-0 justify-between" asChild>
               <Link to="/transactions" search={{ merchant: merchant.id }} onClick={onClose}>
                 <span className="truncate">Everything at {merchant.name}</span>
                 <ArrowRight />
