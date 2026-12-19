@@ -4,7 +4,7 @@ import { Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from "react-native-svg";
 
-import { formatMonth } from "@/lib/date-range";
+import { formatMonth, today } from "@/lib/date-range";
 import { chartColors, colors } from "@/theme/colors";
 
 export type Point = { date: string; value: number };
@@ -112,11 +112,24 @@ export function LineChart({
 }
 
 /** Spending so far this month, day by day, against the month before. */
-export function PaceChart({ pace, height = 90 }: { pace: SpendingPace; height?: number }) {
+export function PaceChart({
+  pace,
+  month,
+  height = 90,
+}: {
+  pace: SpendingPace;
+  /** As YYYY-MM. */
+  month: string;
+  height?: number;
+}) {
+  // The line ends at the last day that has happened, when the month isn't over.
+  const current = today().startsWith(month)
+    ? pace.month.slice(0, Number(today().slice(8)))
+    : pace.month;
   const [width, setWidth] = useState(0);
   const palette = chartColors();
   const days = Math.max(pace.month.length, pace.previous.length, 2);
-  const y = scale([0, ...pace.month, ...pace.previous], height);
+  const y = scale([0, ...current, ...pace.previous], height);
   const path = (values: number[]) =>
     values
       .map((value, index) => `${index ? "L" : "M"}${(index / (days - 1)) * width},${y(value)}`)
@@ -133,7 +146,7 @@ export function PaceChart({ pace, height = 90 }: { pace: SpendingPace; height?: 
             fill="none"
           />
           <Path
-            d={path(pace.month)}
+            d={path(current)}
             stroke={palette.line}
             strokeWidth={2.5}
             strokeLinejoin="round"

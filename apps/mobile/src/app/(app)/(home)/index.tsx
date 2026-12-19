@@ -258,7 +258,7 @@ function ThisMonth() {
           </Note>
           {pace && data.spending > 0 ? (
             <View style={{ marginTop: 10, gap: 6 }}>
-              <PaceChart pace={pace} />
+              <PaceChart pace={pace} month={month!} />
               <PaceNote pace={pace} month={month!} />
             </View>
           ) : null}

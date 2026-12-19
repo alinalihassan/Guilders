@@ -79,6 +79,7 @@ const spendingPaceSchema = z.object({
   currency: z.string(),
   month: z.array(z.number()),
   previous: z.array(z.number()),
+  previous_so_far: z.number().nullable(),
 });
 
 const recurringSchema = z.object({

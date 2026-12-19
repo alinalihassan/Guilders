@@ -7,6 +7,7 @@ import {
   inArray,
   isNull,
   lt,
+  lte,
   min,
   notInArray,
   or,
@@ -362,18 +363,34 @@ export async function getCashFlow(
   };
 }
 
-/** What was spent up to and including each day of a month, next to the month before it. */
+/** The same day and time a month earlier, on that month's last day when it has fewer days. */
+function monthEarlier(now: Date): Date {
+  const then = new Date(now);
+  then.setUTCDate(1);
+  then.setUTCMonth(then.getUTCMonth() - 1);
+  const lastDay = new Date(Date.UTC(then.getUTCFullYear(), then.getUTCMonth() + 1, 0));
+  then.setUTCDate(Math.min(now.getUTCDate(), lastDay.getUTCDate()));
+  return then;
+}
+
+/**
+ * What was spent up to and including each day of a month, next to the month before it. While the
+ * month is still going, `previous_so_far` is what the month before had spent by this day and time:
+ * a month that isn't over always spent less than a whole one.
+ */
 export async function getSpendingPace(
   db: Database,
   userId: string,
   userCurrency: string,
   month: string,
+  now = new Date(),
 ) {
   const start = `${month}-01`;
   const before = `${addUtcDays(start, -1).slice(0, 7)}-01`;
   const end = `${addUtcDays(start, 31).slice(0, 7)}-01`;
   const day = sql<string>`to_char(${transaction.timestamp} at time zone 'UTC', 'YYYY-MM-DD')`;
-  const [rows, convert] = await Promise.all([
+  const isGoing = now.toISOString().startsWith(month);
+  const [rows, convert, soFar] = await Promise.all([
     db
       .select({ day, currency: transaction.currency, spending: spendingSum })
       .from(transaction)
@@ -388,6 +405,21 @@ export async function getSpendingPace(
       )
       .groupBy(sql`1`, transaction.currency),
     loadConverter(db, userId, userCurrency),
+    isGoing
+      ? db
+          .select({ currency: transaction.currency, spending: spendingSum })
+          .from(transaction)
+          .innerJoin(account, eq(transaction.account_id, account.id))
+          .where(
+            and(
+              eq(account.user_id, userId),
+              notInArray(transaction.kind, ["transfer"]),
+              gte(transaction.timestamp, parseUtcDate(before)),
+              lte(transaction.timestamp, monthEarlier(now)),
+            ),
+          )
+          .groupBy(transaction.currency)
+      : null,
   ]);
 
   const byDay = new Map<string, number>();
@@ -401,7 +433,16 @@ export async function getSpendingPace(
       return Math.round(total * 100) / 100;
     });
   };
-  return { currency: userCurrency, month: addedUp(start, end), previous: addedUp(before, start) };
+  const previousSoFar = soFar?.reduce(
+    (total, row) => total + convert(Number(row.spending), row.currency),
+    0,
+  );
+  return {
+    currency: userCurrency,
+    month: addedUp(start, end),
+    previous: addedUp(before, start),
+    previous_so_far: previousSoFar == null ? null : Math.round(previousSoFar * 100) / 100,
+  };
 }
 
 const RECURRING_LOOKBACK_DAYS = 800;

@@ -37,8 +37,12 @@ export function PaceChart({
     values.map((value, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(value).toFixed(1)}`).join("");
 
   const previousMonth = formatMonth(addMonths(month, -1));
-  // Compared up to the same day. A shorter month before stays at its last day.
-  const then = pace.previous[Math.min(last, pace.previous.length - 1)] ?? 0;
+  // Compared up to the same day, and the same time while the month is going. A shorter month
+  // before stays at its last day.
+  const then =
+    (until ? pace.previous_so_far : null) ??
+    pace.previous[Math.min(last, pace.previous.length - 1)] ??
+    0;
   const difference = (current[last] ?? 0) - then;
   const hasPrevious = (pace.previous.at(-1) ?? 0) > 0;
   const shown = active ?? last;
