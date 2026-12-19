@@ -2,11 +2,16 @@
   "title": "Guilders Documentation",
   "pages": [
     "index",
-    "models",
+    "---Use your data---",
     "using-the-api",
-    "concepts",
+    "assistants",
     "webhooks",
+    "---Understand it---",
+    "concepts",
+    "models",
+    "---Run it yourself---",
     "self-hosting",
+    "---Reference---",
     "api-reference"
   ]
 }

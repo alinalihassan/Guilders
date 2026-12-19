@@ -60,7 +60,13 @@ export function ApiKeysSection() {
           <p className="text-sm font-medium">Copy your key now. It won't be shown again.</p>
           <div className="flex gap-2">
             <Input readOnly value={generatedKey} className="font-mono text-xs" />
-            <Button variant="outline" size="icon" onClick={handleCopy} disabled={copying}>
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={handleCopy}
+              disabled={copying}
+              aria-label="Copy the key"
+            >
               {copying ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
             </Button>
           </div>

@@ -4,6 +4,7 @@ import { SettingsPage } from "@/components/settings/settings-page";
 import { SettingsSubsection } from "@/components/settings/settings-subsection";
 
 import { ApiKeysSection } from "./api-keys-section";
+import { AssistantsSection } from "./assistants-section";
 import { WebhooksSection } from "./webhooks-section";
 
 export const Route = createFileRoute("/(pages)/(protected)/settings/developer/")({
@@ -29,6 +30,12 @@ function DeveloperPage() {
         </>
       }
     >
+      <SettingsSubsection
+        title="AI assistants"
+        description="Add this address to Claude, Cursor or another assistant that supports MCP. It asks you to sign in, and you decide what it may do."
+      >
+        <AssistantsSection />
+      </SettingsSubsection>
       <SettingsSubsection
         title="API keys"
         description="Anyone with a key can read and change your data. A new key is shown once, so save it somewhere safe."

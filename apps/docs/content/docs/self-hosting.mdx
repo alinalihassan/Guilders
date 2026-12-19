@@ -49,4 +49,26 @@ Enable Banking only sends people back to addresses registered in their applicati
 
 ## Production
 
-Deploy the API Worker and dashboard. Point API clients at your public origin instead of `https://guilders.app`. Keep API keys and webhook secrets out of source control.
+You need a Cloudflare account with a domain, and a PostgreSQL database such as [Neon](https://neon.tech).
+
+1. **Change the addresses.** Put your own domain in `routes` and `allowed_sender_addresses` in `apps/api/wrangler.jsonc`, and in `routes` in `apps/dashboard/wrangler.jsonc`. The sender address also appears in the code as `noreply@guilders.app`.
+2. **Make what the API stores things in:**
+
+   ```bash
+   cd apps/api
+   bunx wrangler r2 bucket create guilders-user-bucket
+   bunx wrangler queues create guilders-webhook-events
+   bunx wrangler queues create guilders-webhook-events-dlq
+   ```
+
+3. **Set the secrets.** Run `bunx wrangler secret put NAME` for `DATABASE_URL`, `BACKEND_URL`, `DASHBOARD_URL`, `GUILDERS_SECRET` and `BETTER_AUTH_SECRET`. Use long random values for the last two.
+4. **Prepare the database.** Put the production `DATABASE_URL` in `apps/api/.env.production`, then run from the root of the repo:
+
+   ```bash
+   bun run db:migrate:prod
+   bun run db:init:prod
+   ```
+
+5. **Deploy.** Run `bun run deploy` in `apps/api`. The dashboard takes its addresses when it is built, so set `VITE_API_URL` and `VITE_DASHBOARD_URL` first, and then run `bun run deploy` in `apps/dashboard`.
+
+Updating is steps 4 and 5 again. Point API clients at your own address instead of `https://guilders.app`, and keep API keys and webhook secrets out of source control.

@@ -2,3 +2,42 @@
 @import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
 @import "fumadocs-openapi/css/preset.css";
+
+/* The same colours as the dashboard. */
+:root {
+  --color-fd-background: hsl(0 0% 100%);
+  --color-fd-foreground: hsl(160 14% 10%);
+  --color-fd-card: hsl(150 16% 97.5%);
+  --color-fd-card-foreground: hsl(160 14% 10%);
+  --color-fd-popover: hsl(0 0% 100%);
+  --color-fd-popover-foreground: hsl(160 14% 10%);
+  --color-fd-muted: hsl(150 16% 97.5%);
+  --color-fd-muted-foreground: hsl(160 5% 38%);
+  --color-fd-secondary: hsl(150 12% 96%);
+  --color-fd-secondary-foreground: hsl(160 14% 10%);
+  --color-fd-accent: hsl(150 14% 94%);
+  --color-fd-accent-foreground: hsl(160 14% 10%);
+  --color-fd-border: hsl(150 8% 90%);
+  --color-fd-primary: hsl(160 62% 21%);
+  --color-fd-primary-foreground: hsl(150 30% 98%);
+  --color-fd-ring: hsl(160 50% 32%);
+}
+
+.dark {
+  --color-fd-background: hsl(160 8% 8%);
+  --color-fd-foreground: hsl(150 10% 95%);
+  --color-fd-card: hsl(160 8% 10%);
+  --color-fd-card-foreground: hsl(150 10% 95%);
+  --color-fd-popover: hsl(160 8% 12%);
+  --color-fd-popover-foreground: hsl(150 10% 95%);
+  --color-fd-muted: hsl(160 9% 6.5%);
+  --color-fd-muted-foreground: hsl(155 5% 64%);
+  --color-fd-secondary: hsl(160 6% 15%);
+  --color-fd-secondary-foreground: hsl(150 10% 95%);
+  --color-fd-accent: hsl(160 7% 18%);
+  --color-fd-accent-foreground: hsl(150 10% 95%);
+  --color-fd-border: hsl(160 6% 18%);
+  --color-fd-primary: hsl(156 48% 62%);
+  --color-fd-primary-foreground: hsl(160 40% 8%);
+  --color-fd-ring: hsl(156 40% 52%);
+}
