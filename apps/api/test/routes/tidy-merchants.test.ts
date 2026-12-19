@@ -86,6 +86,24 @@ describe("Names banks make up", () => {
     expect((await enrich()).updated).toBe(0);
   });
 
+  it("doesn't let one wrong guess for a shop confirm itself", async () => {
+    const categories = (await (await authedFetch("/api/category", token)).json()) as {
+      id: number;
+      name: string;
+    }[];
+    const idOf = (name: string) => categories.find((item) => item.name === name)!.id;
+    const wrong = { category_id: idOf("Household"), category_source: "history" as const };
+    await add("Lidl Zuid", ["LIDL ZUID 1", "LIDL ZUID 2", "LIDL ZUID 3"], wrong);
+    // Nothing better is known about this one, so it stays.
+    await add("Vexlorn", ["VEXLORN 1", "VEXLORN 2"], wrong);
+    await enrich();
+    const found = await items();
+    const by = (text: string) => found.find((item) => item.description === text)?.category_id;
+    expect(by("LIDL ZUID 2")).toBe(idOf("Groceries"));
+    expect(by("VEXLORN 2")).toBe(idOf("Household"));
+    expect((await enrich()).updated).toBe(0);
+  });
+
   it("lets the model try again once a name is readable", async () => {
     const asked = await add("Nyx*Quibblemonk", ["NYX*QUIBBLEMONK"], { category_source: "ai" });
     const same = await add("Zorblat", ["ZORBLAT"], { category_source: "ai" });

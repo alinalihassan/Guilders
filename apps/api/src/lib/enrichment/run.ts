@@ -44,6 +44,8 @@ type Patch = {
   merchant_before_rule: number | null;
 };
 
+const MAX_PASSES = 3;
+
 /**
  * Sorts out what each transaction really is, using only the user's own data, their rules and the
  * built-in merchant list. Anything the user has reviewed is left exactly as they set it.
@@ -54,6 +56,7 @@ type Patch = {
 export async function enrichUserTransactions(
   db: Database,
   userId: string,
+  pass = 1,
 ): Promise<EnrichmentResult> {
   // First, so that everything below sees each shop once, under one name.
   const moved = await tidyMerchants(db, userId);
@@ -113,7 +116,12 @@ export async function enrichUserTransactions(
   // What this user's own history says about each merchant.
   const direction = new Map<number, { out: number; in: number }>();
   const reviewed = new Map<number, Map<number, number>>();
-  const spending = new Map<number, Map<number, number>>();
+  const chosen = new Map<number, Map<number, number>>();
+  // Guesses for the same shop. Kept apart, or one wrong guess would confirm itself forever.
+  const guessed = { known: new Map(), history: new Map(), ai: new Map() } satisfies Record<
+    string,
+    Map<number, Map<number, number>>
+  >;
   for (const row of rows) {
     if (row.merchantId == null) continue;
     const seen = direction.get(row.merchantId) ?? { out: 0, in: 0 };
@@ -126,7 +134,9 @@ export async function enrichUserTransactions(
     if (row.categorySource === "rule" && !row.reviewedAt) continue;
     if (row.reviewedAt) count(reviewed, row.merchantId, row.categoryId);
     if (Number(row.amount) < 0 && !isOther(row.categoryId)) {
-      count(spending, row.merchantId, row.categoryId);
+      const source = row.categorySource;
+      const isGuess = source === "known" || source === "history" || source === "ai";
+      count(isGuess ? guessed[source] : chosen, row.merchantId, row.categoryId);
     }
   }
 
@@ -313,6 +323,7 @@ export async function enrichUserTransactions(
         isOther(categoryId) ||
         (isSpending && !isExpenseCategory(categoryId)) ||
         source === "known" ||
+        source === "history" ||
         // Money coming back belongs wherever it was spent, whatever an earlier guess said.
         kind === "refund";
 
@@ -321,14 +332,16 @@ export async function enrichUserTransactions(
       } else if (isSpending && needsCategory) {
         const brand = brandCategory(parsed.text) ?? (merchantName && brandCategory(merchantName));
         const keyword = categoryFromKeywords(parsed.text);
+        const sameShop = (counts: Map<number, Map<number, number>>) =>
+          merchantId != null ? mostCommon(counts.get(merchantId)) : null;
         const found =
-          useCategory(
-            merchantId != null ? mostCommon(spending.get(merchantId)) : null,
-            "history",
-          ) ||
+          useCategory(sameShop(chosen), "history") ||
           useCategory(known && categoryIdByName.get(known.category), "known") ||
           useCategory(brand ? categoryIdByName.get(brand) : null, "known") ||
-          useCategory(keyword ? categoryIdByName.get(keyword) : null, "known");
+          useCategory(keyword ? categoryIdByName.get(keyword) : null, "known") ||
+          useCategory(sameShop(guessed.known), "known") ||
+          useCategory(sameShop(guessed.history), "history") ||
+          useCategory(sameShop(guessed.ai), "ai");
         // A refund never belongs in an income category, even when we can't place it.
         if (!found && categoryId != null && !isExpenseCategory(categoryId)) {
           useCategory(categoryIdByName.get("Other Expenses"), "known");
@@ -550,6 +563,15 @@ export async function enrichUserTransactions(
         leftovers.map((item) => item.id),
       ),
     );
+  }
+  // Other payments may mention a shop that has only just been added.
+  if (newMerchants.size && pass < MAX_PASSES) {
+    const next = await enrichUserTransactions(db, userId, pass + 1);
+    return {
+      ...next,
+      updated: result.updated + next.updated,
+      recategorized: result.recategorized + next.recategorized,
+    };
   }
   return result;
 }
