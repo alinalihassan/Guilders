@@ -409,7 +409,9 @@ function CategoryReason({
     transaction.category_source === "rule" && hasCategory
       ? "One of your rules chose this."
       : transaction.reviewed_at && hasCategory
-        ? "You chose this."
+        ? transaction.category_source === "exception"
+          ? "You chose this, for this payment only."
+          : "You chose this."
         : transaction.category_source === "history" && hasCategory
           ? `Where you put ${merchantName ?? "this shop"} before.`
           : transaction.category_source === "ai"

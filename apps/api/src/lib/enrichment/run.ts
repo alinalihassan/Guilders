@@ -115,7 +115,7 @@ export async function enrichUserTransactions(
 
   // What this user's own history says about each merchant.
   const direction = new Map<number, { out: number; in: number }>();
-  const reviewed = new Map<number, Map<number, number>>();
+  const decided = new Map<number, Decided>();
   const chosen = new Map<number, Map<number, number>>();
   // Guesses for the same shop. Kept apart, or one wrong guess would confirm itself forever.
   const guessed = { known: new Map(), history: new Map(), ai: new Map() } satisfies Record<
@@ -132,7 +132,17 @@ export async function enrichUserTransactions(
     if (row.categoryId == null || !isExpenseCategory(row.categoryId)) continue;
     // What a rule chose says nothing about the shop: without the rule it has to be found again.
     if (row.categorySource === "rule" && !row.reviewedAt) continue;
-    if (row.reviewedAt) count(reviewed, row.merchantId, row.categoryId);
+    // Made for one payment only.
+    if (row.categorySource === "exception") continue;
+    if (row.reviewedAt) {
+      const choice: Decided = {
+        categoryId: row.categoryId,
+        isChosen: row.categorySource === "user",
+        at: row.reviewedAt.getTime(),
+        id: row.id,
+      };
+      if (isNewer(choice, decided.get(row.merchantId))) decided.set(row.merchantId, choice);
+    }
     if (Number(row.amount) < 0 && !isOther(row.categoryId)) {
       const source = row.categorySource;
       const isGuess = source === "known" || source === "history" || source === "ai";
@@ -317,8 +327,7 @@ export async function enrichUserTransactions(
       }
     } else if (!isRuled) {
       const isSpending = amount < 0 || kind === "refund";
-      const learned =
-        isSpending && merchantId != null ? mostCommon(reviewed.get(merchantId)) : null;
+      const learned = isSpending && merchantId != null ? decided.get(merchantId)?.categoryId : null;
       const needsCategory =
         isOther(categoryId) ||
         (isSpending && !isExpenseCategory(categoryId)) ||
@@ -595,6 +604,16 @@ async function addLogos(db: Database, merchants: { id: number; name: string }[])
         ),
       );
   }
+}
+
+/** What the user said about a payment at a shop. */
+type Decided = { categoryId: number; isChosen: boolean; at: number; id: number };
+
+/** The newest choice counts, and a category they picked says more than one they left as it was. */
+function isNewer(choice: Decided, than: Decided | undefined): boolean {
+  if (!than) return true;
+  if (choice.isChosen !== than.isChosen) return choice.isChosen;
+  return choice.at !== than.at ? choice.at > than.at : choice.id > than.id;
 }
 
 function count(target: Map<number, Map<number, number>>, key: number, value: number) {

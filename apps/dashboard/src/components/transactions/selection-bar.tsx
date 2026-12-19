@@ -31,7 +31,7 @@ export function SelectionBar({
   selection: TransactionSelection;
   totals: TransactionSearchResult;
 }) {
-  const { change, isPending } = useChangeTransactions();
+  const { change, file, isPending } = useChangeTransactions();
   const { target, count, size } = selection;
 
   return (
@@ -57,11 +57,19 @@ export function SelectionBar({
       <CategoryPicker
         side="top"
         onSelect={(category) => {
-          change(
-            target,
-            { category_id: category?.id ?? null },
-            () => `${count} moved to ${category?.name ?? "no category"}`,
-          );
+          if (category) {
+            void file(
+              target,
+              category,
+              (similar) => ({
+                message: `${count} moved to ${category.name}`,
+                description: similar
+                  ? `So did ${similar.toLocaleString()} more at the same shops, and new ones will.`
+                  : "New payments at the same shops will go here too.",
+              }),
+              { label: "Only these", message: `Only these are under ${category.name}` },
+            );
+          } else change(target, { category_id: null }, () => `${count} moved to no category`);
           selection.clear();
         }}
       >

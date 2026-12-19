@@ -14,7 +14,7 @@ import { toastWithUndo } from "@/lib/undo";
 /** Change transactions, say what happened and offer to undo it. */
 export function useChangeTransactions() {
   const { mutateAsync, isPending } = useBulkUpdateTransactions();
-  const { mutate: restore } = useRestoreTransactions();
+  const { mutate: restore, mutateAsync: restoreAsync } = useRestoreTransactions();
 
   const change = (
     target: BulkTarget,
@@ -30,15 +30,45 @@ export function useChangeTransactions() {
           : toast(describe(result)),
       () => {}, // The mutation has already said what went wrong.
     );
-  return { change, isPending };
+
+  /** Files them, with the rest of what was spent at the same shops, and offers to leave that out. */
+  const file = (
+    target: BulkTarget,
+    category: Pick<Category, "id" | "name">,
+    describe: (similar: number) => { message: string; description: string },
+    onlyThese: { label: string; message: string },
+  ) =>
+    mutateAsync({ target, change: { category_id: category.id } }).then(
+      ({ similar, previous }) => {
+        const { message, description } = describe(similar);
+        toastWithUndo(message, () => restore(previous), {
+          description,
+          action: {
+            label: onlyThese.label,
+            onClick: () =>
+              void restoreAsync(previous).then(
+                () =>
+                  change(
+                    target,
+                    { category_id: category.id, apply_to_similar: false },
+                    () => onlyThese.message,
+                  ),
+                () => {},
+              ),
+          },
+        });
+      },
+      () => {},
+    );
+  return { change, file, isPending };
 }
 
 /**
- * Set one transaction's category, then offer the same for the rest: from that merchant when
- * Guilders learns it by itself, and with a rule when it doesn't.
+ * Set one transaction's category. The rest of what was spent at that shop goes along, and for
+ * anything else a rule can do it.
  */
 export function useCategorize() {
-  const { change } = useChangeTransactions();
+  const { change, file } = useChangeTransactions();
   const openDialog = useStore((state) => state.openDialog);
 
   return (
@@ -74,17 +104,18 @@ export function useCategorize() {
       });
       return;
     }
-    change(target, { category_id: category.id }, () => `Filed under ${category.name}`, {
-      description: `New payments at ${merchant.name} will go here too.`,
-      action: {
-        label: "Apply to past ones",
-        onClick: () =>
-          change(target, { category_id: category.id, apply_to_similar: true }, ({ similar }) =>
-            similar === 0
-              ? "No other transactions to change"
-              : `${similar} more from ${merchant.name} moved to ${category.name}`,
-          ),
-      },
-    });
+    void file(
+      target,
+      category,
+      (similar) => ({
+        message: similar
+          ? `${(similar + 1).toLocaleString()} payments at ${merchant.name} moved to ${category.name}`
+          : `Filed under ${category.name}`,
+        description: similar
+          ? "New ones will go here too. What you sorted yourself stayed."
+          : `New payments at ${merchant.name} will go here too.`,
+      }),
+      { label: "Only this one", message: `Only this one is under ${category.name}` },
+    );
   };
 }

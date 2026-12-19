@@ -260,6 +260,71 @@ describe("Transaction tools", () => {
     expect(after.map((item) => item.category_id)).toEqual([category_id, category_id, category_id]);
   });
 
+  it("follows the newest choice for a shop, but not an exception", async () => {
+    const file = async (id: number, name: string, extra = {}) =>
+      (await (
+        await send("/api/transaction/bulk", "PATCH", {
+          ids: [id],
+          category_id: categoryId(name),
+          ...extra,
+        })
+      ).json()) as { similar: number; previous: unknown[] };
+    const names = async () => {
+      const items = (await search("&q=quibble")).items;
+      return Object.fromEntries(
+        items.map((item) => [
+          item.description.slice(-1),
+          categories.find((entry) => entry.id === item.category_id)?.name,
+        ]),
+      );
+    };
+    const enrich = () => send("/api/transaction/enrich", "POST", {});
+    await send("/api/transaction/import", "POST", {
+      account_id: accountId,
+      rows: [1, 2, 3, 4, 5].map((i) => ({
+        date: `2025-03-0${i}`,
+        amount: -i,
+        description: `Quibble Store 1${i}`,
+      })),
+    });
+    const ids = new Map(
+      (await search("&q=quibble")).items.map((item) => [item.description.slice(-1), item.id]),
+    );
+    const untouched = await names();
+
+    const first = await file(ids.get("1")!, "Hobbies");
+    expect(first.similar).toBe(4);
+    await send("/api/transaction/bulk/restore", "PATCH", { previous: first.previous });
+    await enrich();
+    expect(await names()).toEqual(untouched);
+
+    await file(ids.get("1")!, "Hobbies");
+    await file(ids.get("2")!, "Hobbies");
+    expect((await file(ids.get("3")!, "Shopping", { apply_to_similar: false })).similar).toBe(0);
+    const excepted = { 1: "Hobbies", 2: "Hobbies", 3: "Shopping", 4: "Hobbies", 5: "Hobbies" };
+    await enrich();
+    expect(await names()).toEqual(excepted);
+
+    // One newer choice beats two older ones, for what wasn't sorted by hand.
+    const put = async (nr: string, change: object) => {
+      const path = `/api/transaction/${ids.get(nr)}`;
+      const { account_id, amount, currency, timestamp, description, merchant_id, category_id } =
+        (await (await authedFetch(path, token)).json()) as Record<string, unknown>;
+      const body = { account_id, amount, currency, timestamp, description, merchant_id };
+      const res = await send(path, "PUT", { ...body, category_id, ...change });
+      expect(res.status, await res.clone().text()).toBe(200);
+    };
+    await put("4", { category_id: categoryId("Pets") });
+    const newest = { ...excepted, 4: "Pets", 5: "Pets" };
+    expect(await names()).toEqual(newest);
+    // Neither a note nor saying it was checked makes an old choice new.
+    await put("2", { notes: "With a friend" });
+    expect(await names()).toEqual(newest);
+    await send("/api/transaction/bulk", "PATCH", { ids: [ids.get("1")] });
+    await enrich();
+    expect(await names()).toEqual(newest);
+  });
+
   it("rejects bulk edits that touch someone else's data", async () => {
     const [item] = (await search()).items;
     const theirs = await send(

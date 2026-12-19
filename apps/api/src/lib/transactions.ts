@@ -9,6 +9,7 @@ import { type BalanceChange, changeBalance } from "./balances";
 import { utcDateKey } from "./calendar-dates";
 import { cleanupEntityDocuments } from "./cleanup-documents";
 import type { Database } from "./db";
+import { followersOf, moveFollowers } from "./follow-choice";
 import { filterLockedUpdate, valuesEquivalent } from "./locked-attributes";
 import { fileNewTransaction } from "./rules";
 import { isUniqueViolation, ServiceError } from "./service-error";
@@ -182,7 +183,7 @@ export async function updateTransaction(
   await checkReferences(db, userId, patch);
   const { tag_ids: tagIds, ...fields } = patch;
 
-  const others = await db
+  const { others, isRefiled } = await db
     .transaction(async (tx) => {
       const [existing] = await tx
         .select()
@@ -280,12 +281,20 @@ export async function updateTransaction(
         next.kind === "transfer" &&
         next.account_id === existing.account_id &&
         valuesEquivalent(next.amount, existing.amount);
-      return isStillTransfer ? [] : unlinkTransfers(tx, [id]);
+      return {
+        others: isStillTransfer ? [] : await unlinkTransfers(tx, [id]),
+        // Saving a note sends the same category along, which isn't a new choice.
+        isRefiled: next.category_id !== existing.category_id,
+      };
     })
     .catch(duplicateAware);
   await reconsider(db, userId, others);
 
   const full = await getTransaction(db, userId, id);
+  if (isRefiled && patch.category_id != null) {
+    const followers = await followersOf(db, userId, [id], patch.category_id);
+    if (followers) await moveFollowers(db, followers, patch.category_id);
+  }
   announce(db, userId, "transaction.updated", full);
   return full;
 }
@@ -301,13 +310,15 @@ function decision(
 ): Pick<Transaction, "category_source" | "reviewed_at"> & { rule_id?: null } {
   const now = new Date();
   const kind = change.kind ?? existing.kind;
+  // The newest choice counts for a shop, so another change doesn't make an old one new.
+  const checked = existing.reviewed_at ?? now;
   const kept = { category_source: existing.category_source, reviewed_at: existing.reviewed_at };
   if (change.category_id === undefined) {
-    return kind === existing.kind ? kept : { ...kept, reviewed_at: now };
+    return kind === existing.kind ? kept : { ...kept, reviewed_at: checked };
   }
   if (change.category_id === existing.category_id) {
     const isDecided = change.category_id != null || kind !== existing.kind;
-    return isDecided ? { ...kept, reviewed_at: now } : kept;
+    return isDecided ? { ...kept, reviewed_at: checked } : kept;
   }
   if (change.category_id != null)
     return { category_source: "user", rule_id: null, reviewed_at: now };

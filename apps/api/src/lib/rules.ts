@@ -424,7 +424,7 @@ export async function rulesAtWork(
 
 export type RuleOverview = {
   /** How many payments each way of choosing a category decided. Transfers are left out. */
-  sources: Record<CategorySource | "none", number>;
+  sources: Record<Exclude<CategorySource, "exception"> | "none", number>;
   /** Names that keep coming back without a category, each worth a rule. */
   suggestions: { text: string; direction: "spending" | "income"; count: number }[];
 };
@@ -454,7 +454,7 @@ export async function rulesOverview(db: Database, userId: string): Promise<RuleO
   for (const row of rows) {
     if (row.kind === "transfer") continue;
     const isOpen = row.category_id == null || isOther.has(row.category_id);
-    if (row.reviewed_at) sources.user += 1;
+    if (row.reviewed_at || row.category_source === "exception") sources.user += 1;
     else if (isOpen) sources.none += 1;
     // A bank's own category counts as looked up.
     else sources[row.category_source ?? "known"] += 1;

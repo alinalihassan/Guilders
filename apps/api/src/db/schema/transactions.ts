@@ -28,8 +28,11 @@ import { rule } from "./rules";
 export const TRANSACTION_KINDS = ["standard", "transfer", "refund"] as const;
 export type TransactionKind = (typeof TRANSACTION_KINDS)[number];
 
-/** What decided the category. `user` and `rule` are never overwritten automatically. */
-export const CATEGORY_SOURCES = ["user", "rule", "history", "known", "ai"] as const;
+/**
+ * What decided the category. `user`, `exception` and `rule` are never overwritten automatically.
+ * An `exception` is the user's choice for one payment, which says nothing about the shop.
+ */
+export const CATEGORY_SOURCES = ["user", "exception", "rule", "history", "known", "ai"] as const;
 export type CategorySource = (typeof CATEGORY_SOURCES)[number];
 
 export const transaction = pgTable(

@@ -1,8 +1,7 @@
-import { and, eq, inArray, isNull, ne, or, type SQL, sql } from "drizzle-orm";
+import { eq, inArray, type SQL, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { account } from "../../db/schema/accounts";
 import { selectMerchantSchema } from "../../db/schema/merchants";
 import { selectTagSchema } from "../../db/schema/tags";
 import {
@@ -16,6 +15,7 @@ import { parseUtcDate } from "../../lib/calendar-dates";
 import type { Database } from "../../lib/db";
 import { queueCategories } from "../../lib/enrichment/ask-model";
 import { enrichUserTransactions } from "../../lib/enrichment/run";
+import { followersOf, moveFollowers } from "../../lib/follow-choice";
 import { documented, jsonError, validate } from "../../lib/http";
 import {
   matchingTransactionIds,
@@ -90,8 +90,12 @@ const bulkSchema = z
     category_id: z.number().int().nullable().optional(),
     merchant_id: z.number().int().nullable().optional(),
     kind: z.enum(TRANSACTION_KINDS).optional(),
-    /** Also use this category for other unreviewed payments at the same merchants. */
-    apply_to_similar: z.boolean().default(false),
+    apply_to_similar: z
+      .boolean()
+      .default(true)
+      .describe(
+        "Other spending at the same merchants follows this category, now and later, except what was sorted by hand or by a rule. Off makes it an exception for these transactions only.",
+      ),
   })
   .refine(hasOneTarget, ONE_TARGET);
 
@@ -191,13 +195,21 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
         .update(transaction)
         .set({
           ...(body.category_id !== undefined
-            ? { category_id: body.category_id, category_source: "user" as const, rule_id: null }
+            ? {
+                category_id: body.category_id,
+                category_source: body.apply_to_similar ? ("user" as const) : ("exception" as const),
+                rule_id: null,
+              }
             : {}),
           ...(body.merchant_id !== undefined
             ? { merchant_id: body.merchant_id, merchant_by_rule: false, merchant_before_rule: null }
             : {}),
           ...(body.kind ? { kind: body.kind } : {}),
-          reviewed_at: now,
+          // The newest choice counts for a shop, so another change doesn't make an old one new.
+          reviewed_at:
+            body.category_id !== undefined
+              ? now
+              : sql`coalesce(${transaction.reviewed_at}, ${now.toISOString()}::timestamp)`,
           updated_at: now,
         })
         .where(inArray(transaction.id, ids));
@@ -209,35 +221,12 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
 
       let similar = 0;
       if (body.apply_to_similar && body.category_id != null) {
-        const edited = await db
-          .selectDistinct({
-            merchantId: transaction.merchant_id,
-            kind: transaction.kind,
-            isSpending: sql<boolean>`${transaction.amount} < 0`,
-          })
-          .from(transaction)
-          .where(inArray(transaction.id, ids));
-        for (const item of edited) {
-          if (item.merchantId == null) continue;
-          const where = and(
-            eq(transaction.merchant_id, item.merchantId),
-            eq(transaction.kind, item.kind),
-            isNull(transaction.reviewed_at),
-            // A rule would take them straight back.
-            or(isNull(transaction.category_source), ne(transaction.category_source, "rule")),
-            item.isSpending ? sql`${transaction.amount} < 0` : sql`${transaction.amount} > 0`,
-            inArray(
-              transaction.account_id,
-              db.select({ id: account.id }).from(account).where(eq(account.user_id, user.id)),
-            ),
-          );
-          const rows = await snapshot(db, where);
-          await db
-            .update(transaction)
-            .set({ category_id: body.category_id, category_source: "history", updated_at: now })
-            .where(where);
+        const followers = await followersOf(db, user.id, ids, body.category_id);
+        if (followers) {
+          const rows = await snapshot(db, followers);
+          await moveFollowers(db, followers, body.category_id);
           previous.push(...rows);
-          similar += rows.length;
+          similar = rows.length;
         }
       }
 
