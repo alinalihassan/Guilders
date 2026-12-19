@@ -62,6 +62,42 @@ export function useRecurring() {
   });
 }
 
+type Cadence = Recurring["cadence"];
+type NewRecurring =
+  | { transaction_id: number; cadence: Cadence }
+  | { merchant_id: number; amount: number; currency: string; cadence: Cadence; date: string };
+
+/** Says that a payment repeats, or that one is coming. */
+export function useAddRecurring() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (json: NewRecurring) =>
+      rpcJson<{ key: string }>(await api.insights.recurring.$post({ json })),
+    onError: (error) => toastApiError("That wasn't saved", error),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: recurringKey });
+      toast.success("Added to recurring");
+    },
+  });
+}
+
+export function useChangeRecurring() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      ...json
+    }: {
+      id: number;
+      cadence?: Cadence;
+      amount?: number;
+      date?: string;
+    }) => rpcJson(await api.insights.recurring[":id"].$patch({ param: { id: String(id) }, json })),
+    onError: (error) => toastApiError("That wasn't saved", error),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: recurringKey }),
+  });
+}
+
 export function useDecideRecurring() {
   const queryClient = useQueryClient();
   return useMutation({

@@ -44,6 +44,9 @@ export type DialogState =
       type: "shortcuts";
     }
   | {
+      type: "addRecurring";
+    }
+  | {
       type: "recurring";
       /** Which recurring payment, by its key. */
       id: string;

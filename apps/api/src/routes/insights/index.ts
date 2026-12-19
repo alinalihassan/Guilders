@@ -1,10 +1,10 @@
-import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { recurringDecision } from "../../db/schema/recurring";
+import { CADENCES } from "../../db/schema/recurring";
 import { daysBetweenUtc } from "../../lib/calendar-dates";
-import { documented, jsonError, successSchema, validate } from "../../lib/http";
+import { documented, idParamSchema, jsonError, successSchema, validate } from "../../lib/http";
+import { createPlan, decide, updatePlan } from "../../lib/recurring-plans";
 import {
   countNeedsReview,
   getBudgets,
@@ -61,20 +61,33 @@ const spendingPaceSchema = z.object({
 
 const recurringSchema = z.object({
   key: z.string(),
+  plan_id: z.number().nullable().describe("Set for the ones you added yourself"),
   merchant_id: z.number(),
   category_id: z.number().nullable(),
   currency: z.string(),
-  cadence: z.enum(["weekly", "monthly", "quarterly", "yearly"]),
+  cadence: z.enum(CADENCES),
   amount: z.number(),
   last_amount: z.number(),
   monthly_amount: z.number(),
   monthly_converted: z.number(),
   occurrences: z.number(),
-  last_date: z.string(),
+  last_date: z.string().nullable(),
   next_date: z.string(),
+  missed_date: z
+    .string()
+    .nullable()
+    .describe("When a payment you added should have come again, but didn't"),
   status: z.enum(["detected", "confirmed"]),
-  history: z.array(z.object({ date: z.string(), amount: z.number() })),
+  history: z.array(z.object({ transaction_id: z.number(), date: z.string(), amount: z.number() })),
 });
+
+const keySchema = z.object({ key: z.string() });
+const planAmount = z
+  .number()
+  .min(-1e12)
+  .max(1e12)
+  .refine((amount) => Math.abs(amount) >= 0.0001, { message: "Amount can't be zero" })
+  .describe("Negative for payments and positive for income");
 
 export type CashFlow = z.infer<typeof cashFlowSchema>;
 export type Budgets = z.infer<typeof budgetsSchema>;
@@ -198,22 +211,64 @@ export const insightsRoutes = new Hono<AuthEnv>()
     ),
     async (c) => {
       const { keys, status } = c.req.valid("json");
-      const user_id = c.get("user").id;
-      const db = c.get("db");
-      if (status === "detected") {
-        await db
-          .delete(recurringDecision)
-          .where(and(eq(recurringDecision.user_id, user_id), inArray(recurringDecision.key, keys)));
-        return c.json({ success: true }, 200);
-      }
-      const updated_at = new Date();
-      await db
-        .insert(recurringDecision)
-        .values([...new Set(keys)].map((key) => ({ user_id, key, status, updated_at })))
-        .onConflictDoUpdate({
-          target: [recurringDecision.user_id, recurringDecision.key],
-          set: { status, updated_at },
-        });
+      await decide(c.get("db"), c.get("user").id, keys, status);
       return c.json({ success: true }, 200);
     },
+  )
+  .post(
+    "/recurring",
+    documented({
+      tags: ["Insights"],
+      summary: "Add a recurring payment",
+      description:
+        "For what wasn't detected: a payment that was made only once so far, or one that is still to come. Later payments to the same merchant join it. Sending the same transaction again changes how often it repeats.",
+      responses: { 201: keySchema, 400: errorSchema, 404: errorSchema },
+    }),
+    validate(
+      "json",
+      z.union([
+        z.object({ transaction_id: z.number().int(), cadence: z.enum(CADENCES) }),
+        z.object({
+          merchant_id: z.number().int(),
+          amount: planAmount,
+          currency: z.string().length(3),
+          cadence: z.enum(CADENCES),
+          date: z.iso.date().describe("When it's next paid"),
+        }),
+      ]),
+    ),
+    async (c) => c.json(await createPlan(c.get("db"), c.get("user").id, c.req.valid("json")), 201),
+  )
+  .patch(
+    "/recurring/:id",
+    documented({
+      tags: ["Insights"],
+      summary: "Change a recurring payment you added",
+      description:
+        "`id` is the `plan_id`. Amount and date only matter until the first payment, which knows better.",
+      responses: { 200: keySchema, 404: errorSchema },
+    }),
+    validate("param", idParamSchema),
+    validate(
+      "json",
+      z
+        .object({
+          cadence: z.enum(CADENCES).optional(),
+          amount: planAmount.optional(),
+          date: z.iso.date().optional(),
+        })
+        .refine((changes) => Object.values(changes).some((value) => value !== undefined), {
+          message: "Nothing to change",
+        }),
+    ),
+    async (c) =>
+      c.json(
+        await updatePlan(
+          c.get("db"),
+          c.get("user").id,
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        ),
+        200,
+      ),
   );

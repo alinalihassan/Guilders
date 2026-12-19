@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { expectedIncome } from "./recurring";
+import { daysUntil, expectedIncome, renewingSoon } from "./recurring";
 
 const salary = {
   next_date: "2026-12-25",
@@ -36,5 +36,26 @@ describe("expectedIncome", () => {
       amount: 100,
       days: ["2026-12-18", "2026-12-25"],
     });
+  });
+});
+
+describe("renewingSoon", () => {
+  const bill = { cadence: "yearly", last_amount: -90, next_date: "2027-01-10" } as const;
+
+  it("keeps yearly bills of the next month, soonest first", () => {
+    const sooner = { ...bill, next_date: "2026-12-30" };
+    const items = [
+      bill,
+      sooner,
+      { ...bill, cadence: "monthly" as const },
+      { ...bill, last_amount: 90 },
+      { ...bill, next_date: "2027-01-20" },
+    ];
+    expect(renewingSoon(items, "2026-12-19")).toEqual([sooner, bill]);
+  });
+
+  it("counts far ones in months", () => {
+    expect(daysUntil("2027-01-10", "2026-12-19")).toBe("in 22 days");
+    expect(daysUntil("2027-10-08", "2026-12-19")).toBe("in 10 months");
   });
 });

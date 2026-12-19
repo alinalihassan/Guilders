@@ -63,6 +63,12 @@ Filing something under `Transfers` makes it a transfer, so it counts as neither 
 
 Try a rule with `POST /api/rule/preview` before you save it: it tells you how many transactions it finds, how many would change, and how many stay because you sorted them or an earlier rule files them. `GET /api/rule/overview` tells you how many transactions each step decided, and which names keep coming back without a category. `GET /api/rule/matching/{transactionId}` lists the rules that fit one transaction and says which of them decide its category and its name. In the dashboard, the panel of a transaction shows those rules and has **Make a rule from this payment**, which starts a rule with that payment's merchant, direction and category filled in.
 
+## Recurring payments
+
+Bills, subscriptions and income are found by their rhythm: three payments for monthly and quarterly ones, five for weekly ones and two at about the same price for yearly ones. A shop you also buy other things from takes one yearly payment more.
+
+You don't have to wait for that. Open a transaction and set **Repeats**, or use **Add** on the Recurring page for something you haven't paid yet. The next payment to that merchant around the expected day joins it, also when the price changed. When nothing comes in, Guilders says so and asks whether it's cancelled. Yearly payments have their own list, ordered by when they renew, and show up on Home a month ahead.
+
 ## Net Worth Semantics
 
 - Asset values contribute positively.

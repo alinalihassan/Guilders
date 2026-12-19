@@ -2,7 +2,7 @@ import { and, eq, inArray, isNotNull, isNull, like } from "drizzle-orm";
 
 import { account } from "../../db/schema/accounts";
 import { merchant } from "../../db/schema/merchants";
-import { recurringDecision } from "../../db/schema/recurring";
+import { recurringDecision, recurringPlan } from "../../db/schema/recurring";
 import { rule } from "../../db/schema/rules";
 import { transaction } from "../../db/schema/transactions";
 import type { Database } from "../db";
@@ -132,6 +132,10 @@ export async function mergeMerchants(
       .values(decisions.map((item) => ({ ...item, key: item.key.replace(/^\d+/, String(into)) })))
       .onConflictDoNothing();
   }
+  await db
+    .update(recurringPlan)
+    .set({ merchant_id: into })
+    .where(eq(recurringPlan.merchant_id, from));
   await db.delete(merchant).where(eq(merchant.id, from));
   return rows.length;
 }

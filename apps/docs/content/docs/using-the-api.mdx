@@ -37,7 +37,7 @@ The dashboard itself uses a Better Auth session cookie. Some clients also send `
 - `GET /api/insights/budgets?month=` — every category with a `monthly_budget` and what was spent in it, subcategories included.
 - `GET /api/market/search?q=` — find a stock, fund or coin by name, ticker or ISIN.
 - `GET /api/market/quote?symbol=&type=` — its price today.
-- `GET /api/insights/recurring` — bills, subscriptions and income that repeat. `PUT` the `keys` with a `status` of `confirmed` or `dismissed` to answer for them, or `detected` to take that back.
+- `GET /api/insights/recurring` — bills, subscriptions and income that repeat. `PUT` the `keys` with a `status` of `confirmed` or `dismissed` to answer for them, or `detected` to take that back. `POST` a `transaction_id` and a `cadence` for one that was paid only once so far, or a `merchant_id`, `amount`, `currency`, `cadence` and `date` for one still to come.
 - `POST /api/rule` — make a [rule](/concepts#rules). It applies at once, to past and future transactions. `POST /api/rule/preview` shows what it would change first.
 - `GET /api/account/:id/transaction` — transactions for one account.
 

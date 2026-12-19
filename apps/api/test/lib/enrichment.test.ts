@@ -6,7 +6,7 @@ import { categoryFromKeywords, findKnownMerchant } from "../../src/lib/enrichmen
 import { merchantNameFrom, merchantText } from "../../src/lib/enrichment/merchant-name";
 import { parseDescription } from "../../src/lib/enrichment/parse-description";
 import { looksPersonal } from "../../src/lib/enrichment/personal-name";
-import { detectRecurring, nextDate } from "../../src/lib/enrichment/recurring";
+import { detectRecurring, followPlan, nextDate } from "../../src/lib/enrichment/recurring";
 import { tidyMerchantName } from "../../src/lib/enrichment/tidy-name";
 
 const classify = (description: string, amount: number, extra = {}) =>
@@ -174,7 +174,9 @@ describe("findTransferPairs", () => {
 });
 
 describe("detectRecurring", () => {
+  let id = 0;
   const pay = (date: string, amount: number, merchantId = 1) => ({
+    id: (id += 1),
     merchantId,
     amount,
     currency: "EUR",
@@ -223,6 +225,75 @@ describe("detectRecurring", () => {
   it("forgets payments that stopped", () => {
     const rows = [...months.slice(0, 3).map((m) => pay(`${m}-05`, -10)), pay("2026-08-01", -1, 2)];
     expect(detectRecurring(rows, "2026-08-02")).toEqual([]);
+  });
+
+  describe("followPlan", () => {
+    const plan = (payment: ReturnType<typeof pay>, cadence: "monthly" | "yearly") => ({
+      id: 7,
+      merchantId: payment.merchantId,
+      transactionId: payment.id,
+      cadence,
+      amount: payment.amount,
+      currency: "EUR",
+      date: payment.date,
+    });
+
+    it("expects a yearly payment again after one", () => {
+      const payment = pay("2026-03-03", -89.9);
+      const rows = [payment, pay("2026-05-01", -5, 2)];
+      const found = followPlan(plan(payment, "yearly"), rows, "2026-05-02", new Set());
+      expect(found).toMatchObject({
+        key: "plan:7",
+        next_date: "2027-03-03",
+        occurrences: 1,
+        missed_date: null,
+      });
+      expect(found.monthly_amount).toBeCloseTo(-89.9 / 12);
+    });
+
+    it("recognises the next one at a new price, between other payments there", () => {
+      const first = pay("2025-03-03", -49.9);
+      const next = pay("2026-03-05", -54.9);
+      const others = [pay("2026-02-20", -12), pay("2026-03-06", -70), pay("2026-04-10", -49.9)];
+      const taken = new Set<number>();
+      const found = followPlan(
+        plan(first, "yearly"),
+        [first, next, ...others],
+        "2026-04-11",
+        taken,
+      );
+      expect([...taken]).toEqual([first.id, next.id]);
+      expect(found).toMatchObject({ amount: -49.9, last_amount: -54.9, next_date: "2027-03-05" });
+    });
+
+    it("finds earlier ones, and believes a big change when there is one payment", () => {
+      const first = pay("2024-03-03", -30);
+      const second = pay("2025-03-03", -60);
+      for (const start of [first, second]) {
+        const rows = [first, second];
+        const found = followPlan(plan(start, "yearly"), rows, "2025-06-01", new Set());
+        expect(found).toMatchObject({ occurrences: 2, amount: -30, last_amount: -60 });
+      }
+    });
+
+    it("says when one didn't come, until it does", () => {
+      const first = pay("2025-03-03", -30);
+      const rows = [first, pay("2026-04-20", -5, 2)];
+      const at = (extra: typeof rows) =>
+        followPlan(plan(first, "yearly"), [...rows, ...extra], "2026-04-21", new Set()).missed_date;
+      expect(at([])).toBe("2026-03-03");
+      expect(at([pay("2026-03-20", -30)])).toBeNull();
+    });
+
+    it("works before anything was paid", () => {
+      const coming = { ...plan(pay("2026-09-01", -20), "yearly"), transactionId: null };
+      expect(followPlan(coming, [], "2026-05-01", new Set())).toMatchObject({
+        next_date: "2026-09-01",
+        last_date: null,
+        last_amount: -20,
+        history: [],
+      });
+    });
   });
 
   it("keeps month ends in short months", () => {

@@ -1,6 +1,7 @@
-export type Cadence = "weekly" | "monthly" | "quarterly" | "yearly";
+import type { Cadence } from "../../db/schema/recurring";
 
 export type RecurringInput = {
+  id: number;
   merchantId: number;
   amount: number;
   currency: string;
@@ -9,8 +10,23 @@ export type RecurringInput = {
   date: string;
 };
 
+/** A payment the user said repeats. */
+export type RecurringPlan = {
+  id: number;
+  merchantId: number;
+  /** The payment it was made from, if that still exists. */
+  transactionId: number | null;
+  cadence: Cadence;
+  amount: number;
+  currency: string;
+  /** yyyy-mm-dd, any day it falls on */
+  date: string;
+};
+
 export type RecurringPayment = {
   key: string;
+  /** Set when the user said it repeats, instead of it being detected. */
+  plan_id: number | null;
   merchant_id: number;
   category_id: number | null;
   currency: string;
@@ -21,10 +37,13 @@ export type RecurringPayment = {
   /** The same amount spread over a month, for adding different cadences together. */
   monthly_amount: number;
   occurrences: number;
-  last_date: string;
+  /** Empty when nothing was paid yet. */
+  last_date: string | null;
   next_date: string;
+  /** When it should have been paid but wasn't. Only for what the user said repeats. */
+  missed_date: string | null;
   /** The latest payments, oldest first. */
-  history: { date: string; amount: number }[];
+  history: { transaction_id: number; date: string; amount: number }[];
 };
 
 const DAY = 86_400_000;
@@ -115,6 +134,7 @@ function schedule(
 
   return {
     key,
+    plan_id: null,
     merchant_id: last.merchantId,
     category_id: last.categoryId,
     currency: last.currency,
@@ -125,8 +145,117 @@ function schedule(
     occurrences: sorted.length,
     last_date: last.date,
     next_date: nextDate(last.date, match.cadence, today),
-    history: sorted.slice(-HISTORY).map(({ date, amount }) => ({ date, amount })),
+    missed_date: null,
+    history: historyOf(sorted),
   };
+}
+
+function historyOf(sorted: RecurringInput[]): RecurringPayment["history"] {
+  return sorted
+    .slice(-HISTORY)
+    .map(({ id, date, amount }) => ({ transaction_id: id, date, amount }));
+}
+
+/** How many days a payment may be early or late. */
+const PLAN_SLACK: Record<Cadence, number> = { weekly: 2, monthly: 7, quarterly: 14, yearly: 30 };
+
+/**
+ * Finds the payments of what the user said repeats, by walking its schedule both ways. Whatever
+ * is taken is added to `taken`, so nothing counts twice.
+ */
+export function followPlan(
+  plan: RecurringPlan,
+  rows: RecurringInput[],
+  today: string,
+  taken: Set<number>,
+): RecurringPayment {
+  const asOf = rows.reduce((latest, row) => (row.date > latest ? row.date : latest), "0000-01-01");
+  const start = rows.find((row) => row.id === plan.transactionId);
+  const candidates = rows.filter(
+    (row) =>
+      !taken.has(row.id) &&
+      row.merchantId === plan.merchantId &&
+      row.currency === plan.currency &&
+      row.amount < 0 === plan.amount < 0,
+  );
+  const oldest = candidates.reduce((first, row) => (row.date < first ? row.date : first), asOf);
+  const slack = PLAN_SLACK[plan.cadence];
+  let missed: string | null = null;
+
+  const walk = (direction: 1 | -1, firstStep: number): RecurringInput[] => {
+    const found: RecurringInput[] = [];
+    let from = start?.date ?? plan.date;
+    let price = start?.amount ?? plan.amount;
+    for (let step = firstStep; ; step += 1) {
+      const expected = addCadence(from, plan.cadence, step * direction);
+      const past = direction > 0 ? daysFrom(expected, asOf) : daysFrom(oldest, expected);
+      if (past < -slack) return found;
+      const match = closest(
+        candidates.filter(
+          (row) => !taken.has(row.id) && Math.abs(daysFrom(expected, row.date)) <= slack,
+        ),
+        price,
+      );
+      if (match) {
+        taken.add(match.id);
+        found.push(match);
+        from = match.date;
+        price = match.amount;
+        step = 0;
+        if (direction > 0) missed = null;
+      } else if (direction < 0) {
+        return found;
+      } else if (past > slack) {
+        missed ??= expected;
+      }
+    }
+  };
+
+  if (start) taken.add(start.id);
+  const later = walk(1, start ? 1 : 0);
+  const earlier = walk(-1, 1);
+  const paid = [...earlier.toReversed(), ...(start ? [start] : []), ...later];
+  const last = paid.at(-1);
+  const lastAmount = last?.amount ?? plan.amount;
+  return {
+    key: planKey(plan.id),
+    plan_id: plan.id,
+    merchant_id: plan.merchantId,
+    category_id: last?.categoryId ?? null,
+    currency: plan.currency,
+    cadence: plan.cadence,
+    // With a few payments the one before says more about a new price than the middle one.
+    amount: paid.at(-2)?.amount ?? lastAmount,
+    last_amount: lastAmount,
+    monthly_amount: lastAmount * CADENCES.find((item) => item.cadence === plan.cadence)!.perMonth,
+    occurrences: paid.length,
+    last_date: last?.date ?? null,
+    next_date:
+      !last && plan.date >= today
+        ? plan.date
+        : nextDate(last?.date ?? plan.date, plan.cadence, today),
+    missed_date: missed,
+    history: historyOf(paid),
+  };
+}
+
+export function planKey(id: number): string {
+  return `plan:${id}`;
+}
+
+/**
+ * The payment nearest in price. A very different price is only believed when it's the one payment
+ * around that day, because the same shop may sell other things.
+ */
+function closest(rows: RecurringInput[], price: number): RecurringInput | undefined {
+  const off = (row: RecurringInput) => Math.abs(row.amount - price) / Math.abs(price);
+  const [best] = rows.toSorted((a, b) => off(a) - off(b));
+  if (!best || off(best) <= 0.2) return best;
+  return rows.length === 1 && off(best) <= 1 ? best : undefined;
+}
+
+function daysFrom(from: string, to: string): number {
+  return (toTime(to) - toTime(from)) / DAY;
 }
 
 /** Subscriptions charge the same amount; groceries only come close to it by chance. */

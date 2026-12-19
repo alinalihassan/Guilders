@@ -1,6 +1,6 @@
 import type { Merchant, Recurring } from "@guilders/api/types";
 import { createFileRoute } from "@tanstack/react-router";
-import { CalendarSync, Check, CheckCheck, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { CalendarSync, Check, CheckCheck, ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { EmptyState, ErrorState } from "@/components/common/empty-state";
@@ -17,7 +17,14 @@ import { formatDay, formatMonth, fromDay, today, toDay } from "@/lib/date-range"
 import { useDecideRecurring, useRecurring } from "@/lib/queries/useInsights";
 import { useMerchants } from "@/lib/queries/useMerchants";
 import { useUser } from "@/lib/queries/useUser";
-import { CADENCE_LABEL, type Occurrence, occurrencesIn, priceChange } from "@/lib/recurring";
+import {
+  CADENCE_LABEL,
+  daysUntil,
+  type Occurrence,
+  occurrencesIn,
+  priceChange,
+  renewingSoon,
+} from "@/lib/recurring";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/(pages)/(protected)/recurring/")({
@@ -32,6 +39,7 @@ function RecurringPage() {
   const { data: merchants } = useMerchants();
   const { data: user } = useUser();
   const { open: openImport } = useDialog("import");
+  const { open: add } = useDialog("addRecurring");
   const currency = user?.currency ?? "EUR";
 
   const items: Item[] = (data ?? []).map((item) => ({
@@ -41,13 +49,33 @@ function RecurringPage() {
   const biggestFirst = items.toSorted(
     (a, b) => Math.abs(b.monthly_converted) - Math.abs(a.monthly_converted),
   );
-  const bills = biggestFirst.filter((item) => item.amount < 0);
+  const bills = biggestFirst.filter((item) => item.amount < 0 && item.cadence !== "yearly");
+  // For these it matters most when they renew, after the ones that should have.
+  const yearly = items
+    .filter((item) => item.amount < 0 && item.cadence === "yearly")
+    .toSorted((a, b) => (a.missed_date ?? a.next_date).localeCompare(b.missed_date ?? b.next_date));
   const income = biggestFirst.filter((item) => item.amount > 0);
-  const monthly = bills.reduce((sum, item) => sum - item.monthly_converted, 0);
+  const perMonth = (list: Item[]) => list.reduce((sum, item) => sum - item.monthly_converted, 0);
+  const total = perMonth(bills) + perMonth(yearly);
 
   return (
     <>
-      <PageHeader title="Recurring" />
+      <PageHeader
+        title="Recurring"
+        description={
+          total > 0 && (
+            <>
+              About <Money value={total} currency={currency} cents="auto" /> a month,{" "}
+              <Money value={total * 12} currency={currency} cents="auto" /> a year
+            </>
+          )
+        }
+      >
+        <Button variant="outline" onClick={() => add()}>
+          <Plus />
+          Add
+        </Button>
+      </PageHeader>
       {isError ? (
         <ErrorState what="your recurring payments" onRetry={refetch} />
       ) : isLoading ? (
@@ -56,7 +84,7 @@ function RecurringPage() {
         <EmptyState
           icon={CalendarSync}
           title="Nothing recurring yet"
-          description="Bills, subscriptions and salary show up once they've repeated a few times. A few months of statements is usually enough."
+          description="Bills, subscriptions and salary show up once they've repeated a few times. Add one yourself if it's new or paid once a year."
         >
           <Button onClick={() => openImport({})}>Import a statement</Button>
         </EmptyState>
@@ -67,14 +95,13 @@ function RecurringPage() {
             title="Bills and subscriptions"
             action={
               <p className="text-muted-foreground text-sm">
-                About{" "}
                 <Money
-                  value={monthly}
+                  value={perMonth(bills)}
                   currency={currency}
                   cents="auto"
                   className="text-foreground font-medium"
                 />{" "}
-                a month, <Money value={monthly * 12} currency={currency} cents="auto" /> a year
+                a month
               </p>
             }
           >
@@ -82,6 +109,31 @@ function RecurringPage() {
               <RecurringList items={bills} />
             ) : (
               <p className="text-muted-foreground py-6 text-center text-sm">No bills found.</p>
+            )}
+          </Panel>
+          <Panel
+            title="Yearly"
+            action={
+              yearly.length > 0 && (
+                <p className="text-muted-foreground text-sm">
+                  <Money
+                    value={perMonth(yearly) * 12}
+                    currency={currency}
+                    cents="auto"
+                    className="text-foreground font-medium"
+                  />{" "}
+                  a year
+                </p>
+              )
+            }
+          >
+            {yearly.length ? (
+              <RecurringList items={yearly} />
+            ) : (
+              <p className="text-muted-foreground py-6 text-center text-sm text-balance">
+                No yearly payments yet. Open a transaction and set Repeats to “Every year”, or add
+                one that's still to come.
+              </p>
             )}
           </Panel>
           {income.length > 0 && (
@@ -170,10 +222,25 @@ function RecurringRow({
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{name}</span>
           <span className="text-muted-foreground block truncate text-xs">
-            {CADENCE_LABEL[item.cadence]}
-            <span className="max-sm:hidden">, next {formatDay(item.next_date)}</span>
+            {item.missed_date ? (
+              <span className="text-attention">
+                Expected {formatDay(item.missed_date)}, not seen since
+              </span>
+            ) : item.cadence === "yearly" ? (
+              `${item.amount < 0 ? "Renews" : "Next"} ${formatDay(item.next_date)}, ${daysUntil(item.next_date)}`
+            ) : (
+              <>
+                {CADENCE_LABEL[item.cadence]}
+                <span className="max-sm:hidden">, next {formatDay(item.next_date)}</span>
+              </>
+            )}
           </span>
         </span>
+        {renewingSoon([item]).length > 0 && (
+          <span className="text-attention bg-attention/10 rounded-full px-2 py-0.5 text-xs font-medium max-sm:hidden">
+            Renews soon
+          </span>
+        )}
         {change && item.amount < 0 && change.difference < 0 && (
           <span className="text-attention bg-attention/10 rounded-full px-2 py-0.5 text-xs font-medium max-sm:hidden">
             Up <Money value={-change.difference} currency={item.currency} />

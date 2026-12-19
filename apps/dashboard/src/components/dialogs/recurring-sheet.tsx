@@ -2,7 +2,10 @@ import type { Recurring } from "@guilders/api/types";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Check, X } from "lucide-react";
 
+import { CadenceSelect } from "@/components/common/cadence-select";
 import { CategoryColorIcon } from "@/components/common/category-color-icon";
+import { DayField } from "@/components/common/day-field";
+import { InlineNumber, QUIET } from "@/components/common/inline-fields";
 import { Money, useMoneyText } from "@/components/common/money";
 import { RecurringLogo } from "@/components/common/recurring-logo";
 import { Button } from "@/components/ui/button";
@@ -10,8 +13,9 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDialog } from "@/hooks/useDialog";
 import { formatDay, today } from "@/lib/date-range";
+import { currencyDigits } from "@/lib/money";
 import { useCategories } from "@/lib/queries/useCategories";
-import { useDecideRecurring, useRecurring } from "@/lib/queries/useInsights";
+import { useChangeRecurring, useDecideRecurring, useRecurring } from "@/lib/queries/useInsights";
 import { useMerchants } from "@/lib/queries/useMerchants";
 import { CADENCE_LABEL, daysUntil, priceChange } from "@/lib/recurring";
 import { cn } from "@/lib/utils";
@@ -35,6 +39,10 @@ function Details({ item, onClose }: { item: Recurring; onClose: () => void }) {
   const { data: merchants } = useMerchants();
   const { data: categories } = useCategories();
   const { mutate: decide } = useDecideRecurring();
+  const { mutate: changePlan } = useChangeRecurring();
+  const planId = item.plan_id;
+  // Without a payment to go by, what the user typed is all there is.
+  const isTyped = planId != null && !item.history.length;
   const merchant = merchants?.find((candidate) => candidate.id === item.merchant_id);
   const category = categories?.find((candidate) => candidate.id === item.category_id);
   const name = merchant?.name ?? "Unknown";
@@ -75,9 +83,36 @@ function Details({ item, onClose }: { item: Recurring; onClose: () => void }) {
         </div>
       )}
 
+      {item.missed_date && (
+        <div className="bg-attention/[0.08] mt-6 rounded-lg p-3">
+          <p className="px-1 text-sm text-pretty">
+            Expected {formatDay(item.missed_date)}, but no payment like it came in. Is it cancelled?
+          </p>
+          <Button size="sm" variant="outline" className="mt-3" onClick={dismiss}>
+            <X />
+            Yes, stop tracking
+          </Button>
+        </div>
+      )}
+
       <div className="mt-8">
         <p className="text-3xl font-semibold tracking-tight">
-          <Money value={item.last_amount} currency={item.currency} smallCents />
+          {isTyped ? (
+            <InlineNumber
+              value={Math.abs(item.last_amount)}
+              label={`the amount in ${item.currency}`}
+              decimals={currencyDigits(item.currency)}
+              positive
+              className="-mx-2"
+              onSave={(value) =>
+                changePlan({ id: planId, amount: item.last_amount < 0 ? -value : value })
+              }
+            >
+              <Money value={item.last_amount} currency={item.currency} smallCents />
+            </InlineNumber>
+          ) : (
+            <Money value={item.last_amount} currency={item.currency} smallCents />
+          )}
         </p>
         <p className="text-muted-foreground mt-1 text-sm">
           {item.amount < 0 ? "Next payment" : "Expected"} {daysUntil(item.next_date)},{" "}
@@ -97,19 +132,39 @@ function Details({ item, onClose }: { item: Recurring; onClose: () => void }) {
         )}
       </div>
 
-      <History item={item} />
+      {item.history.length > 1 && <History item={item} />}
 
       <dl className="mt-6 divide-y border-y text-sm">
-        <Row label="Last 12 months">
-          <Money value={Math.abs(yearTotal)} currency={item.currency} /> in {lastYear.length}{" "}
-          {lastYear.length === 1 ? "payment" : "payments"}
-        </Row>
+        {planId != null && (
+          <Row label="Repeats">
+            <CadenceSelect
+              className={cn(QUIET, "-mr-2 w-auto [&>svg]:hidden")}
+              value={item.cadence}
+              onChange={(cadence) => changePlan({ id: planId, cadence })}
+            />
+          </Row>
+        )}
+        {isTyped && (
+          <Row label="Next payment">
+            <DayField
+              className="hover:bg-muted focus-visible:ring-ring -mr-2 h-9 cursor-pointer rounded-md px-2 outline-none focus-visible:ring-2"
+              day={item.next_date}
+              onChange={(date) => changePlan({ id: planId, date })}
+            />
+          </Row>
+        )}
+        {lastYear.length > 0 && (
+          <Row label="Last 12 months">
+            <Money value={Math.abs(yearTotal)} currency={item.currency} /> in {lastYear.length}{" "}
+            {lastYear.length === 1 ? "payment" : "payments"}
+          </Row>
+        )}
         {item.cadence !== "monthly" && (
           <Row label="Per month">
             <Money value={Math.abs(item.monthly_amount)} currency={item.currency} />
           </Row>
         )}
-        <Row label="Since">{formatDay(item.history[0]?.date ?? item.last_date)}</Row>
+        {item.history[0] && <Row label="Since">{formatDay(item.history[0].date)}</Row>}
         {category && (
           <Row label="Category">
             <span className="inline-flex items-center gap-2">
@@ -120,16 +175,18 @@ function Details({ item, onClose }: { item: Recurring; onClose: () => void }) {
         )}
       </dl>
 
-      <Button variant="outline" className="mt-6 w-full justify-between" asChild>
-        <Link to="/transactions" search={{ merchant: item.merchant_id }} onClick={onClose}>
-          See all payments
-          <ArrowRight />
-        </Link>
-      </Button>
-      {item.status === "confirmed" && (
+      {!isTyped && (
+        <Button variant="outline" className="mt-6 w-full justify-between" asChild>
+          <Link to="/transactions" search={{ merchant: item.merchant_id }} onClick={onClose}>
+            See all payments
+            <ArrowRight />
+          </Link>
+        </Button>
+      )}
+      {item.status === "confirmed" && !item.missed_date && (
         <Button variant="ghost" className="text-muted-foreground mt-2 w-full" onClick={dismiss}>
           <X />
-          Not recurring
+          {planId != null ? "Stop tracking" : "Not recurring"}
         </Button>
       )}
     </>

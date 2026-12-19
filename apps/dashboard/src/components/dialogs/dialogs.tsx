@@ -29,6 +29,9 @@ const DIALOGS: Record<DialogState["type"], LazyExoticComponent<ComponentType>> =
   ),
   mfa: lazy(() => import("./mfa-dialog").then((m) => ({ default: m.MFADialog }))),
   shortcuts: lazy(() => import("./shortcuts-dialog").then((m) => ({ default: m.ShortcutsDialog }))),
+  addRecurring: lazy(() =>
+    import("./add-recurring-dialog").then((m) => ({ default: m.AddRecurringDialog })),
+  ),
   recurring: lazy(() => import("./recurring-sheet").then((m) => ({ default: m.RecurringSheet }))),
   rule: lazy(() => import("./rule-dialog").then((m) => ({ default: m.RuleDialog }))),
   inputPrompt: lazy(() =>

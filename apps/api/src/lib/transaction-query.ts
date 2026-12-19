@@ -17,7 +17,7 @@ import { account } from "../db/schema/accounts";
 import { category } from "../db/schema/categories";
 import { currency } from "../db/schema/currencies";
 import { merchant } from "../db/schema/merchants";
-import { recurringDecision } from "../db/schema/recurring";
+import { recurringDecision, recurringPlan } from "../db/schema/recurring";
 import { transaction } from "../db/schema/transactions";
 import { transfer } from "../db/schema/transfers";
 import {
@@ -29,7 +29,12 @@ import {
 } from "./calendar-dates";
 import type { Database } from "./db";
 import { parseDescription } from "./enrichment/parse-description";
-import { detectRecurring, type RecurringPayment } from "./enrichment/recurring";
+import {
+  detectRecurring,
+  followPlan,
+  planKey,
+  type RecurringPayment,
+} from "./enrichment/recurring";
 import { newestRates } from "./rates";
 
 export type TransactionFilters = {
@@ -439,9 +444,17 @@ export async function getRecurring(
   userCurrency: string,
 ): Promise<(RecurringPayment & { status: "detected" | "confirmed"; monthly_converted: number })[]> {
   const today = todayUtcDate();
-  const [rows, decisions, convert] = await Promise.all([
+  const since = addUtcDays(today, -RECURRING_LOOKBACK_DAYS);
+  const plans = await db
+    .select()
+    .from(recurringPlan)
+    .where(eq(recurringPlan.user_id, userId))
+    .orderBy(recurringPlan.id);
+  const oldest = plans.reduce((first, plan) => (plan.date < first ? plan.date : first), since);
+  const [found, decisions, convert] = await Promise.all([
     db
       .select({
+        id: transaction.id,
         merchantId: transaction.merchant_id,
         amount: transaction.amount,
         currency: transaction.currency,
@@ -455,7 +468,7 @@ export async function getRecurring(
           eq(account.user_id, userId),
           eq(transaction.kind, "standard"),
           sql`${transaction.merchant_id} is not null`,
-          gte(transaction.timestamp, parseUtcDate(addUtcDays(today, -RECURRING_LOOKBACK_DAYS))),
+          gte(transaction.timestamp, parseUtcDate(oldest)),
         ),
       ),
     db.select().from(recurringDecision).where(eq(recurringDecision.user_id, userId)),
@@ -463,20 +476,52 @@ export async function getRecurring(
   ]);
 
   const statusByKey = new Map(decisions.map((item) => [item.key, item.status]));
-  return detectRecurring(
-    rows.map((row) => ({
-      merchantId: row.merchantId!,
-      amount: Number(row.amount),
-      currency: row.currency,
-      categoryId: row.categoryId,
-      date: row.timestamp.toISOString().slice(0, 10),
-    })),
+  const rows = found.map((row) => ({
+    id: row.id,
+    merchantId: row.merchantId!,
+    amount: Number(row.amount),
+    currency: row.currency,
+    categoryId: row.categoryId,
+    date: row.timestamp.toISOString().slice(0, 10),
+  }));
+  const merchantOf = new Map(rows.map((row) => [row.id, row.merchantId]));
+  // What the user stopped still keeps its payments, or they would be detected all over again.
+  const isStopped = (id: number) => statusByKey.get(planKey(id)) === "dismissed";
+  const taken = new Set<number>();
+  const planned = plans
+    .toSorted((a, b) => Number(isStopped(a.id)) - Number(isStopped(b.id)))
+    .flatMap((plan) => {
+      // The payment may have moved to another merchant since.
+      const merchantId = merchantOf.get(plan.transaction_id ?? 0) ?? plan.merchant_id;
+      if (merchantId == null) return [];
+      return followPlan(
+        {
+          id: plan.id,
+          merchantId,
+          transactionId: plan.transaction_id,
+          cadence: plan.cadence,
+          amount: Number(plan.amount),
+          currency: plan.currency,
+          date: plan.date,
+        },
+        rows,
+        today,
+        taken,
+      );
+    });
+  const detected = detectRecurring(
+    rows.filter((row) => !taken.has(row.id) && row.date >= since),
     today,
-  )
+  );
+  return [...planned, ...detected]
+    .toSorted((a, b) => a.next_date.localeCompare(b.next_date))
     .filter((item) => statusByKey.get(item.key) !== "dismissed")
     .map((item) => ({
       ...item,
-      status: statusByKey.get(item.key) === "confirmed" ? "confirmed" : "detected",
+      status:
+        item.plan_id != null || statusByKey.get(item.key) === "confirmed"
+          ? "confirmed"
+          : "detected",
       monthly_converted: convert(item.monthly_amount, item.currency),
     }));
 }

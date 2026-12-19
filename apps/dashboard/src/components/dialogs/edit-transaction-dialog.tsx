@@ -12,6 +12,7 @@ import { MerchantSelector } from "@/components/common/merchant-selector";
 import { Money } from "@/components/common/money";
 import { TagSelector } from "@/components/common/tag-selector";
 import { PaymentRules } from "@/components/transactions/payment-rules";
+import { RepeatsField } from "@/components/transactions/repeats-field";
 import { TransactionLogo } from "@/components/transactions/transaction-logo";
 import { useCategorize, useChangeTransactions } from "@/components/transactions/use-categorize";
 import { Button } from "@/components/ui/button";
@@ -268,6 +269,7 @@ function Details({
               </SelectContent>
             </Select>
           </InlineField>
+          {transaction.kind === "standard" && <RepeatsField transaction={transaction} />}
           {transaction.kind === "transfer" && transaction.other_side && (
             <InlineField label={amount < 0 ? "To" : "From"}>
               <button

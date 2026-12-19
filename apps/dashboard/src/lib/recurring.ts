@@ -2,6 +2,8 @@ import type { Recurring } from "@guilders/api/types";
 
 import { type Day, fromDay, toDay, today } from "./date-range";
 
+const RENEWS_SOON_DAYS = 31;
+
 export const CADENCE_LABEL: Record<Recurring["cadence"], string> = {
   weekly: "Every week",
   monthly: "Every month",
@@ -84,9 +86,28 @@ export function priceChange(
   return enough ? { difference } : null;
 }
 
+/** Yearly bills that are about to renew, which is when there's still time to cancel. */
+export function renewingSoon<T extends Pick<Recurring, "cadence" | "last_amount" | "next_date">>(
+  items: T[],
+  now = today(),
+): T[] {
+  const limit = fromDay(now);
+  limit.setDate(limit.getDate() + RENEWS_SOON_DAYS);
+  return items
+    .filter(
+      (item) =>
+        item.cadence === "yearly" &&
+        item.last_amount < 0 &&
+        item.next_date >= now &&
+        item.next_date <= toDay(limit),
+    )
+    .toSorted((a, b) => a.next_date.localeCompare(b.next_date));
+}
+
 export function daysUntil(day: Day, now = today()): string {
   const days = Math.round((fromDay(day).getTime() - fromDay(now).getTime()) / 86_400_000);
   if (days <= 0) return "today";
   if (days === 1) return "tomorrow";
+  if (days > 60) return `in ${Math.round(days / 30.4)} months`;
   return `in ${days} days`;
 }

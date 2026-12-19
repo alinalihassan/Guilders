@@ -25,6 +25,7 @@ import { getRulesTool } from "./get-rules";
 import { getTagsTool } from "./get-tags";
 import { getTransactionsTool } from "./get-transactions";
 import { previewRuleTool } from "./preview-rule";
+import { createRecurringTool, stopRecurringTool } from "./recurring-plans";
 import { searchSymbolsTool } from "./search-symbols";
 import { searchTransactionsTool } from "./search-transactions";
 import { createTradeTool, deleteTradeTool, getPerformanceTool } from "./trades";
@@ -63,6 +64,8 @@ export const mcpTools: McpToolDefinition<any>[] = [
   getPerformanceTool,
   createTradeTool,
   deleteTradeTool,
+  createRecurringTool,
+  stopRecurringTool,
   updateAccountTool,
   updateTransactionTool,
   updateCategoryTool,
