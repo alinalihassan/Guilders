@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/empty-state";
 import { AccountIcon } from "@/components/logos";
 import { Money } from "@/components/money";
 import { RowsSkeleton } from "@/components/skeleton";
+import { settingsButton } from "@/components/toolbar-buttons";
 import { Card, Row, Screen, Section } from "@/components/ui";
 import { useRefresh } from "@/hooks/use-refresh";
 import { groupAccounts } from "@/lib/account-groups";
@@ -36,6 +37,7 @@ export default function Accounts() {
           accessibilityLabel="Add account"
           onPress={() => router.push("/account/new")}
         />
+        {settingsButton()}
       </Stack.Toolbar>
       <Screen {...refresh} contentContainerStyle={groups.length ? undefined : { flexGrow: 1 }}>
         {isLoading ? (

@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/empty-state";
 import { Money } from "@/components/money";
 import { RowsSkeleton } from "@/components/skeleton";
 import { SymbolView } from "@/components/symbol";
+import { settingsButton } from "@/components/toolbar-buttons";
 import {
   DayHeader,
   dayOf,
@@ -125,6 +126,7 @@ export default function Transactions() {
             })
           }
         />
+        {settingsButton()}
       </Stack.Toolbar>
       <SectionList<ListedTransaction, { day: string; data: ListedTransaction[] }>
         sections={sections}

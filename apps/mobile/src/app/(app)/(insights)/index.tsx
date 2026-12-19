@@ -1,5 +1,6 @@
 import type { Budgets, CashFlow, Category, Recurring } from "@guilders/api/types";
 import { router, useLocalSearchParams } from "expo-router";
+import { Stack } from "expo-router/stack";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -11,6 +12,7 @@ import { PaceNote } from "@/components/pace-note";
 import { Segmented } from "@/components/segmented";
 import { RowsSkeleton, Skeleton } from "@/components/skeleton";
 import { SymbolView } from "@/components/symbol";
+import { hideAmountsButton, settingsButton } from "@/components/toolbar-buttons";
 import { Card, Note, Row, Screen, Section } from "@/components/ui";
 import { useRefresh } from "@/hooks/use-refresh";
 import { budgetState, monthProgress } from "@/lib/budgets";
@@ -28,6 +30,7 @@ import { useBudgets, useCashFlow, useRecurring, useSpendingPace } from "@/lib/qu
 import { useMerchants } from "@/lib/queries/useMerchants";
 import { NO_CATEGORY } from "@/lib/queries/useTransactions";
 import { CADENCE_LABEL, daysUntil, occurrencesIn } from "@/lib/recurring";
+import { usePref } from "@/stores/prefs";
 import { chartColors, colors } from "@/theme/colors";
 
 const VIEWS = [
@@ -53,28 +56,35 @@ export default function Insights() {
   const latest = year.data?.months.findLast((item) => item.income || item.spending)?.month;
   const month = chosen ?? latest ?? today().slice(0, 7);
   const refresh = useRefresh();
+  const amountsHidden = usePref("amountsHidden");
 
   return (
-    <Screen {...refresh}>
-      <Segmented options={VIEWS} value={view} onChange={setView} />
-      {view === "recurring" ? (
-        <RecurringView />
-      ) : (
-        <>
-          <MonthStepper month={month} onChange={setChosen} />
-          {view === "spending" ? (
-            <CashFlowView
-              month={month}
-              year={year.data}
-              loading={year.isLoading}
-              onMonth={setChosen}
-            />
-          ) : (
-            <BudgetsView month={month} />
-          )}
-        </>
-      )}
-    </Screen>
+    <>
+      <Stack.Toolbar placement="right" tintColor={colors.label}>
+        {hideAmountsButton(amountsHidden)}
+        {settingsButton()}
+      </Stack.Toolbar>
+      <Screen {...refresh}>
+        <Segmented options={VIEWS} value={view} onChange={setView} />
+        {view === "recurring" ? (
+          <RecurringView />
+        ) : (
+          <>
+            <MonthStepper month={month} onChange={setChosen} />
+            {view === "spending" ? (
+              <CashFlowView
+                month={month}
+                year={year.data}
+                loading={year.isLoading}
+                onMonth={setChosen}
+              />
+            ) : (
+              <BudgetsView month={month} />
+            )}
+          </>
+        )}
+      </Screen>
+    </>
   );
 }
 

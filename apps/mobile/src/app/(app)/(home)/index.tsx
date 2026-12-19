@@ -9,13 +9,13 @@ import { Money } from "@/components/money";
 import { PaceNote } from "@/components/pace-note";
 import { RowsSkeleton, Skeleton } from "@/components/skeleton";
 import { SymbolView } from "@/components/symbol";
+import { hideAmountsButton, settingsButton } from "@/components/toolbar-buttons";
 import { TransactionRows } from "@/components/transaction-list";
 import { Button, Card, Note, Row, Screen, Section, SectionLink } from "@/components/ui";
 import { useRefresh } from "@/hooks/use-refresh";
 import { type AccountGroupKey, groupAccounts } from "@/lib/account-groups";
 import { budgetState, monthProgress } from "@/lib/budgets";
 import { formatDay, formatMonth, monthRange, presetRange, today, toDay } from "@/lib/date-range";
-import { toolbarIcon } from "@/lib/icons";
 import { formatPercent } from "@/lib/money";
 import { showTransactions } from "@/lib/navigate";
 import { useAccounts } from "@/lib/queries/useAccounts";
@@ -32,7 +32,7 @@ import { useRates } from "@/lib/queries/useRates";
 import { NO_CATEGORY, useTransactionSearch } from "@/lib/queries/useTransactions";
 import { useUser } from "@/lib/queries/useUser";
 import { daysUntil, expectedIncome, renewingSoon } from "@/lib/recurring";
-import { setPref, usePref } from "@/stores/prefs";
+import { usePref } from "@/stores/prefs";
 import { chartColors, colors, GROUP_COLORS } from "@/theme/colors";
 
 export default function Home() {
@@ -46,16 +46,8 @@ export default function Home() {
   return (
     <>
       <Stack.Toolbar placement="right" tintColor={colors.label}>
-        <Stack.Toolbar.Button
-          icon={toolbarIcon(amountsHidden ? "eye.slash" : "eye")}
-          accessibilityLabel={amountsHidden ? "Show amounts" : "Hide amounts"}
-          onPress={() => setPref("amountsHidden", !amountsHidden)}
-        />
-        <Stack.Toolbar.Button
-          icon={toolbarIcon("gearshape")}
-          accessibilityLabel="Settings"
-          onPress={() => router.push("/settings")}
-        />
+        {hideAmountsButton(amountsHidden)}
+        {settingsButton()}
       </Stack.Toolbar>
       <Screen {...refresh}>
         {isLoading ? (
