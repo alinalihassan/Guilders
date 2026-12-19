@@ -14,6 +14,10 @@
 # Or reset everything in one command:
 #   bun run db:reset
 
+# One name for every checkout, so a second copy of the repo uses the same database instead of
+# failing on the container's name.
+name: guilders
+
 services:
   postgres:
     image: postgres:17-alpine

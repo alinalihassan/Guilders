@@ -409,7 +409,8 @@ describe("Rules", () => {
       category_id: categoryId("Rent & Mortgage"),
       rule_id: rule.id,
     });
-    expect(await add("Huur februari")).toMatchObject({ category_id: null });
+    // Not the rule's, so it is worked out the way a bank's payment is.
+    expect(await add("Huur februari")).toMatchObject({ rule_id: null });
     expect(await add("Huur", categoryId("Travel"))).toMatchObject({
       category_id: categoryId("Travel"),
       category_source: "user",

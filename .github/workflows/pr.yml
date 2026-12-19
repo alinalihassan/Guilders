@@ -42,6 +42,7 @@ jobs:
           - apps/api
           - apps/dashboard
           - apps/docs
+          - apps/mobile
           - apps/website
           - packages/transactional
     steps:

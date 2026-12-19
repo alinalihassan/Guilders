@@ -121,6 +121,46 @@ describe("Transaction tools", () => {
     );
   });
 
+  it("compares a month that is still going with the month before up to this day and time", async () => {
+    const now = new Date();
+    const then = new Date(now);
+    then.setUTCDate(1);
+    then.setUTCMonth(then.getUTCMonth() - 1);
+    const start = new Date(then);
+    start.setUTCHours(0, 0, 0, 0);
+    const lastDay = new Date(Date.UTC(then.getUTCFullYear(), then.getUTCMonth() + 1, 0));
+    then.setUTCDate(Math.min(now.getUTCDate(), lastDay.getUTCDate()));
+    const add = async (at: Date, amount: string) =>
+      (
+        (await (
+          await send("/api/transaction", "POST", {
+            account_id: accountId,
+            amount,
+            currency: "EUR",
+            timestamp: at.toISOString(),
+            description: "Pace",
+          })
+        ).json()) as Item
+      ).id;
+    // The first minute of a month has nothing before it in the month before.
+    const before = await add(new Date(Math.max(then.getTime() - 60_000, start.getTime())), "-7");
+    const after = await add(new Date(then.getTime() + 3_600_000), "-5");
+
+    const month = now.toISOString().slice(0, 7);
+    const pace = (await (
+      await authedFetch(`/api/insights/spending-pace?month=${month}`, token)
+    ).json()) as { previous: number[]; previous_so_far: number | null };
+    expect(pace.previous_so_far).toBe(7);
+
+    const over = (await (
+      await authedFetch("/api/insights/spending-pace?month=2026-02", token)
+    ).json()) as { previous_so_far: number | null };
+    expect(over.previous_so_far).toBeNull();
+    for (const id of [before, after]) {
+      await authedFetch(`/api/transaction/${id}`, token, { method: "DELETE" });
+    }
+  });
+
   it("leaves a kind you chose alone", async () => {
     const created = (await (
       await send("/api/transaction", "POST", {

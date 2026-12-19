@@ -1,30 +1,30 @@
-import { router } from "expo-router";
-import { useEffect } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { NativeTabs } from "expo-router/native-tabs";
 
-import AppTabs from "@/components/app-tabs";
-import { authClient } from "@/lib/auth-client";
-
-export default function AppLayout() {
-  const { data: session, isPending } = authClient.useSession();
-
-  useEffect(() => {
-    if (!isPending && !session) {
-      router.replace("/(auth)/sign-in");
-    }
-  }, [session, isPending]);
-
-  if (isPending) {
-    return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-        <ActivityIndicator size="large" />
-      </View>
-    );
-  }
-
-  if (!session) {
-    return null;
-  }
-
-  return <AppTabs />;
+export default function AppTabs() {
+  return (
+    <NativeTabs minimizeBehavior="onScrollDown" labelVisibilityMode="labeled">
+      <NativeTabs.Trigger name="(home)">
+        <NativeTabs.Trigger.Icon sf={{ default: "house", selected: "house.fill" }} md="home" />
+        <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(accounts)">
+        <NativeTabs.Trigger.Icon
+          sf={{ default: "building.columns", selected: "building.columns.fill" }}
+          md="account_balance"
+        />
+        <NativeTabs.Trigger.Label>Accounts</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(transactions)">
+        <NativeTabs.Trigger.Icon sf="list.bullet" md="receipt_long" />
+        <NativeTabs.Trigger.Label>Transactions</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(insights)">
+        <NativeTabs.Trigger.Icon
+          sf={{ default: "chart.pie", selected: "chart.pie.fill" }}
+          md="pie_chart"
+        />
+        <NativeTabs.Trigger.Label>Insights</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+    </NativeTabs>
+  );
 }

@@ -44,7 +44,7 @@ guilders/
 | AI            | Vercel AI SDK via Workers AI binding (`env.AI`) and AI Gateway id `guilders-ai-gateway`                    |
 | MCP           | `@modelcontextprotocol/server` — OAuth-authenticated (2026-07-28)                                          |
 | Dashboard     | TanStack Start + Vite, React 19, Tailwind CSS, shadcn/ui, hand-written SVG charts, Zustand, TanStack Query |
-| Mobile        | Expo 55, React Native 0.83, Expo Router                                                                    |
+| Mobile        | Expo 58, React Native 0.88, Expo Router (native tabs), TanStack Query, Hono RPC                            |
 | Docs          | Fumadocs 17 (Next.js), OpenAPI integration                                                                 |
 | Email         | Cloudflare Email Sending + React Email                                                                     |
 | Payments      | Stripe (via Better Auth Stripe plugin)                                                                     |
@@ -96,6 +96,7 @@ Schema files live in `apps/api/src/db/schema/`:
 | `trades.ts`       | trade (bought or sold)                                                                                                         |
 | `documents.ts`    | documents                                                                                                                      |
 | `webhooks.ts`     | webhook                                                                                                                        |
+| `push.ts`         | push_token (a phone that gets notifications)                                                                                   |
 | `relations.ts`    | Drizzle relation definitions                                                                                                   |
 
 ### Database, Docker, and migrations
@@ -177,6 +178,8 @@ All routes live under `/api` (see `apps/api/src/routes/`).
 | `GET`    | `/api/rule/matching/:id`       | Rules that fit one transaction           |
 | `POST`   | `/api/rule/apply`              | Ask the rules again                      |
 | `GET`    | `/api/geo`                     | Detect country from CF edge              |
+| `PUT`    | `/api/push-token`              | Send notifications to a phone            |
+| `DELETE` | `/api/push-token`              | Stop sending them to it                  |
 
 ### Connections & Providers
 
@@ -238,11 +241,10 @@ Chat is paused (see Overview), so the endpoint answers 403 and the dashboard has
 
 - **Chat endpoint** (`apps/api/src/routes/chat/`): streams responses via Vercel AI SDK through the Workers `AI` binding (`gateway: { id: "guilders-ai-gateway" }`). No AI Gateway token.
 - **Financial context** (`apps/api/src/routes/chat/utils.ts`): injects accounts, transactions, and categories into the system prompt.
-- **Mobile chat** (`apps/mobile/src/app/(app)/chat/`): streaming chat with markdown rendering.
 
 ## Transaction enrichment
 
-`apps/api/src/lib/enrichment/` runs after every import and sync. `run.ts` drives it: `parse-description.ts` reads bank text, `known-merchants.ts` holds merchants and keywords, `merchant-name.ts` derives names, `classify.ts` finds transfers and refunds, `recurring.ts` finds repeating payments.
+`apps/api/src/lib/enrichment/` runs after every import and sync, and when a transaction is added by hand without a category (`createTransaction`, for the API and MCP alike). `run.ts` drives it: `parse-description.ts` reads bank text, `known-merchants.ts` holds merchants and keywords, `merchant-name.ts` derives names, `classify.ts` finds transfers and refunds, `recurring.ts` finds repeating payments.
 
 - The newest choice for a shop counts, and the rest of its spending follows at once (`lib/follow-choice.ts`, the same thing enrichment does later). `exception` is a choice for one payment, which teaches nothing. A change that isn't about the category keeps `reviewed_at`, or an old choice would become the newest.
 - Category order: the user's own choice, rules, earlier choices for the merchant, `known-merchants.ts`, `brands.json`, keywords, earlier guesses for the merchant, and last the model. A guess never counts as a choice, or one wrong guess would confirm itself.
@@ -256,6 +258,19 @@ Chat is paused (see Overview), so the endpoint answers 403 and the dashboard has
 - The model never sees or overwrites what a rule filed. What a rule lets go of has no `category_source` again, so the model is asked.
 - Budgets are `monthly_budget` on a category, so they are the same every month. `lib/budgets.ts` works out how a month stands: a budget covers its subcategories and one inside another counts once, recurring payments that are still to come are `upcoming`, and `usual` is the median of the six full months before.
 - Totals come from `lib/transaction-query.ts`. Transfers are never income or spending, and refunds lower spending. Don't add up amounts in the client.
+
+## Mobile app
+
+`apps/mobile` is the iOS and Android app: Home, Accounts, Transactions and Insights tabs, with Settings as a sheet. It reads and writes through the same API as the dashboard. Importing statements, rules, connecting a bank and MCP stay on the web.
+
+- `src/lib/queries/` and helpers such as `date-range.ts`, `budgets.ts` and `recurring.ts` are copies of the dashboard's. Change both when one changes.
+- Hermes has no `toSorted`, `findLast`, `Map.groupBy` or `Intl.RelativeTimeFormat`; `src/lib/polyfills.ts` adds the first three and is imported first.
+- Every amount goes through `components/money.tsx`, so "hide amounts" hides them all.
+- Native controls (`@expo/ui`) are told the app's light or dark scheme, or they follow the system's and become unreadable.
+- Notifications go through Expo's push service (`lib/push.ts`, no key of ours). A sync that brings in payments sends one message per device: the payment itself, or how many there are. The first sync of a connection says nothing. The phone registers its token with `PUT /api/push-token` from Settings, and again when "hide amounts" changes, since a hidden amount stays off the lock screen. Real delivery needs an EAS project id in `app.json` and push credentials at Expo.
+- Sign-in is Better Auth's Expo plugin: the cookie is kept in SecureStore, and `guilders://` is in `trustedOrigins`.
+- `.env` holds `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_DASHBOARD_URL`. Restart Metro with `--clear` after changing it.
+- Run it with `bun run ios` or `bun run android` in `apps/mobile` (a development build, not Expo Go), with the API on `:3000`. Android needs `adb reverse tcp:3000 tcp:3000`.
 
 ## Market prices
 
@@ -327,7 +342,7 @@ Queue: `guilders-webhook-events` (Cloudflare Queues, max batch 10, 5 retries, DL
 
 ### Local verification (agents)
 
-Local services: website `http://localhost:3001`, API `http://localhost:3000`, dashboard `http://localhost:3002`, docs `http://localhost:3003`. Start Postgres with `bun run db:up`, then `bun run db:migrate && bun run db:init`.
+Local services: website `http://localhost:3001`, API `http://localhost:3000`, dashboard `http://localhost:3002`, docs `http://localhost:3003`, email previews `http://localhost:3004`, Metro for the mobile app `http://localhost:8081`. `bun run dev` in the root starts Postgres and all of them, each line of output named after its app. The first time, run `bun run db:up`, then `bun run db:migrate && bun run db:init`.
 
 **Database.** Prefer `bun run db:query -- "SELECT id, email FROM \"user\" LIMIT 10"` (runs `psql` in `guilders-postgres`). `bun run db:studio` opens Drizzle Studio. Do not guess connection strings — local is `postgresql://postgres:postgres@localhost:5433/guilders` (host 5433 so it does not collide with other local Postgres).
 
