@@ -177,8 +177,9 @@ function WhenCollapsed({
   tip: ReactNode;
   children: ReactNode;
 }) {
+  const [isOpen, setIsOpen] = useState(false);
   return (
-    <Tooltip open={collapsed ? undefined : false}>
+    <Tooltip open={collapsed && isOpen} onOpenChange={setIsOpen}>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
       <TooltipContent side="right" className="flex items-center">
         {tip}
