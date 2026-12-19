@@ -13,6 +13,7 @@ export const MATERIAL_SYMBOL = {
   "chart.pie": "pie_chart",
   checkmark: "check",
   "checkmark.circle": "check_circle",
+  "chevron.left": "chevron_left",
   "chevron.right": "chevron_right",
   circle: "circle",
   ellipsis: "more_vert",

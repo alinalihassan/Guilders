@@ -1,33 +1,25 @@
 import type { ListedTransaction } from "@guilders/api/types";
+import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
-import { Stack } from "expo-router/stack";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Platform,
-  Pressable,
   RefreshControl,
   ScrollView,
   SectionList,
-  Text,
+  TextInput,
   View,
 } from "react-native";
+import Animated, { LinearTransition, ZoomIn, ZoomOut } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { EmptyState } from "@/components/empty-state";
-import { Money } from "@/components/money";
-import { RowsSkeleton } from "@/components/skeleton";
+import { useMoneyText } from "@/components/money";
+import { Headline, Pill, Press, StatusCover, Top, Words } from "@/components/plain/kit";
+import { Payment } from "@/components/plain/payment";
+import { BAR_ROOM, BOLD, EDGE, usePlain } from "@/components/plain/theme";
 import { SymbolView } from "@/components/symbol";
-import { settingsButton } from "@/components/toolbar-buttons";
-import {
-  DayHeader,
-  dayOf,
-  TransactionRow,
-  useTransactionNames,
-} from "@/components/transaction-list";
-import { Card, Divider } from "@/components/ui";
 import { useRefresh } from "@/hooks/use-refresh";
 import { presetRange, RANGE_PRESETS, rangeLabel } from "@/lib/date-range";
-import { toolbarIcon } from "@/lib/icons";
 import { pick } from "@/lib/picker";
 import { accountOptions, pickCategory } from "@/lib/pickers";
 import { useAccounts } from "@/lib/queries/useAccounts";
@@ -39,7 +31,8 @@ import {
   type TransactionFilters,
   useTransactionFeed,
 } from "@/lib/queries/useTransactions";
-import { colors, RADIUS } from "@/theme/colors";
+import { useUser } from "@/lib/queries/useUser";
+import { dayHeading, dayOf, useTransactionNames } from "@/lib/transaction-names";
 
 const TYPES = [
   { value: undefined, label: "Everything" },
@@ -73,7 +66,8 @@ function useSettled<T>(value: T, ms = 250): T {
   return settled;
 }
 
-export default function Transactions() {
+/** Every payment, or the ones that match. What they come to takes the place of the title. */
+export default function ActivityPage() {
   const params = useLocalSearchParams<Params>();
   const [filters, setFilters] = useState<TransactionFilters>(() => fromParams(params));
   const [seen, setSeen] = useState(params.at);
@@ -95,165 +89,167 @@ export default function Transactions() {
   const filtered = Object.values(filters).some((value) => value != null) || q !== "";
   const set = (change: TransactionFilters) => setFilters((now) => ({ ...now, ...change }));
 
+  const { data: user } = useUser();
+  const { top } = useSafeAreaInsets();
+  const plain = usePlain();
+  const moneyText = useMoneyText();
+  const money = (amount: number) =>
+    moneyText(amount, summary?.currency ?? user?.currency ?? "EUR", { cents: false });
+  // What was asked for, as one figure: spending, or income when there is no spending in it.
+  const total = filtered && summary ? summary.spending || summary.income : 0;
+
   return (
-    <>
-      <Stack.Screen
-        options={{
-          headerSearchBarOptions: {
-            placeholder: "Search",
-            hideWhenScrolling: true,
-            ...(Platform.OS === "android"
-              ? {
-                  headerIconColor: colors.label as string,
-                  textColor: colors.label as string,
-                  hintTextColor: colors.secondaryLabel as string,
-                }
-              : null),
-            onChangeText: (event) => setSearch(event.nativeEvent.text),
-            onCancelButtonPress: () => setSearch(""),
-            onClose: () => setSearch(""),
-          },
-        }}
-      />
-      <Stack.Toolbar placement="right" tintColor={colors.label}>
-        <Stack.Toolbar.Button
-          icon={toolbarIcon("plus")}
-          accessibilityLabel="Add transaction"
-          onPress={() =>
-            router.push({
-              pathname: "/transaction/new",
-              params: filters.account ? { account: filters.account } : {},
-            })
-          }
-        />
-        {settingsButton()}
-      </Stack.Toolbar>
+    <View style={{ flex: 1, backgroundColor: plain.page }}>
       <SectionList<ListedTransaction, { day: string; data: ListedTransaction[] }>
         sections={sections}
         keyExtractor={(item) => String(item.id)}
-        contentInsetAdjustmentBehavior="automatic"
+        contentInsetAdjustmentBehavior="never"
+        showsVerticalScrollIndicator={false}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         stickySectionHeadersEnabled={false}
-        style={{ flex: 1, backgroundColor: colors.groupedBackground }}
-        contentContainerStyle={{ paddingBottom: 40, flexGrow: 1 }}
-        refreshControl={<RefreshControl {...refresh} />}
+        contentContainerStyle={{ paddingBottom: BAR_ROOM, flexGrow: 1 }}
+        refreshControl={<RefreshControl {...refresh} progressViewOffset={top} />}
         onEndReachedThreshold={0.6}
         onEndReached={() => {
           if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
         }}
         ListHeaderComponent={
           <View>
+            <Top />
+            {/* Never the last answer under the new filters. */}
+            <Headline>{feed.isPlaceholderData ? " " : total ? money(total) : "Activity"}</Headline>
+            <View style={{ paddingHorizontal: EDGE, height: 28 }}>
+              {summary && !feed.isPlaceholderData ? (
+                <Words bold quiet size={20} numberOfLines={1}>
+                  {`${summary.total.toLocaleString()} ${summary.total === 1 ? "payment" : "payments"}`}
+                  {total && summary.spending && summary.income
+                    ? `, ${money(summary.income)} came in`
+                    : ""}
+                </Words>
+              ) : null}
+            </View>
+            <Search value={search} onChange={setSearch} />
             <Filters
               filters={filters}
               set={set}
               clear={filtered ? () => setFilters({}) : undefined}
             />
-            {summary && summary.total > 0 ? (
-              <Text
-                style={{
-                  fontSize: 14,
-                  color: colors.secondaryLabel,
-                  paddingHorizontal: 32,
-                  paddingTop: 4,
-                }}
-              >
-                {summary.total.toLocaleString()}{" "}
-                {summary.total === 1 ? "transaction" : "transactions"}
-                {summary.spending > 0 ? (
-                  <>
-                    {" · "}
-                    <Money
-                      value={summary.spending}
-                      currency={summary.currency}
-                      cents="auto"
-                      style={{ color: colors.secondaryLabel }}
-                    />{" "}
-                    out
-                  </>
-                ) : null}
-                {summary.income > 0 ? (
-                  <>
-                    {" · "}
-                    <Money
-                      value={summary.income}
-                      currency={summary.currency}
-                      cents="auto"
-                      style={{ color: colors.secondaryLabel }}
-                    />{" "}
-                    in
-                  </>
-                ) : null}
-              </Text>
-            ) : null}
           </View>
         }
         ListEmptyComponent={
-          feed.isLoading ? (
-            <Card style={{ margin: 16 }}>
-              <RowsSkeleton rows={8} />
-            </Card>
-          ) : feed.isError ? (
-            <EmptyState
-              symbol="wifi.slash"
-              title="Couldn't load transactions"
-              message={feed.error.message}
-              action={{ label: "Try Again", onPress: () => void feed.refetch() }}
-            />
-          ) : filtered ? (
-            <EmptyState
-              symbol="magnifyingglass"
-              title="Nothing matches"
-              message="Try other words or fewer filters."
-              action={{ label: "Show Everything", onPress: () => setFilters({}) }}
-            />
-          ) : (
-            <EmptyState
-              symbol="tray"
-              title="No transactions yet"
+          feed.isLoading ? undefined : (
+            <Empty
+              title={
+                feed.isError
+                  ? "That didn't load."
+                  : filtered
+                    ? "Nothing matches."
+                    : "Nothing here yet."
+              }
               message={
-                accounts?.length
-                  ? "Add what you spend and earn, or import a statement on the web dashboard."
-                  : "Add an account first, then what goes in and out of it."
+                feed.isError
+                  ? feed.error.message
+                  : filtered
+                    ? "Try other words or fewer filters."
+                    : accounts?.length
+                      ? "Add what you spend, or import a statement on the web."
+                      : "Add an account first, then what goes in and out of it."
               }
               action={
-                accounts?.length
-                  ? { label: "Add a Transaction", onPress: () => router.push("/transaction/new") }
-                  : { label: "Add an Account", onPress: () => router.push("/account/new") }
+                feed.isError
+                  ? { label: "Try again", onPress: () => void feed.refetch() }
+                  : filtered
+                    ? {
+                        label: "Show everything",
+                        onPress: () => {
+                          setFilters({});
+                          setSearch("");
+                        },
+                      }
+                    : accounts?.length
+                      ? { label: "Add a payment", onPress: () => router.push("/transaction/new") }
+                      : { label: "Add an account", onPress: () => router.push("/account/new") }
               }
             />
           )
         }
-        renderSectionHeader={({ section }) => <DayHeader day={section.day} />}
-        renderItem={({ item, index, section }) => {
-          const first = index === 0;
-          const last = index === section.data.length - 1;
-          return (
-            <View
-              style={{
-                marginHorizontal: 16,
-                overflow: "hidden",
-                backgroundColor: colors.groupedCard,
-                borderCurve: "continuous",
-                borderTopLeftRadius: first ? RADIUS : 0,
-                borderTopRightRadius: first ? RADIUS : 0,
-                borderBottomLeftRadius: last ? RADIUS : 0,
-                borderBottomRightRadius: last ? RADIUS : 0,
-              }}
-            >
-              {first ? null : <Divider inset={64} />}
-              <TransactionRow item={item} names={names} />
-            </View>
-          );
-        }}
+        renderSectionHeader={({ section }) => (
+          <Words
+            bold
+            size={20}
+            style={{ paddingHorizontal: EDGE, paddingTop: 28, paddingBottom: 6 }}
+          >
+            {dayHeading(section.day)}
+          </Words>
+        )}
+        renderItem={({ item }) => <Payment item={item} names={names} />}
         ListFooterComponent={
           feed.isFetchingNextPage ? <ActivityIndicator style={{ padding: 20 }} /> : undefined
         }
       />
-    </>
+      <StatusCover />
+    </View>
   );
 }
 
+function Search({ value, onChange }: { value: string; onChange: (text: string) => void }) {
+  const plain = usePlain();
+  return (
+    <View
+      style={{
+        marginTop: 24,
+        marginHorizontal: EDGE,
+        height: 56,
+        borderRadius: 28,
+        paddingHorizontal: 20,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        backgroundColor: plain.soft,
+      }}
+    >
+      <SymbolView name="magnifyingglass" size={18} weight="bold" tintColor={plain.ink} />
+      <TextInput
+        testID="search"
+        value={value}
+        onChangeText={onChange}
+        placeholder="Search"
+        placeholderTextColor={plain.quiet}
+        autoCorrect={false}
+        selectionColor={plain.ink}
+        cursorColor={plain.ink}
+        returnKeyType="search"
+        clearButtonMode="while-editing"
+        style={{ flex: 1, height: 56, fontFamily: BOLD, fontSize: 17, color: plain.ink }}
+      />
+    </View>
+  );
+}
+
+function Empty({
+  title,
+  message,
+  action,
+}: {
+  title: string;
+  message: string;
+  action: { label: string; onPress: () => void };
+}) {
+  return (
+    <View style={{ paddingHorizontal: EDGE, paddingTop: 48, gap: 12 }}>
+      <Words bold size={32}>
+        {title}
+      </Words>
+      <Words quiet size={20} style={{ marginBottom: 16 }}>
+        {message}
+      </Words>
+      <Pill solid title={action.label} onPress={action.onPress} />
+    </View>
+  );
+}
+
+/** A filter. Solid when it is set. */
 function Chip({
   label,
   active,
@@ -265,35 +261,41 @@ function Chip({
   onPress: () => void;
   testID?: string;
 }) {
+  const plain = usePlain();
   return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
-        height: 34,
-        paddingHorizontal: 14,
-        borderRadius: 17,
-        backgroundColor: active ? colors.accent : colors.groupedCard,
-        opacity: pressed ? 0.7 : 1,
-      })}
-    >
-      <Text
-        numberOfLines={1}
-        style={{
-          fontSize: 15,
-          fontWeight: active ? "600" : "400",
-          color: active ? colors.onAccent : colors.label,
-          maxWidth: 180,
+    <Animated.View layout={LinearTransition.duration(220)}>
+      <Press
+        testID={testID}
+        accessibilityState={{ selected: active }}
+        scale={0.94}
+        onPress={() => {
+          void Haptics.selectionAsync();
+          onPress();
         }}
       >
-        {label}
-      </Text>
-    </Pressable>
+        <Animated.View
+          style={{
+            height: 40,
+            borderRadius: 20,
+            paddingHorizontal: 16,
+            justifyContent: "center",
+            backgroundColor: active ? plain.accent : plain.soft,
+            transitionProperty: "backgroundColor",
+            transitionDuration: 180,
+          }}
+        >
+          <Words
+            bold
+            size={15}
+            numberOfLines={1}
+            color={active ? plain.onAccent : plain.ink}
+            style={{ maxWidth: 200 }}
+          >
+            {label}
+          </Words>
+        </Animated.View>
+      </Press>
+    </Animated.View>
   );
 }
 
@@ -314,6 +316,7 @@ function Filters({
   const category = categories?.find((item) => item.id === filters.category);
   const merchant = merchants?.find((item) => item.id === filters.merchant);
   const type = TYPES.find((item) => item.value === filters.type);
+  const plain = usePlain();
   const hasRange = filters.from != null || filters.to != null;
 
   return (
@@ -321,32 +324,44 @@ function Filters({
       horizontal
       showsHorizontalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 10 }}
+      contentContainerStyle={{ gap: 8, paddingHorizontal: EDGE, paddingTop: 12 }}
     >
       {clear ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Clear filters"
-          testID="clear-filters"
-          onPress={clear}
-          style={{
-            width: 34,
-            height: 34,
-            borderRadius: 17,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: colors.fill,
-          }}
+        <Animated.View
+          entering={ZoomIn.duration(180)}
+          exiting={ZoomOut.duration(140)}
+          layout={LinearTransition.duration(220)}
         >
-          <SymbolView name="xmark" size={13} weight="semibold" tintColor={colors.label as string} />
-        </Pressable>
+          <Press
+            accessibilityLabel="Clear filters"
+            testID="clear-filters"
+            scale={0.88}
+            onPress={() => {
+              void Haptics.selectionAsync();
+              clear();
+            }}
+          >
+            <View
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 20,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: plain.soft,
+              }}
+            >
+              <SymbolView name="xmark" size={14} weight="bold" tintColor={plain.ink} />
+            </View>
+          </Press>
+        </Animated.View>
       ) : null}
       {reviewCount > 0 || filters.review ? (
         <Chip
           testID="filter-review"
-          label={`To review${reviewCount ? ` ${reviewCount.toLocaleString()}` : ""}`}
+          label={`${reviewCount.toLocaleString()} to sort`}
           active={!!filters.review}
-          onPress={() => set({ review: filters.review ? undefined : true })}
+          onPress={() => router.push("/review")}
         />
       ) : null}
       {merchant ? (

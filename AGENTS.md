@@ -261,10 +261,12 @@ Chat is paused (see Overview), so the endpoint answers 403 and the dashboard has
 
 ## Mobile app
 
-`apps/mobile` is the iOS and Android app: Home, Accounts, Transactions and Insights tabs, with Settings as a sheet. It reads and writes through the same API as the dashboard. Importing statements, rules, connecting a bank and MCP stay on the web.
+`apps/mobile` is the iOS and Android app: Money, Spending and Activity pages, an add button that opens a keypad, and Settings as a sheet. It reads and writes through the same API as the dashboard. Importing statements, rules, connecting a bank and MCP stay on the web.
 
 - `src/lib/queries/` and helpers such as `date-range.ts`, `budgets.ts` and `recurring.ts` are copies of the dashboard's. Change both when one changes.
 - Hermes has no `toSorted`, `findLast`, `Map.groupBy` or `Intl.RelativeTimeFormat`; `src/lib/polyfills.ts` adds the first three and is imported first.
+- The look lives in `components/plain/`: one large figure per page, one graphic, plain rows, no cards. `theme.ts` has all the colours (one green in the light, off-white in the dark; only logos bring their own) and the Instrument Sans font. Pages draw their own top instead of a native header. The sheets (payment, category, review, settings) still use the older native style from `components/ui.tsx`.
+- `components/plain/tab-bar.tsx` is our own bar over native tabs whose bar is hidden. Anything that floats asks `useFloatBottom()` where it can sit.
 - Every amount goes through `components/money.tsx`, so "hide amounts" hides them all.
 - Native controls (`@expo/ui`) are told the app's light or dark scheme, or they follow the system's and become unreadable.
 - Notifications go through Expo's push service (`lib/push.ts`, no key of ours). A sync that brings in payments sends one message per device: the payment itself, or how many there are. The first sync of a connection says nothing. The phone registers its token with `PUT /api/push-token` from Settings, and again when "hide amounts" changes, since a hidden amount stays off the lock screen. Real delivery needs an EAS project id in `app.json` and push credentials at Expo.

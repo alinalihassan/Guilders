@@ -8,7 +8,6 @@ import { CategoryIcon, TransactionLogo } from "@/components/logos";
 import { Money } from "@/components/money";
 import { SheetClose } from "@/components/sheet";
 import { Skeleton } from "@/components/skeleton";
-import { dayOf, useTransactionNames } from "@/components/transaction-list";
 import { Button, Card, Note, Screen } from "@/components/ui";
 import { formatDay, presetRange } from "@/lib/date-range";
 import { pickCategory } from "@/lib/pickers";
@@ -19,6 +18,7 @@ import {
   useRestoreTransactions,
   useTransactionSearch,
 } from "@/lib/queries/useTransactions";
+import { dayOf, useTransactionNames } from "@/lib/transaction-names";
 import { colors } from "@/theme/colors";
 
 const QUICK = 8;
