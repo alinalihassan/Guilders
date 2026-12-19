@@ -2,7 +2,9 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "guilders-dashboard",
   "compatibility_date": "2026-03-01",
-  "compatibility_flags": ["nodejs_compat"],
+  // The API is a route on the same zone. Without the second flag, requests to it skip its Worker
+  // and nobody seems signed in.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "main": "@tanstack/react-start/server-entry",
   "observability": {
     "enabled": true,
