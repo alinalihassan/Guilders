@@ -173,6 +173,39 @@ export function PaceChart({
   );
 }
 
+/** The shape of a balance over time, small enough for a row. */
+export function Sparkline({
+  values,
+  color,
+  width = 56,
+  height = 26,
+}: {
+  values: number[];
+  color: string;
+  width?: number;
+  height?: number;
+}) {
+  if (values.length < 2) return <View style={{ width, height }} />;
+  const y = scale(values, height);
+  const line = values
+    .map(
+      (value, index) => `${index ? "L" : "M"}${(index / (values.length - 1)) * width},${y(value)}`,
+    )
+    .join(" ");
+  return (
+    <Svg width={width} height={height}>
+      <Path
+        d={line}
+        stroke={color}
+        strokeWidth={1.75}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        fill="none"
+      />
+    </Svg>
+  );
+}
+
 /** How much of a budget is used, around whatever stands for it. */
 export function Ring({
   ratio,
