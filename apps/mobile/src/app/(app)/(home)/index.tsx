@@ -404,7 +404,7 @@ function Categories({
                         : (category?.color ?? undefined)
                   }
                 >
-                  <CategoryIcon category={category} size={36} />
+                  <CategoryIcon category={category} size={22} bare />
                 </Ring>
                 <View style={words}>
                   {name(category?.name ?? "Budget")}

@@ -158,11 +158,15 @@ export function AccountIcon({
 export function CategoryIcon({
   category,
   size = 36,
+  bare = false,
 }: {
   category?: { color?: string | null; icon?: string | null } | null;
   size?: number;
+  /** Without the spot, where something else goes around it already, such as a ring. */
+  bare?: boolean;
 }) {
   const color = category?.color?.trim() || DEFAULT_CATEGORY_COLOR;
+  if (bare) return createElement(categoryIcon(category?.icon), { size, color, strokeWidth: 2 });
   return (
     <Disc size={size} color={`${color.slice(0, 7)}26`}>
       {createElement(categoryIcon(category?.icon), { size: size * 0.5, color, strokeWidth: 2 })}

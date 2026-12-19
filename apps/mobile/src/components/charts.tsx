@@ -331,6 +331,31 @@ export function CashFlowChart({
   );
 }
 
+/** What a total is made of: one bar, with a piece for each part. */
+export function ShareBar({
+  parts,
+}: {
+  parts: { key: string | number; value: number; color: string }[];
+}) {
+  const total = parts.reduce((sum, part) => sum + part.value, 0) || 1;
+  return (
+    <View style={{ flexDirection: "row", gap: parts.length > 6 ? 2 : 3, height: 10 }}>
+      {parts.map((part) => (
+        <View
+          key={part.key}
+          style={{
+            // The smallest can still be seen. Not a minWidth, which takes its room from every part
+            // and makes the largest look smaller than it is.
+            flexGrow: Math.max(part.value / total, 0.015),
+            borderRadius: 5,
+            backgroundColor: part.color,
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
 /** How much of something is used: a budget, or a category's share of spending. */
 export function Bar({
   ratio,

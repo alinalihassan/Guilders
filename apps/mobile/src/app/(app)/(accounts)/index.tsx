@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { Text, View } from "react-native";
 
-import { Sparkline } from "@/components/charts";
+import { ShareBar, Sparkline } from "@/components/charts";
 import { EmptyState } from "@/components/empty-state";
 import { AccountIcon } from "@/components/logos";
 import { Money } from "@/components/money";
@@ -132,19 +132,13 @@ function Summary({ groups, currency }: { groups: AccountGroup[]; currency: strin
         ) : null}
       </View>
       {/* Every group by its size, debts too, so the bar shows how much of it is borrowed. */}
-      <View style={{ flexDirection: "row", gap: 3, height: 10 }}>
-        {groups.map((group) => (
-          <View
-            key={group.key}
-            style={{
-              flexGrow: Math.abs(group.total) / size,
-              minWidth: 6,
-              borderRadius: 5,
-              backgroundColor: GROUP_COLORS[group.key],
-            }}
-          />
-        ))}
-      </View>
+      <ShareBar
+        parts={groups.map((group) => ({
+          key: group.key,
+          value: Math.abs(group.total),
+          color: GROUP_COLORS[group.key],
+        }))}
+      />
       <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 4 }}>
         {groups.map((group) => (
           <View key={group.key} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>

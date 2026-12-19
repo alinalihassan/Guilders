@@ -95,7 +95,7 @@ export function Section({
             flexDirection: "row",
             alignItems: "baseline",
             justifyContent: "space-between",
-            paddingHorizontal: IOS ? 16 : 4,
+            paddingHorizontal: 4,
             gap: 12,
           }}
         >

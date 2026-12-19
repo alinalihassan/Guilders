@@ -4,7 +4,7 @@ import { Stack } from "expo-router/stack";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
-import { Bar, CashFlowChart } from "@/components/charts";
+import { CashFlowChart, Ring, ShareBar } from "@/components/charts";
 import { EmptyState } from "@/components/empty-state";
 import { CategoryIcon, MerchantLogo, RecurringLogo } from "@/components/logos";
 import { Money, useMoneyText } from "@/components/money";
@@ -13,9 +13,10 @@ import { Segmented } from "@/components/segmented";
 import { RowsSkeleton, Skeleton } from "@/components/skeleton";
 import { SymbolView } from "@/components/symbol";
 import { hideAmountsButton, settingsButton } from "@/components/toolbar-buttons";
-import { Card, Note, Row, Screen, Section } from "@/components/ui";
+import { Card, Divider, Note, Row, Screen, Section } from "@/components/ui";
 import { useRefresh } from "@/hooks/use-refresh";
 import { budgetState, monthProgress } from "@/lib/budgets";
+import { DEFAULT_CATEGORY_COLOR } from "@/lib/config";
 import {
   addMonths,
   formatDay,
@@ -24,6 +25,7 @@ import {
   presetRange,
   today,
 } from "@/lib/date-range";
+import { formatPercent } from "@/lib/money";
 import { showTransactions } from "@/lib/navigate";
 import { useCategories } from "@/lib/queries/useCategories";
 import { useBudgets, useCashFlow, useRecurring, useSpendingPace } from "@/lib/queries/useInsights";
@@ -153,7 +155,7 @@ function Stat({
         cents={false}
         adjustsFontSizeToFit
         numberOfLines={1}
-        style={{ fontSize: 20, fontWeight: "700" }}
+        style={{ fontSize: 17, fontWeight: "600" }}
       />
     </View>
   );
@@ -188,25 +190,50 @@ function CashFlowView({
     );
   }
   const empty = !data.income && !data.spending;
+  const kept = data.income - data.spending;
   const shops = data.merchants.filter((item) => item.amount > 0 && item.id != null).slice(0, 5);
 
   return (
     <>
-      <Card style={{ padding: 16, gap: 16 }}>
-        <View style={{ flexDirection: "row", gap: 12 }}>
-          <Stat label="In" value={data.income} currency={data.currency} color={palette.income} />
+      <Card>
+        <View style={{ padding: 16, gap: 2 }}>
+          <Text style={{ fontSize: 15, fontWeight: "500", color: colors.secondaryLabel }}>
+            {kept >= 0 ? "Kept" : "Short"}
+          </Text>
+          <Money
+            value={Math.abs(kept)}
+            currency={data.currency}
+            cents={false}
+            style={{
+              fontSize: 34,
+              lineHeight: 40,
+              fontWeight: "700",
+              letterSpacing: -0.8,
+              color: kept >= 0 ? colors.label : colors.destructive,
+            }}
+          />
+          {pace && data.spending > 0 ? <PaceNote pace={pace} month={month} /> : null}
+          {year?.months.length ? (
+            <View style={{ marginTop: 12 }}>
+              <CashFlowChart months={year.months} selected={month} onSelect={onMonth} />
+            </View>
+          ) : null}
+        </View>
+        <Divider />
+        <View style={{ flexDirection: "row", padding: 16, gap: 12 }}>
           <Stat
-            label="Out"
+            label="Came in"
+            value={data.income}
+            currency={data.currency}
+            color={palette.income}
+          />
+          <Stat
+            label="Spent"
             value={data.spending}
             currency={data.currency}
             color={palette.spending}
           />
-          <Stat label="Kept" value={data.income - data.spending} currency={data.currency} />
         </View>
-        {year?.months.length ? (
-          <CashFlowChart months={year.months} selected={month} onSelect={onMonth} />
-        ) : null}
-        {pace && data.spending > 0 ? <PaceNote pace={pace} month={month} /> : null}
       </Card>
       {empty ? (
         <EmptyState
@@ -221,7 +248,6 @@ function CashFlowView({
         items={data.spending_categories}
         currency={data.currency}
         categories={categories}
-        color={palette.spending}
         onPress={(id) =>
           showTransactions({ ...range, type: "spending", category: id ?? NO_CATEGORY })
         }
@@ -231,7 +257,6 @@ function CashFlowView({
         items={data.income_categories}
         currency={data.currency}
         categories={categories}
-        color={palette.income}
         onPress={(id) =>
           showTransactions({ ...range, type: "income", category: id ?? NO_CATEGORY })
         }
@@ -250,7 +275,8 @@ function CashFlowView({
                   <Money
                     value={item.amount}
                     currency={data.currency}
-                    style={{ fontSize: 16, fontWeight: "500" }}
+                    cents={false}
+                    style={{ fontSize: 16, fontWeight: "600" }}
                   />
                 }
                 onPress={() => showTransactions({ ...range, merchant: item.id ?? undefined })}
@@ -263,25 +289,24 @@ function CashFlowView({
   );
 }
 
+/** Categories by size: one bar for the whole, then a row for each. */
 function Buckets({
   title,
   items,
   currency,
   categories,
-  color,
   onPress,
 }: {
   title: string;
   items: CashFlow["spending_categories"];
   currency: string;
   categories: Category[] | undefined;
-  color: string;
   onPress: (id: number | null) => void;
 }) {
   const shown = items.filter((item) => item.amount > 0);
   if (shown.length === 0) return null;
-  const largest = Math.max(...shown.map((item) => item.amount));
   const total = shown.reduce((sum, item) => sum + item.amount, 0);
+  const find = (id: number | null) => categories?.find((item) => item.id === id);
   return (
     <Section
       title={title}
@@ -291,37 +316,44 @@ function Buckets({
           value={total}
           currency={currency}
           cents={false}
-          style={{ fontSize: 16, color: colors.secondaryLabel }}
+          style={{ fontSize: 17, fontWeight: "600" }}
         />
       }
     >
-      {shown.map((item) => {
-        const category = categories?.find((candidate) => candidate.id === item.id);
-        return (
-          <Pressable
-            key={item.id ?? "none"}
-            accessibilityRole="button"
-            onPress={() => onPress(item.id)}
-            style={{ flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingVertical: 11 }}
-          >
-            <CategoryIcon category={category} />
-            <View style={{ flex: 1, gap: 7, justifyContent: "center" }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-                <Text numberOfLines={1} style={{ fontSize: 16, color: colors.label, flex: 1 }}>
-                  {category?.name ?? "No category"}
-                </Text>
+      {shown.map((item, index) => (
+        <View key={item.id ?? "none"}>
+          {index === 0 && shown.length > 1 ? (
+            <View style={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 }}>
+              <ShareBar
+                parts={shown.map((part) => ({
+                  key: part.id ?? "none",
+                  value: part.amount,
+                  color: find(part.id)?.color?.trim() || DEFAULT_CATEGORY_COLOR,
+                }))}
+              />
+            </View>
+          ) : null}
+          <Row
+            title={find(item.id)?.name ?? "No category"}
+            subtitle={`${item.count} ${item.count === 1 ? "payment" : "payments"}`}
+            leading={<CategoryIcon category={find(item.id)} />}
+            trailing={
+              <View style={{ alignItems: "flex-end", gap: 2 }}>
                 <Money
                   value={item.amount}
                   currency={currency}
-                  cents="auto"
-                  style={{ fontSize: 15 }}
+                  cents={false}
+                  style={{ fontSize: 16, fontWeight: "600" }}
                 />
+                <Text style={{ fontSize: 14, color: colors.secondaryLabel }}>
+                  {formatPercent(item.amount / total)}
+                </Text>
               </View>
-              <Bar ratio={item.amount / largest} color={color} />
-            </View>
-          </Pressable>
-        );
-      })}
+            }
+            onPress={() => onPress(item.id)}
+          />
+        </View>
+      ))}
     </Section>
   );
 }
@@ -342,6 +374,9 @@ function BudgetLine({
   const palette = chartColors();
   const moneyText = useMoneyText();
   const { left, status } = budgetState(item);
+  // Spending faster than the days are passing.
+  const behind =
+    marker != null && left >= 0 && item.budget > 0 && item.spent / item.budget > marker + 0.1;
   return (
     <Pressable
       accessibilityRole="button"
@@ -349,37 +384,56 @@ function BudgetLine({
       onPress={() =>
         router.push({ pathname: "/budget/[id]", params: { id: item.category_id, month } })
       }
-      style={{ flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingVertical: 11 }}
+      style={({ pressed }) => [
+        {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 12,
+          paddingHorizontal: 16,
+          paddingVertical: 10,
+        },
+        pressed ? { backgroundColor: colors.fill } : null,
+      ]}
     >
-      <CategoryIcon category={category} />
-      <View style={{ flex: 1, gap: 7, justifyContent: "center" }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-          <Text numberOfLines={1} style={{ fontSize: 16, color: colors.label, flex: 1 }}>
-            {category?.name ?? "Category"}
-          </Text>
-          <Text style={{ fontSize: 15, color: colors.secondaryLabel }}>
-            <Money
-              value={Math.abs(left)}
-              currency={currency}
-              cents={false}
-              style={{ fontSize: 15 }}
-            />{" "}
-            <Text style={left < 0 ? { color: colors.destructive } : null}>
-              {left < 0 ? "over" : `left of ${moneyText(item.budget, currency, { cents: false })}`}
-            </Text>
-          </Text>
-        </View>
-        <Bar
-          ratio={item.budget > 0 ? item.spent / item.budget : 1}
-          marker={marker}
-          color={
-            status === "over"
-              ? palette.over
-              : status === "short"
-                ? (colors.attention as string)
-                : undefined
-          }
+      <Ring
+        size={48}
+        ratio={item.budget > 0 ? item.spent / item.budget : 1}
+        color={
+          status === "over"
+            ? palette.over
+            : status === "short"
+              ? (colors.attention as string)
+              : (category?.color ?? undefined)
+        }
+      >
+        <CategoryIcon category={category} size={20} bare />
+      </Ring>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text numberOfLines={1} style={{ fontSize: 17, color: colors.label }}>
+          {category?.name ?? "Category"}
+        </Text>
+        <Text numberOfLines={1} style={{ fontSize: 14, color: colors.secondaryLabel }}>
+          {moneyText(item.spent, currency, { cents: false })} of{" "}
+          {moneyText(item.budget, currency, { cents: false })}
+          {behind ? " · ahead of the month" : ""}
+        </Text>
+      </View>
+      <View style={{ alignItems: "flex-end", gap: 2 }}>
+        <Money
+          value={Math.abs(left)}
+          currency={currency}
+          cents={false}
+          style={{
+            fontSize: 17,
+            fontWeight: "600",
+            color: left < 0 ? colors.destructive : colors.label,
+          }}
         />
+        <Text
+          style={{ fontSize: 13, color: left < 0 ? colors.destructive : colors.secondaryLabel }}
+        >
+          {left < 0 ? "over" : "left"}
+        </Text>
       </View>
     </Pressable>
   );
@@ -420,42 +474,44 @@ function BudgetsView({ month }: { month: string }) {
         </Card>
       ) : (
         <>
-          <Card style={{ padding: 16, gap: 10 }}>
-            <Text style={{ fontSize: 15, color: colors.secondaryLabel }}>
-              {total.left < 0 ? "Over your budgets by" : "Left in your budgets"}
-            </Text>
-            <Money
-              value={Math.abs(total.left)}
-              currency={data.currency}
-              cents={false}
-              style={{
-                fontSize: 34,
-                fontWeight: "700",
-                color: total.left < 0 ? colors.destructive : colors.label,
-              }}
-            />
-            <Bar
-              ratio={data.total.budget > 0 ? data.total.spent / data.total.budget : 1}
-              marker={isNow ? progress.gone : undefined}
-              color={total.status === "over" ? palette.over : undefined}
-            />
-            <Note>
+          <Card style={{ padding: 16, flexDirection: "row", alignItems: "center", gap: 16 }}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ fontSize: 15, fontWeight: "500", color: colors.secondaryLabel }}>
+                {total.left < 0 ? "Over your budgets by" : "Left in your budgets"}
+              </Text>
               <Money
-                value={data.total.spent}
+                value={Math.abs(total.left)}
                 currency={data.currency}
                 cents={false}
-                style={{ color: colors.secondaryLabel }}
-              />{" "}
-              spent of{" "}
-              <Money
-                value={data.total.budget}
-                currency={data.currency}
-                cents={false}
-                style={{ color: colors.secondaryLabel }}
+                style={{
+                  fontSize: 34,
+                  lineHeight: 40,
+                  fontWeight: "700",
+                  letterSpacing: -0.8,
+                  color: total.left < 0 ? colors.destructive : colors.label,
+                }}
               />
+              <Note>
+                <Money
+                  value={data.total.spent}
+                  currency={data.currency}
+                  cents={false}
+                  style={{ color: colors.secondaryLabel }}
+                />{" "}
+                of{" "}
+                <Money
+                  value={data.total.budget}
+                  currency={data.currency}
+                  cents={false}
+                  style={{ color: colors.secondaryLabel }}
+                />{" "}
+                spent
+                {isNow && progress.daysLeft > 0
+                  ? ` · ${progress.daysLeft} ${progress.daysLeft === 1 ? "day" : "days"} to go`
+                  : ""}
+              </Note>
               {data.total.upcoming > 0 ? (
-                <>
-                  ,{" "}
+                <Note>
                   <Money
                     value={data.total.upcoming}
                     currency={data.currency}
@@ -463,14 +519,21 @@ function BudgetsView({ month }: { month: string }) {
                     style={{ color: colors.secondaryLabel }}
                   />{" "}
                   in bills still to come
-                </>
+                </Note>
               ) : null}
-              {isNow && progress.daysLeft > 0
-                ? `. ${progress.daysLeft} ${progress.daysLeft === 1 ? "day" : "days"} to go.`
-                : "."}
-            </Note>
+            </View>
+            <Ring
+              size={92}
+              ratio={data.total.budget > 0 ? data.total.spent / data.total.budget : 1}
+              color={total.status === "over" ? palette.over : palette.ink}
+            >
+              <Text style={{ fontSize: 20, fontWeight: "700", color: colors.label }}>
+                {formatPercent(data.total.budget > 0 ? data.total.spent / data.total.budget : 1)}
+              </Text>
+              <Text style={{ fontSize: 11, color: colors.secondaryLabel }}>used</Text>
+            </Ring>
           </Card>
-          <Section title="Budgets" inset={64}>
+          <Section title="Budgets" inset={76}>
             {data.budgets.map((item) => (
               <BudgetLine
                 key={item.category_id}
@@ -507,11 +570,10 @@ function BudgetsView({ month }: { month: string }) {
                   <Money
                     value={item.spent}
                     currency={data.currency}
-                    cents="auto"
-                    style={{ fontSize: 16, fontWeight: "500" }}
+                    cents={false}
+                    style={{ fontSize: 16, fontWeight: "600" }}
                   />
                 }
-                chevron
                 onPress={() =>
                   router.push({
                     pathname: "/budget/[id]",
@@ -578,12 +640,21 @@ function RecurringView() {
           }
           leading={<RecurringLogo merchant={merchant} category={category} />}
           trailing={
-            <Money
-              value={item.last_amount}
-              currency={item.currency}
-              signed
-              style={{ fontSize: 16, fontWeight: "500" }}
-            />
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Money
+                value={item.last_amount}
+                currency={item.currency}
+                signed
+                style={{ fontSize: 16, fontWeight: "600" }}
+              />
+              {paidOn(item) ? (
+                <SymbolView
+                  name="checkmark.circle"
+                  size={18}
+                  tintColor={colors.positive as string}
+                />
+              ) : null}
+            </View>
           }
           onPress={() => router.push({ pathname: "/recurring/[key]", params: { key: item.key } })}
         />
@@ -624,18 +695,26 @@ function RecurringTotals({
   let paid = 0;
   let coming = 0;
   let open = 0;
+  // What each day of the month has: nothing, a bill that was paid, or one that is still to come.
+  const days = new Map<number, "paid" | "coming">();
   for (const item of items) {
     // Amounts are in the payment's own currency; this is what one of them is in the user's.
     const rate = item.monthly_amount ? item.monthly_converted / item.monthly_amount : 1;
     for (const occurrence of occurrencesIn(item, month)) {
       const amount = Math.abs(occurrence.amount * rate);
-      if (occurrence.paid) paid += amount;
-      else {
+      const day = Number(occurrence.day.slice(8));
+      if (occurrence.paid) {
+        paid += amount;
+        if (!days.has(day)) days.set(day, "paid");
+      } else {
         coming += amount;
         open += 1;
+        days.set(day, "coming");
       }
     }
   }
+  const length = new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate();
+  const now = Number(today().slice(8));
   const total = paid + coming;
   return (
     <Card style={{ padding: 16, gap: 14 }}>
@@ -645,7 +724,45 @@ function RecurringTotals({
       </View>
       {total > 0 ? (
         <View style={{ gap: 8 }}>
-          <Bar ratio={paid / total} color={palette.spending} />
+          <View style={{ flexDirection: "row", alignItems: "flex-end", height: 30 }}>
+            {Array.from({ length }, (_, index) => {
+              const day = index + 1;
+              const kind = days.get(day);
+              return (
+                <View key={day} style={{ flex: 1, alignItems: "center", gap: 5 }}>
+                  <View
+                    style={{
+                      width: kind ? 8 : 3,
+                      height: kind ? 8 : 3,
+                      borderRadius: 4,
+                      marginBottom: kind ? 0 : 2.5,
+                      backgroundColor:
+                        kind === "coming"
+                          ? colors.accent
+                          : kind === "paid"
+                            ? colors.positive
+                            : colors.tertiaryLabel,
+                    }}
+                  />
+                  <Text
+                    style={{
+                      fontSize: 10,
+                      height: 13,
+                      fontWeight: day === now ? "700" : "400",
+                      color: day === now ? colors.label : colors.secondaryLabel,
+                    }}
+                  >
+                    {day === now ||
+                    day === 1 ||
+                    day === length ||
+                    (day % 5 === 0 && Math.abs(day - now) > 1 && length - day > 1)
+                      ? day
+                      : ""}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
           <Note>
             <Money
               value={paid}
