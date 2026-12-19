@@ -1,4 +1,5 @@
 import type { ListedTransaction } from "@guilders/api/types";
+import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useEffect, useState } from "react";
@@ -12,6 +13,16 @@ import {
   Text,
   View,
 } from "react-native";
+import Animated, {
+  LinearTransition,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withSpring,
+  withTiming,
+  ZoomIn,
+  ZoomOut,
+} from "react-native-reanimated";
 
 import { EmptyState } from "@/components/empty-state";
 import { Money } from "@/components/money";
@@ -149,43 +160,7 @@ export default function Transactions() {
               set={set}
               clear={filtered ? () => setFilters({}) : undefined}
             />
-            {summary && summary.total > 0 ? (
-              <Text
-                style={{
-                  fontSize: 14,
-                  color: colors.secondaryLabel,
-                  paddingHorizontal: 32,
-                  paddingTop: 4,
-                }}
-              >
-                {summary.total.toLocaleString()}{" "}
-                {summary.total === 1 ? "transaction" : "transactions"}
-                {summary.spending > 0 ? (
-                  <>
-                    {" · "}
-                    <Money
-                      value={summary.spending}
-                      currency={summary.currency}
-                      cents="auto"
-                      style={{ color: colors.secondaryLabel }}
-                    />{" "}
-                    out
-                  </>
-                ) : null}
-                {summary.income > 0 ? (
-                  <>
-                    {" · "}
-                    <Money
-                      value={summary.income}
-                      currency={summary.currency}
-                      cents="auto"
-                      style={{ color: colors.secondaryLabel }}
-                    />{" "}
-                    in
-                  </>
-                ) : null}
-              </Text>
-            ) : null}
+            {summary && summary.total > 0 ? <Summary summary={summary} /> : null}
           </View>
         }
         ListEmptyComponent={
@@ -254,6 +229,7 @@ export default function Transactions() {
   );
 }
 
+/** A filter. It fills in when it is set, gives a little under the finger, and makes room for its neighbours. */
 function Chip({
   label,
   active,
@@ -265,35 +241,90 @@ function Chip({
   onPress: () => void;
   testID?: string;
 }) {
+  const pressed = useSharedValue(0);
+  const filled = useDerivedValue(() => withTiming(active ? 1 : 0, { duration: 180 }));
+  const shape = useAnimatedStyle(() => ({
+    transform: [{ scale: withSpring(pressed.value ? 0.94 : 1, { damping: 18, stiffness: 320 }) }],
+  }));
+  const fill = useAnimatedStyle(() => ({ opacity: filled.value }));
   return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
-        height: 34,
-        paddingHorizontal: 14,
-        borderRadius: 17,
-        backgroundColor: active ? colors.accent : colors.groupedCard,
-        opacity: pressed ? 0.7 : 1,
-      })}
-    >
-      <Text
-        numberOfLines={1}
+    <Animated.View layout={LinearTransition.duration(220)} style={shape}>
+      <Pressable
+        testID={testID}
+        accessibilityRole="button"
+        accessibilityState={{ selected: active }}
+        onPressIn={() => (pressed.value = 1)}
+        onPressOut={() => (pressed.value = 0)}
+        onPress={() => {
+          void Haptics.selectionAsync();
+          onPress();
+        }}
         style={{
-          fontSize: 15,
-          fontWeight: active ? "600" : "400",
-          color: active ? colors.onAccent : colors.label,
-          maxWidth: 180,
+          height: 34,
+          paddingHorizontal: 14,
+          borderRadius: 17,
+          justifyContent: "center",
+          overflow: "hidden",
+          backgroundColor: colors.groupedCard,
         }}
       >
-        {label}
-      </Text>
-    </Pressable>
+        <Animated.View
+          style={[
+            { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
+            { backgroundColor: colors.accent },
+            fill,
+          ]}
+        />
+        <Text
+          numberOfLines={1}
+          style={{
+            fontSize: 15,
+            fontWeight: "500",
+            color: active ? colors.onAccent : colors.label,
+            maxWidth: 180,
+          }}
+        >
+          {label}
+        </Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+/** What the transactions on screen come to. */
+function Summary({
+  summary,
+}: {
+  summary: { total: number; spending: number; income: number; currency: string };
+}) {
+  const figure = { fontSize: 17, fontWeight: "600", color: colors.label } as const;
+  const label = { fontSize: 13, color: colors.secondaryLabel } as const;
+  return (
+    <Animated.View
+      layout={LinearTransition.duration(220)}
+      style={{
+        flexDirection: "row",
+        gap: 12,
+        paddingHorizontal: 20,
+        paddingTop: 6,
+        paddingBottom: 2,
+      }}
+    >
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={label}>Spent</Text>
+        <Money value={summary.spending} currency={summary.currency} cents={false} style={figure} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={label}>Came in</Text>
+        <Money value={summary.income} currency={summary.currency} cents={false} style={figure} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={label}>{summary.total === 1 ? "Transaction" : "Transactions"}</Text>
+        <Text style={[figure, { fontVariant: ["tabular-nums"] }]}>
+          {summary.total.toLocaleString()}
+        </Text>
+      </View>
+    </Animated.View>
   );
 }
 
@@ -324,22 +355,37 @@ function Filters({
       contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 10 }}
     >
       {clear ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Clear filters"
-          testID="clear-filters"
-          onPress={clear}
-          style={{
-            width: 34,
-            height: 34,
-            borderRadius: 17,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: colors.fill,
-          }}
+        <Animated.View
+          entering={ZoomIn.duration(180)}
+          exiting={ZoomOut.duration(140)}
+          layout={LinearTransition.duration(220)}
         >
-          <SymbolView name="xmark" size={13} weight="semibold" tintColor={colors.label as string} />
-        </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Clear filters"
+            testID="clear-filters"
+            onPress={() => {
+              void Haptics.selectionAsync();
+              clear();
+            }}
+            style={({ pressed }) => ({
+              width: 34,
+              height: 34,
+              borderRadius: 17,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: colors.fill,
+              opacity: pressed ? 0.6 : 1,
+            })}
+          >
+            <SymbolView
+              name="xmark"
+              size={13}
+              weight="semibold"
+              tintColor={colors.label as string}
+            />
+          </Pressable>
+        </Animated.View>
       ) : null}
       {reviewCount > 0 || filters.review ? (
         <Chip

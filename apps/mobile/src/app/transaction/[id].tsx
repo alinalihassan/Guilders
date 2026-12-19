@@ -14,6 +14,7 @@ import { RowsSkeleton } from "@/components/skeleton";
 import { Card, FieldRow, Input, Note, Row, Screen, Section } from "@/components/ui";
 import { api, rpcJson } from "@/lib/api";
 import { formatDay } from "@/lib/date-range";
+import { isDateOnlyTimestamp, useFormattedTime } from "@/lib/format-time";
 import { toolbarIcon } from "@/lib/icons";
 import { parseAmount } from "@/lib/money";
 import { showTransactions } from "@/lib/navigate";
@@ -103,6 +104,7 @@ function Details({ transaction }: { transaction: Transaction }) {
       : "Transfer"
     : (merchant?.name ?? transaction.description);
   const day = String(transaction.timestamp).slice(0, 10);
+  const time = useFormattedTime(new Date(transaction.timestamp));
   const [amountText, setAmountText] = useState(Math.abs(amount).toFixed(2));
   const [description, setDescription] = useState(transaction.description);
   const [notes, setNotes] = useState(transaction.notes);
@@ -186,6 +188,8 @@ function Details({ transaction }: { transaction: Transaction }) {
           />
           <Text style={{ fontSize: 15, color: colors.secondaryLabel }}>
             {formatDay(day, { weekday: true, year: true })}
+            {/* A bank that only says the day gets no time: noon would be made up. */}
+            {isDateOnlyTimestamp(new Date(transaction.timestamp)) ? "" : ` at ${time}`}
           </Text>
         </View>
 
