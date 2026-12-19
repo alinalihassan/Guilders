@@ -128,4 +128,46 @@ describe("Transaction routes", () => {
     const accountBody = (await accountRes.json()) as { account: { value: string } };
     expect(parseFloat(accountBody.account.value)).toBe(1000);
   });
+
+  it("POST /api/transaction works out the merchant and category of one added by hand", async () => {
+    const add = async (fields: Record<string, unknown>) => {
+      const res = await authedFetch("/api/transaction", token, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          account_id: accountId,
+          amount: "-9.99",
+          currency: "EUR",
+          timestamp: "2026-03-02T00:00:00.000Z",
+          ...fields,
+        }),
+      });
+      expect(res.status).toBe(200);
+      return (await res.json()) as {
+        category_id: number | null;
+        category_source: string | null;
+        merchant_id: number | null;
+        reviewed_at: string | null;
+      };
+    };
+    const categories = (await (await authedFetch("/api/category", token)).json()) as {
+      id: number;
+      name: string;
+    }[];
+    const named = (name: string) => categories.find((item) => item.name === name)!.id;
+
+    const worked = await add({ description: "Spotify" });
+    expect(worked).toMatchObject({
+      category_id: named("Subscriptions"),
+      category_source: "known",
+      reviewed_at: null,
+    });
+    expect(worked.merchant_id).not.toBeNull();
+
+    // A category someone chose stays theirs.
+    expect(await add({ description: "Spotify", category_id: named("Travel") })).toMatchObject({
+      category_id: named("Travel"),
+      category_source: "user",
+    });
+  });
 });

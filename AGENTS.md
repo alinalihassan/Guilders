@@ -241,7 +241,7 @@ Chat is paused (see Overview), so the endpoint answers 403 and the dashboard has
 
 ## Transaction enrichment
 
-`apps/api/src/lib/enrichment/` runs after every import and sync. `run.ts` drives it: `parse-description.ts` reads bank text, `known-merchants.ts` holds merchants and keywords, `merchant-name.ts` derives names, `classify.ts` finds transfers and refunds, `recurring.ts` finds repeating payments.
+`apps/api/src/lib/enrichment/` runs after every import and sync, and when a transaction is added by hand without a category (`createTransaction`, for the API and MCP alike). `run.ts` drives it: `parse-description.ts` reads bank text, `known-merchants.ts` holds merchants and keywords, `merchant-name.ts` derives names, `classify.ts` finds transfers and refunds, `recurring.ts` finds repeating payments.
 
 - The newest choice for a shop counts, and the rest of its spending follows at once (`lib/follow-choice.ts`, the same thing enrichment does later). `exception` is a choice for one payment, which teaches nothing. A change that isn't about the category keeps `reviewed_at`, or an old choice would become the newest.
 - Category order: the user's own choice, rules, earlier choices for the merchant, `known-merchants.ts`, `brands.json`, keywords, earlier guesses for the merchant, and last the model. A guess never counts as a choice, or one wrong guess would confirm itself.

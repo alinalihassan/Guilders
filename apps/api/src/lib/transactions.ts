@@ -162,7 +162,7 @@ export async function createTransaction(db: Database, userId: string, fields: Tr
     .catch(duplicateAware);
 
   if (fields.category_id == null && (fields.kind ?? "standard") === "standard") {
-    await fileNewTransaction(db, userId, id);
+    await fileNewTransaction(db, userId);
   }
   const full = await getTransaction(db, userId, id);
   announce(db, userId, "transaction.created", full);

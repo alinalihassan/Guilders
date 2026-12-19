@@ -235,18 +235,12 @@ export function useImportTransactions() {
 export function useAddTransaction() {
   const queryClient = useQueryClient();
   return useMutation<Transaction, Error, TransactionInsert>({
-    mutationFn: async (transaction) => {
-      const added = await rpcJson<Transaction>(
+    mutationFn: async (transaction) =>
+      rpcJson<Transaction>(
         await api.transaction.$post({
           json: toTransactionJson(transaction),
         }),
-      );
-      // Without a category the server works one out, as it does for a bank's payments.
-      if (transaction.category_id == null) {
-        await api.transaction.enrich.$post().catch(() => undefined);
-      }
-      return added;
-    },
+      ),
     onError: (error) => {
       console.error("Failed to add transaction:", error);
       toast.error("Failed to add transaction", {

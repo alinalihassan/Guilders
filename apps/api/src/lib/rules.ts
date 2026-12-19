@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNull, max, notExists, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, max, notExists, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { account } from "../db/schema/accounts";
@@ -183,83 +183,11 @@ export async function runRules(db: Database, userId: string): Promise<number> {
 
 /**
  * For a transaction that was just added by hand or through the API, so it doesn't wait for the
- * next import or sync. One the user gave a category is theirs and is left alone.
+ * next import or sync: its merchant, category, transfer and rules are worked out now, the same
+ * way as for a bank's payments. One the user gave a category is theirs and is left alone.
  */
-export async function fileNewTransaction(db: Database, userId: string, id: number): Promise<void> {
-  const rules = await loadRules(db, userId, { enabledOnly: true });
-  if (!rules.length) return;
-  const [row] = await db
-    .select({
-      account_id: transaction.account_id,
-      amount: transaction.amount,
-      description: transaction.description,
-      merchant_id: transaction.merchant_id,
-      merchant_name: merchant.name,
-    })
-    .from(transaction)
-    .innerJoin(account, eq(transaction.account_id, account.id))
-    .leftJoin(merchant, eq(transaction.merchant_id, merchant.id))
-    .where(
-      and(eq(transaction.id, id), eq(account.user_id, userId), isNull(transaction.reviewed_at)),
-    );
-  if (!row) return;
-  const outcome = applyRules(rules, {
-    accountId: row.account_id,
-    amount: Number(row.amount),
-    description: row.description,
-    merchantName: row.merchant_name,
-  });
-
-  let merchantId: number | undefined;
-  if (outcome.merchantName && plain(outcome.merchantName) !== plain(row.merchant_name)) {
-    await db
-      .insert(merchant)
-      .values({ user_id: userId, name: outcome.merchantName })
-      .onConflictDoNothing();
-    const [named] = await db
-      .select({ id: merchant.id })
-      .from(merchant)
-      .where(
-        and(
-          eq(merchant.user_id, userId),
-          eq(sql`lower(${merchant.name})`, outcome.merchantName.toLowerCase()),
-        ),
-      )
-      .limit(1);
-    merchantId = named?.id;
-  }
-  if (outcome.categoryId != null || merchantId != null) {
-    const [filed] =
-      outcome.categoryId != null
-        ? await db
-            .select({ name: category.name })
-            .from(category)
-            .where(eq(category.id, outcome.categoryId))
-        : [];
-    await db
-      .update(transaction)
-      .set({
-        ...(outcome.categoryId != null && {
-          category_id: outcome.categoryId,
-          category_source: "rule" as const,
-          rule_id: outcome.ruleId,
-          ...(filed?.name === "Transfers" && { kind: "transfer" as const }),
-        }),
-        ...(merchantId != null && {
-          merchant_id: merchantId,
-          merchant_by_rule: true,
-          merchant_before_rule: row.merchant_id,
-        }),
-        updated_at: new Date(),
-      })
-      .where(eq(transaction.id, id));
-  }
-  if (outcome.tagIds.length) {
-    await db
-      .insert(transactionTag)
-      .values(outcome.tagIds.map((tag_id) => ({ transaction_id: id, tag_id, by_rule: true })))
-      .onConflictDoNothing();
-  }
+export async function fileNewTransaction(db: Database, userId: string): Promise<void> {
+  await runRules(db, userId);
 }
 
 export type RulePreview = {
