@@ -28,6 +28,31 @@ describe("parseDescription", () => {
     });
   });
 
+  it.each([
+    ["AAB INZ TIKKIE, Tikkie ID 0012, Burgers, Van J Doe, NL00BANK0123456789", 12, "reimbursement"],
+    ["J Doe, paid with bunq.me by J Doe", 12, "reimbursement"],
+    ['"Burgers\n10.50 USD, 1 USD = 0.90000 EUR", paid with bunq.me by J Doe', 12, "reimbursement"],
+    ["J Doe via Tikkie, 000000000012 0000000000000034 Burgers NL00BANK0123456789", -12, "request"],
+    [
+      "J Doe via ING Betaalverzoek, NL00BANK0123456789 0000000000000000 Burgers NL00BANK0123456789",
+      -12,
+      "request",
+    ],
+    ["Corner Shop, Refund from Corner Shop", 12, "refund"],
+    ["Corner Shop, Order 12", -12, null],
+  ])("reads past the name a bank puts first: %s", (description, amount, via) => {
+    expect(parseDescription(description, amount).via).toBe(via);
+  });
+
+  it("never takes the one who asks for the money as the shop", () => {
+    expect(
+      parseDescription(
+        "J Doe via Tikkie, 000000000012 0000000000000034 Burgers NL00BANK0123456789",
+        -12,
+      ),
+    ).toEqual({ text: "Burgers", counterparty: "J Doe", via: "request" });
+  });
+
   it("drops the card location", () => {
     expect(parseDescription("Blue Bottle AMSTERDAM, NL", -4).text).toBe("Blue Bottle");
   });

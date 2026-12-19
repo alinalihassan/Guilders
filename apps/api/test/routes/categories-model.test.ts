@@ -28,6 +28,7 @@ const ROWS = [
     amount: -5,
     description: "Tikkie ID 0012, Mystery evening, Van J Doe, NL00BANK0123456789",
   },
+  { date: "2026-01-07", amount: -11, description: "Wibblor 00998877665" },
   { date: "2026-01-08", amount: 80, description: "Flumox" },
 ];
 
@@ -115,10 +116,20 @@ describe("Asking the model for categories", () => {
     const inputs = sent(spy);
     expect(inputs.flatMap((input) => input.state.names).toSorted()).toEqual([
       "Quibblex",
+      "Wibblor",
       "Zorblat",
     ]);
     const text = JSON.stringify(inputs);
-    for (const secret of ["Vries", "Mystery", "Doe", "NL00", "AMSTERDAM", "1523", "Flumox"]) {
+    for (const secret of [
+      "Vries",
+      "Mystery",
+      "Doe",
+      "NL00",
+      "AMSTERDAM",
+      "1523",
+      "99887",
+      "Flumox",
+    ]) {
       expect(text).not.toContain(secret);
     }
     const options = Object.keys(inputs[0]!.questions.n0!.criteria);

@@ -125,7 +125,9 @@ export async function askModelForCategories(db: Database, userId: string): Promi
     const parsed = parseDescription(row.description, Number(row.amount));
     // A payment request is from a person, and its text is their note.
     if (parsed.via) continue;
-    const name = row.merchant ?? merchantNameFrom(parsed.text);
+    const given = row.merchant ?? merchantNameFrom(parsed.text);
+    // A long number can be a customer or an account, and says nothing about the shop.
+    const name = given && /\d{5}/.test(given) ? merchantNameFrom(given) : given;
     if (!name || looksPersonal(name, owner[0]?.name ?? null)) continue;
     const key = name.toLowerCase();
     const group = idsByName.get(key);
