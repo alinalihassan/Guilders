@@ -1,450 +1,385 @@
-import { Image } from "expo-image";
+import type { Recurring, Transaction, TransactionKind } from "@guilders/api/types";
+import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, useColorScheme, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Stack } from "expo-router/stack";
+import { useEffect, useRef, useState } from "react";
+import { Alert, Text, View } from "react-native";
 
-import { Colors, Fonts, Spacing } from "@/constants/theme";
-import type { Transaction } from "@/hooks/use-dashboard";
-import { api } from "@/lib/api";
+import { DateRow } from "@/components/date-row";
+import { EmptyState } from "@/components/empty-state";
+import { TransactionLogo } from "@/components/logos";
+import { Money } from "@/components/money";
+import { SheetClose } from "@/components/sheet";
+import { RowsSkeleton } from "@/components/skeleton";
+import { Card, FieldRow, Input, Note, Row, Screen, Section } from "@/components/ui";
+import { api, rpcJson } from "@/lib/api";
+import { formatDay } from "@/lib/date-range";
+import { toolbarIcon } from "@/lib/icons";
+import { parseAmount } from "@/lib/money";
+import { showTransactions } from "@/lib/navigate";
+import { pick } from "@/lib/picker";
+import { pickCategory } from "@/lib/pickers";
+import { useAccounts } from "@/lib/queries/useAccounts";
+import { useCategories } from "@/lib/queries/useCategories";
+import { useAddRecurring, useDecideRecurring, useRecurring } from "@/lib/queries/useInsights";
+import { useMerchants } from "@/lib/queries/useMerchants";
+import { useTags } from "@/lib/queries/useTags";
+import {
+  queryKey,
+  useBulkUpdateTransactions,
+  useRemoveTransaction,
+  useSaveTransaction,
+} from "@/lib/queries/useTransactions";
+import { CADENCE_LABEL } from "@/lib/recurring";
+import { colors } from "@/theme/colors";
 
-type ColorSet = (typeof Colors)["light"] | (typeof Colors)["dark"];
+const KINDS: Record<TransactionKind, { label: string; detail: string }> = {
+  standard: { label: "Payment", detail: "Counts as spending or income" },
+  transfer: { label: "Transfer", detail: "Between your own accounts, so it counts as neither" },
+  refund: { label: "Refund", detail: "Money back, which lowers spending" },
+};
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
+const REASON: Record<string, string> = {
+  rule: "Filed by one of your rules.",
+  history: "Where you put this shop before.",
+  known: "A shop Guilders knows.",
+  ai: "A guess. Choose a category to confirm or correct it.",
+};
 
-function formatCurrency(value: number, currency = "EUR"): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-    signDisplay: "always",
-  }).format(value);
-}
-
-function formatDate(dateStr: string): string {
-  const date = new Date(dateStr);
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
+export default function TransactionScreen() {
+  const id = Number(useLocalSearchParams<{ id: string }>().id);
+  const {
+    data: transaction,
+    isLoading,
+    error,
+  } = useQuery({
+    queryKey: [...queryKey, "one", id],
+    queryFn: async () =>
+      rpcJson<Transaction>(await api.transaction[":id"].$get({ param: { id: String(id) } })),
   });
-}
 
-function formatTime(dateStr: string): string {
-  const date = new Date(dateStr);
-  return date.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
-}
-
-function getCategoryIcon(): string {
-  return "📋";
-}
-
-// ─── Components ──────────────────────────────────────────────────────────────
-
-function DetailRow({
-  label,
-  value,
-  colors,
-  icon,
-  isLast = false,
-}: {
-  label: string;
-  value: string;
-  colors: ColorSet;
-  icon?: string;
-  isLast?: boolean;
-}) {
   return (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        paddingVertical: Spacing.three,
-        borderBottomWidth: isLast ? 0 : 0.5,
-        borderBottomColor: colors.backgroundElement,
-      }}
-    >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: Spacing.two }}>
-        {icon && <Text style={{ fontSize: 16 }}>{icon}</Text>}
-        <Text style={{ fontSize: 15, color: colors.textSecondary }}>{label}</Text>
-      </View>
-      <Text
-        style={{
-          fontSize: 15,
-          fontWeight: "500",
-          color: colors.text,
-          fontVariant: ["tabular-nums"],
-        }}
-      >
-        {value}
-      </Text>
-    </View>
+    <>
+      <SheetClose />
+      {transaction ? (
+        <Details transaction={transaction} />
+      ) : isLoading ? (
+        <Screen>
+          <Card>
+            <RowsSkeleton rows={5} />
+          </Card>
+        </Screen>
+      ) : (
+        <EmptyState
+          symbol="exclamationmark.triangle"
+          title="Transaction not found"
+          message={error?.message ?? "It may have been deleted."}
+        />
+      )}
+    </>
   );
 }
 
-function ActionButton({
-  icon,
-  label,
-  onPress,
-  colors,
-  variant = "secondary",
-}: {
-  icon: string;
-  label: string;
-  onPress: () => void;
-  colors: ColorSet;
-  variant?: "primary" | "secondary";
-}) {
-  const isPrimary = variant === "primary";
+function Details({ transaction }: { transaction: Transaction }) {
+  const { data: accounts } = useAccounts();
+  const { data: categories } = useCategories();
+  const { data: merchants } = useMerchants();
+  const { data: tags } = useTags();
+  const save = useSaveTransaction(transaction);
+  const change = useBulkUpdateTransactions();
+  const remove = useRemoveTransaction();
+  const account = accounts?.find((item) => item.id === transaction.account_id);
+  const category = categories?.find((item) => item.id === transaction.category_id);
+  const merchant = merchants?.find((item) => item.id === transaction.merchant_id);
+  const other = accounts?.find((item) => item.id === transaction.other_side?.account_id);
+  const amount = Number(transaction.amount);
+  const isTransfer = transaction.kind === "transfer";
+  // What a bank sent stays as the bank said it.
+  const manual =
+    transaction.provider_transaction_id == null && account?.institution_connection_id == null;
+  const title = isTransfer
+    ? other
+      ? `${amount < 0 ? "To" : "From"} ${other.name}`
+      : "Transfer"
+    : (merchant?.name ?? transaction.description);
+  const day = String(transaction.timestamp).slice(0, 10);
+  const [amountText, setAmountText] = useState(Math.abs(amount).toFixed(2));
+  const [description, setDescription] = useState(transaction.description);
+  const [notes, setNotes] = useState(transaction.notes);
+  const target = { ids: [transaction.id] };
+  const saveNotes = save.mutate;
+  const savedNotes = transaction.notes;
 
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flex: 1,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: Spacing.one,
-        paddingVertical: Spacing.two + 4,
-        paddingHorizontal: Spacing.three,
-        borderRadius: 24,
-        backgroundColor: isPrimary ? colors.text : colors.backgroundElement,
-        opacity: pressed ? 0.8 : 1,
-      })}
-    >
-      <Image
-        source={`sf:${icon}`}
-        style={{
-          width: 16,
-          height: 16,
-          tintColor: isPrimary ? colors.background : colors.text,
-        }}
-      />
-      <Text
-        style={{
-          fontSize: 14,
-          fontWeight: "600",
-          color: isPrimary ? colors.background : colors.text,
-        }}
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
-// ─── Screen ──────────────────────────────────────────────────────────────────
-
-export default function TransactionDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const colorScheme = useColorScheme() ?? "light";
-  const colors = Colors[colorScheme === "dark" ? "dark" : "light"];
-  const insets = useSafeAreaInsets();
-
-  const [transaction, setTransaction] = useState<Transaction | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchTransaction = useCallback(async () => {
-    if (!id) return;
-
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await api.get<Transaction>(`/api/transaction/${id}`);
-      setTransaction(result);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load transaction");
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
-
+  // A note has no Done key, so it is saved a moment after the typing stops.
   useEffect(() => {
-    fetchTransaction();
-  }, [fetchTransaction]);
+    if (notes === savedNotes) return;
+    const timer = setTimeout(() => saveNotes({ notes }), 700);
+    return () => clearTimeout(timer);
+  }, [notes, savedNotes, saveNotes]);
+  // Leaving before that moment still saves it.
+  const unsaved = useRef<string | null>(null);
+  useEffect(() => {
+    unsaved.current = notes === savedNotes ? null : notes;
+  }, [notes, savedNotes]);
+  useEffect(
+    () => () => {
+      if (unsaved.current != null) saveNotes({ notes: unsaved.current });
+    },
+    [saveNotes],
+  );
 
-  const amount = transaction ? parseFloat(transaction.amount) : 0;
-  const isPositive = amount >= 0;
-
-  if (loading) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: colors.background,
-          justifyContent: "center",
-          alignItems: "center",
-        }}
-      >
-        <ActivityIndicator size="large" color={colors.textSecondary} />
-      </View>
+  const confirmDelete = () =>
+    Alert.alert(
+      "Delete this transaction?",
+      manual ? "The account's balance changes with it." : undefined,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => remove.mutate(transaction, { onSuccess: () => router.back() }),
+        },
+      ],
     );
-  }
 
-  if (error || !transaction) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: colors.background,
-          justifyContent: "center",
-          alignItems: "center",
-          padding: Spacing.four,
-        }}
-      >
-        <Text style={{ fontSize: 48, marginBottom: Spacing.two }}>⚠️</Text>
-        <Text style={{ fontSize: 16, color: colors.text, textAlign: "center" }}>
-          {error || "Transaction not found"}
-        </Text>
-        <Pressable
-          onPress={() => router.back()}
-          style={{
-            marginTop: Spacing.four,
-            paddingVertical: Spacing.two,
-            paddingHorizontal: Spacing.four,
-            backgroundColor: colors.backgroundElement,
-            borderRadius: 12,
-          }}
-        >
-          <Text style={{ fontSize: 15, fontWeight: "600", color: colors.text }}>Go Back</Text>
-        </Pressable>
-      </View>
-    );
-  }
+  const saveAmount = () => {
+    const value = Math.abs(parseAmount(amountText) ?? 0);
+    if (!value) return setAmountText(Math.abs(amount).toFixed(2));
+    const next = (amount < 0 ? -value : value).toFixed(2);
+    if (Number(next) !== amount) save.mutate({ amount: next });
+  };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
-      {/* Header */}
-      <View
-        style={{
-          padding: Spacing.four,
-          backgroundColor: colors.background,
-        }}
-      >
-        {/* Top row: close button */}
-        <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            alignItems: "center",
-            marginBottom: Spacing.four,
-          }}
+    <>
+      <Stack.Toolbar placement="right" tintColor={colors.label}>
+        <Stack.Toolbar.Button
+          icon={toolbarIcon("trash")}
+          accessibilityLabel="Delete transaction"
+          onPress={confirmDelete}
+        />
+      </Stack.Toolbar>
+      <Screen>
+        <View style={{ alignItems: "center", gap: 8, paddingTop: 4 }}>
+          <TransactionLogo
+            size={60}
+            item={{
+              amount: transaction.amount,
+              kind: transaction.kind,
+              image: transaction.image,
+              description: transaction.description,
+              title,
+              merchant,
+            }}
+          />
+          <Text
+            numberOfLines={2}
+            style={{ fontSize: 20, fontWeight: "600", color: colors.label, textAlign: "center" }}
+          >
+            {title}
+          </Text>
+          <Money
+            testID="transaction-amount"
+            value={amount}
+            currency={transaction.currency}
+            signed={!isTransfer}
+            style={{ fontSize: 36, fontWeight: "700" }}
+          />
+          <Text style={{ fontSize: 15, color: colors.secondaryLabel }}>
+            {formatDay(day, { weekday: true, year: true })}
+          </Text>
+        </View>
+
+        <Section
+          footer={
+            isTransfer
+              ? undefined
+              : transaction.category_id == null
+                ? "Choose a category and the rest of this shop's payments follow."
+                : (REASON[transaction.category_source ?? ""] ?? undefined)
+          }
         >
-          <Pressable
-            onPress={() => router.back()}
-            style={({ pressed }) => ({
-              width: 36,
-              height: 36,
-              borderRadius: 18,
-              backgroundColor: colors.backgroundElement,
-              justifyContent: "center",
-              alignItems: "center",
-              opacity: pressed ? 0.7 : 1,
-            })}
-          >
-            <Image source="sf:xmark" style={{ width: 16, height: 16, tintColor: colors.text }} />
-          </Pressable>
-
-          <Pressable
-            onPress={() => {}}
-            style={({ pressed }) => ({
-              width: 36,
-              height: 36,
-              borderRadius: 18,
-              backgroundColor: colors.backgroundElement,
-              justifyContent: "center",
-              alignItems: "center",
-              opacity: pressed ? 0.7 : 1,
-            })}
-          >
-            <Image source="sf:ellipsis" style={{ width: 16, height: 16, tintColor: colors.text }} />
-          </Pressable>
-        </View>
-
-        {/* Category Icon */}
-        <View style={{ alignItems: "center", marginBottom: Spacing.three }}>
-          <View
-            style={{
-              width: 72,
-              height: 72,
-              borderRadius: 36,
-              backgroundColor: colors.backgroundElement,
-              justifyContent: "center",
-              alignItems: "center",
-              marginBottom: Spacing.three,
-            }}
-          >
-            <Text style={{ fontSize: 32 }}>{getCategoryIcon()}</Text>
-          </View>
-
-          {/* Description */}
-          <Text
-            style={{
-              fontSize: 17,
-              fontWeight: "600",
-              color: colors.text,
-              textAlign: "center",
-              marginBottom: Spacing.one,
-            }}
-          >
-            {transaction.description}
-          </Text>
-
-          {/* Category */}
-          <Text
-            style={{
-              fontSize: 13,
-              color: colors.textSecondary,
-              textTransform: "capitalize",
-            }}
-          >
-            Category #{transaction.category_id}
-          </Text>
-        </View>
-
-        {/* Amount */}
-        <View style={{ alignItems: "center" }}>
-          <Text
-            style={{
-              fontSize: 48,
-              fontWeight: "700",
-              color: isPositive ? "#22C55E" : colors.text,
-              fontFamily: Fonts?.rounded,
-              fontVariant: ["tabular-nums"],
-              letterSpacing: -1,
-            }}
-          >
-            {formatCurrency(amount, transaction.currency)}
-          </Text>
-
-          {/* Date */}
-          <Text
-            style={{
-              fontSize: 15,
-              color: colors.textSecondary,
-              marginTop: Spacing.one,
-            }}
-          >
-            {formatDate(transaction.date)} at {formatTime(transaction.date)}
-          </Text>
-        </View>
-      </View>
-
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{
-          paddingHorizontal: Spacing.four,
-          paddingBottom: insets.bottom + Spacing.six,
-        }}
-      >
-        {/* Action Buttons */}
-        <View
-          style={{
-            flexDirection: "row",
-            gap: Spacing.two,
-            marginBottom: Spacing.four,
-          }}
-        >
-          <ActionButton
-            icon="square.and.pencil"
-            label="Edit"
-            onPress={() => {}}
-            colors={colors}
-            variant="secondary"
+          {isTransfer ? null : (
+            <Row
+              testID="choose-category"
+              title="Category"
+              value={category?.name ?? "Choose"}
+              chevron
+              onPress={() =>
+                pickCategory({
+                  categories: categories?.filter(
+                    (item) =>
+                      item.classification ===
+                      (amount > 0 && transaction.kind === "standard" ? "income" : "expense"),
+                  ),
+                  value: transaction.category_id,
+                  onSelect: (categoryId) =>
+                    change.mutate({ target, change: { category_id: categoryId } }),
+                })
+              }
+            />
+          )}
+          <Row
+            testID="choose-kind"
+            title="Counts as"
+            value={KINDS[transaction.kind].label}
+            chevron
+            onPress={() =>
+              pick<TransactionKind>({
+                title: "Counts as",
+                value: transaction.kind,
+                options: (Object.keys(KINDS) as TransactionKind[]).map((kind) => ({
+                  value: kind,
+                  label: KINDS[kind].label,
+                  detail: KINDS[kind].detail,
+                })),
+                onSelect: (kind) => change.mutate({ target, change: { kind } }),
+              })
+            }
           />
-          <ActionButton
-            icon="doc.on.doc"
-            label="Duplicate"
-            onPress={() => {}}
-            colors={colors}
-            variant="secondary"
-          />
-          <ActionButton
-            icon="trash"
-            label="Delete"
-            onPress={() => {}}
-            colors={colors}
-            variant="secondary"
-          />
-        </View>
+          {transaction.kind === "standard" && transaction.merchant_id != null ? (
+            <Repeats transaction={transaction} />
+          ) : null}
+        </Section>
 
-        {/* Details Card */}
-        <View
-          style={{
-            backgroundColor: colors.backgroundElement,
-            borderRadius: 16,
-            padding: Spacing.three,
-            marginBottom: Spacing.three,
-          }}
-        >
-          <Text
-            style={{
-              fontSize: 13,
-              fontWeight: "600",
-              color: colors.textSecondary,
-              textTransform: "uppercase",
-              letterSpacing: 0.5,
-              marginBottom: Spacing.two,
-            }}
-          >
-            Details
-          </Text>
+        <Section>
+          {account ? <Row title="Account" value={account.name} /> : null}
+          {manual ? (
+            <FieldRow
+              testID="edit-amount"
+              label="Amount"
+              value={amountText}
+              onChangeText={setAmountText}
+              onEndEditing={saveAmount}
+              keyboardType="decimal-pad"
+            />
+          ) : null}
+          {manual ? (
+            <DateRow
+              value={day}
+              onChange={(next) => save.mutate({ timestamp: new Date(`${next}T12:00:00.000Z`) })}
+            />
+          ) : null}
+          {manual ? (
+            <FieldRow
+              testID="edit-description"
+              label="For"
+              value={description}
+              onChangeText={setDescription}
+              onEndEditing={() => {
+                const next = description.trim();
+                if (next && next !== transaction.description) save.mutate({ description: next });
+                else setDescription(transaction.description);
+              }}
+              maxLength={200}
+            />
+          ) : (
+            <View style={{ padding: 16, gap: 4 }}>
+              <Text style={{ fontSize: 13, color: colors.secondaryLabel }}>From your bank</Text>
+              <Text selectable style={{ fontSize: 15, lineHeight: 20, color: colors.label }}>
+                {transaction.description}
+              </Text>
+            </View>
+          )}
+        </Section>
 
-          <DetailRow label="Status" value="Completed" icon="✓" colors={colors} />
-          <DetailRow
-            label="Account ID"
-            value={`#${transaction.account_id}`}
-            icon="💳"
-            colors={colors}
-          />
-          <DetailRow
-            label="Transaction ID"
-            value={`#${transaction.id}`}
-            icon="#"
-            colors={colors}
-            isLast
-          />
-        </View>
+        {tags?.length ? (
+          <Section title="Tags">
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 12 }}>
+              {tags.map((tag) => {
+                const on = transaction.tags.some((item) => item.id === tag.id);
+                const ids = transaction.tags.map((item) => item.id);
+                return (
+                  <Text
+                    key={tag.id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    onPress={() =>
+                      save.mutate({
+                        tag_ids: on ? ids.filter((item) => item !== tag.id) : [...ids, tag.id],
+                      })
+                    }
+                    style={{
+                      overflow: "hidden",
+                      fontSize: 15,
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: 16,
+                      color: on ? colors.onAccent : colors.label,
+                      backgroundColor: on ? colors.accent : colors.fill,
+                    }}
+                  >
+                    {tag.name}
+                  </Text>
+                );
+              })}
+            </View>
+          </Section>
+        ) : null}
 
-        {/* Additional Info */}
-        <View
-          style={{
-            backgroundColor: colors.backgroundElement,
-            borderRadius: 16,
-            padding: Spacing.three,
-          }}
-        >
-          <Text
-            style={{
-              fontSize: 13,
-              fontWeight: "600",
-              color: colors.textSecondary,
-              textTransform: "uppercase",
-              letterSpacing: 0.5,
-              marginBottom: Spacing.two,
-            }}
-          >
-            Additional Information
-          </Text>
-
-          <DetailRow label="Currency" value={transaction.currency} icon="💱" colors={colors} />
-          <DetailRow
-            label="Raw Amount"
-            value={transaction.amount}
-            icon="🔢"
-            colors={colors}
-            isLast
+        <Section title="Notes">
+          <Input
+            testID="notes"
+            value={notes}
+            onChangeText={setNotes}
+            placeholder="Add a note"
+            multiline
+            style={{ minHeight: 80, textAlignVertical: "top" }}
           />
-        </View>
-      </ScrollView>
-    </View>
+        </Section>
+
+        {merchant && !isTransfer ? (
+          <Section>
+            <Row
+              title={`Everything from ${merchant.name}`}
+              chevron
+              titleStyle={{ color: colors.accent }}
+              onPress={() => {
+                router.back();
+                showTransactions({ merchant: merchant.id });
+              }}
+            />
+          </Section>
+        ) : null}
+        {save.isPending || change.isPending ? (
+          <Note style={{ textAlign: "center" }}>Saving…</Note>
+        ) : null}
+      </Screen>
+    </>
+  );
+}
+
+/** Whether a payment comes back, which can be said before there's a pattern to detect. */
+function Repeats({ transaction }: { transaction: Transaction }) {
+  const { data: recurring } = useRecurring();
+  const add = useAddRecurring();
+  const decide = useDecideRecurring();
+  const item = recurring?.find((candidate) =>
+    candidate.history.some((payment) => payment.transaction_id === transaction.id),
+  );
+  const cadence = add.isPending ? add.variables.cadence : item?.cadence;
+  return (
+    <Row
+      testID="choose-repeats"
+      title="Repeats"
+      value={cadence ? CADENCE_LABEL[cadence] : "No"}
+      chevron
+      onPress={() =>
+        pick<Recurring["cadence"] | null>({
+          title: "Repeats",
+          value: cadence ?? null,
+          options: [
+            { value: null, label: "No" },
+            ...(Object.keys(CADENCE_LABEL) as Recurring["cadence"][]).map((value) => ({
+              value,
+              label: CADENCE_LABEL[value],
+            })),
+          ],
+          onSelect: (value) => {
+            if (value) add.mutate({ transaction_id: transaction.id, cadence: value });
+            else if (item) decide.mutate({ keys: [item.key], status: "dismissed" });
+          },
+        })
+      }
+    />
   );
 }

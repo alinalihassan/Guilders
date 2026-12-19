@@ -207,15 +207,8 @@ export function createAuth(db?: Database) {
     trustedOrigins: [
       new URL(process.env.DASHBOARD_URL).origin,
       new URL(baseUrl).origin,
-      // "guilders-mobile://",
-      // ...(process.env.NODE_ENV === "development"
-      //   ? [
-      //       // Expo
-      //       "exp://",
-      //       "exp://**",
-      //       "exp://192.168.*.*:*/**",
-      //     ]
-      //   : []),
+      // The mobile app (`apps/mobile`, scheme in its app.json).
+      "guilders://",
     ],
   });
 }

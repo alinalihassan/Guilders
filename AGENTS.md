@@ -44,7 +44,7 @@ guilders/
 | AI            | Vercel AI SDK via Workers AI binding (`env.AI`) and AI Gateway id `guilders-ai-gateway`                    |
 | MCP           | `@modelcontextprotocol/server` — OAuth-authenticated (2026-07-28)                                          |
 | Dashboard     | TanStack Start + Vite, React 19, Tailwind CSS, shadcn/ui, hand-written SVG charts, Zustand, TanStack Query |
-| Mobile        | Expo 55, React Native 0.83, Expo Router                                                                    |
+| Mobile        | Expo 58, React Native 0.88, Expo Router (native tabs), TanStack Query, Hono RPC                            |
 | Docs          | Fumadocs 17 (Next.js), OpenAPI integration                                                                 |
 | Email         | Cloudflare Email Sending + React Email                                                                     |
 | Payments      | Stripe (via Better Auth Stripe plugin)                                                                     |
@@ -238,7 +238,6 @@ Chat is paused (see Overview), so the endpoint answers 403 and the dashboard has
 
 - **Chat endpoint** (`apps/api/src/routes/chat/`): streams responses via Vercel AI SDK through the Workers `AI` binding (`gateway: { id: "guilders-ai-gateway" }`). No AI Gateway token.
 - **Financial context** (`apps/api/src/routes/chat/utils.ts`): injects accounts, transactions, and categories into the system prompt.
-- **Mobile chat** (`apps/mobile/src/app/(app)/chat/`): streaming chat with markdown rendering.
 
 ## Transaction enrichment
 
@@ -256,6 +255,18 @@ Chat is paused (see Overview), so the endpoint answers 403 and the dashboard has
 - The model never sees or overwrites what a rule filed. What a rule lets go of has no `category_source` again, so the model is asked.
 - Budgets are `monthly_budget` on a category, so they are the same every month. `lib/budgets.ts` works out how a month stands: a budget covers its subcategories and one inside another counts once, recurring payments that are still to come are `upcoming`, and `usual` is the median of the six full months before.
 - Totals come from `lib/transaction-query.ts`. Transfers are never income or spending, and refunds lower spending. Don't add up amounts in the client.
+
+## Mobile app
+
+`apps/mobile` is the iOS and Android app: Home, Accounts, Transactions and Insights tabs, with Settings as a sheet. It reads and writes through the same API as the dashboard. Importing statements, rules, connecting a bank and MCP stay on the web.
+
+- `src/lib/queries/` and helpers such as `date-range.ts`, `budgets.ts` and `recurring.ts` are copies of the dashboard's. Change both when one changes.
+- Hermes has no `toSorted`, `findLast`, `Map.groupBy` or `Intl.RelativeTimeFormat`; `src/lib/polyfills.ts` adds the first three and is imported first.
+- Every amount goes through `components/money.tsx`, so "hide amounts" hides them all.
+- Native controls (`@expo/ui`) are told the app's light or dark scheme, or they follow the system's and become unreadable.
+- Sign-in is Better Auth's Expo plugin: the cookie is kept in SecureStore, and `guilders://` is in `trustedOrigins`.
+- `.env` holds `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_DASHBOARD_URL`. Restart Metro with `--clear` after changing it.
+- Run it with `bun run ios` or `bun run android` in `apps/mobile` (a development build, not Expo Go), with the API on `:3000`. Android needs `adb reverse tcp:3000 tcp:3000`.
 
 ## Market prices
 
