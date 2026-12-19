@@ -16,6 +16,9 @@ export const createTransactionSchema = insertTransactionSchema
     updated_at: true,
     locked_attributes: true,
     category_source: true,
+    rule_id: true,
+    merchant_by_rule: true,
+    merchant_before_rule: true,
     reviewed_at: true,
     image: true,
   })
@@ -45,6 +48,9 @@ export type TransactionInsert = Omit<
   | "updated_at"
   | "locked_attributes"
   | "category_source"
+  | "rule_id"
+  | "merchant_by_rule"
+  | "merchant_before_rule"
   | "reviewed_at"
   | "image"
 > & {

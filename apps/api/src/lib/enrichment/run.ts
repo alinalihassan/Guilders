@@ -1,9 +1,10 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 
 import { account } from "../../db/schema/accounts";
 import { user } from "../../db/schema/auth";
 import { category } from "../../db/schema/categories";
 import { merchant } from "../../db/schema/merchants";
+import { transactionTag } from "../../db/schema/tags";
 import {
   type CategorySource,
   transaction,
@@ -15,6 +16,7 @@ import { websiteToLogoUrl } from "../enrich-transaction";
 import { brandCategory, brandSite } from "./brands";
 import { classifyKind, findTransferPairs, INVESTMENT_INCOME, SALARY } from "./classify";
 import { categoryFromKeywords, findKnownMerchant } from "./known-merchants";
+import { applyRules, loadRules } from "./match-rules";
 import { isCopiedText, merchantNameFrom, merchantText } from "./merchant-name";
 import { parseDescription } from "./parse-description";
 
@@ -35,18 +37,24 @@ type Patch = {
   kind: TransactionKind;
   category_id: number | null;
   category_source: CategorySource | null;
+  rule_id: number | null;
   merchant_id: number | null;
+  merchant_by_rule: boolean;
+  merchant_before_rule: number | null;
 };
 
 /**
- * Sorts out what each transaction really is, using only the user's own data and the built-in
- * merchant list. Anything the user has reviewed is left exactly as they set it.
+ * Sorts out what each transaction really is, using only the user's own data, their rules and the
+ * built-in merchant list. Anything the user has reviewed is left exactly as they set it.
+ *
+ * A rule is asked again on every run, so its category, name and tags follow the rule when it
+ * changes, and go back to what they were when the rule is gone.
  */
 export async function enrichUserTransactions(
   db: Database,
   userId: string,
 ): Promise<EnrichmentResult> {
-  const [rows, categories, merchants, owner, links] = await Promise.all([
+  const [rows, categories, merchants, owner, links, rules] = await Promise.all([
     db
       .select({
         id: transaction.id,
@@ -58,7 +66,10 @@ export async function enrichUserTransactions(
         kind: transaction.kind,
         categoryId: transaction.category_id,
         categorySource: transaction.category_source,
+        ruleId: transaction.rule_id,
         merchantId: transaction.merchant_id,
+        merchantByRule: transaction.merchant_by_rule,
+        merchantBeforeRule: transaction.merchant_before_rule,
         reviewedAt: transaction.reviewed_at,
       })
       .from(transaction)
@@ -81,6 +92,7 @@ export async function enrichUserTransactions(
       .innerJoin(transaction, eq(transfer.outflow_id, transaction.id))
       .innerJoin(account, eq(transaction.account_id, account.id))
       .where(eq(account.user_id, userId)),
+    loadRules(db, userId, { enabledOnly: true }),
   ]);
 
   const result: EnrichmentResult = { updated: 0, transfers: 0, refunds: 0, recategorized: 0 };
@@ -107,6 +119,8 @@ export async function enrichUserTransactions(
     else if (row.kind !== "refund") seen.in += 1;
     direction.set(row.merchantId, seen);
     if (row.categoryId == null || !isExpenseCategory(row.categoryId)) continue;
+    // What a rule chose says nothing about the shop: without the rule it has to be found again.
+    if (row.categorySource === "rule" && !row.reviewedAt) continue;
     if (row.reviewedAt) count(reviewed, row.merchantId, row.categoryId);
     if (Number(row.amount) < 0 && !isOther(row.categoryId)) {
       count(spending, row.merchantId, row.categoryId);
@@ -128,8 +142,12 @@ export async function enrichUserTransactions(
     .map((item) => ({ id: item.id, match: wholeWord(item.name) }));
 
   /** Whether what is filled in as the shop isn't one, so it has to be found again. */
+  /** The merchant it has without its rule, which is what the rules get to see. */
+  const ownMerchant = (row: (typeof rows)[number]) =>
+    row.merchantByRule ? row.merchantBeforeRule : row.merchantId;
   const hasPlaceholder = (row: (typeof rows)[number]) => {
-    const name = row.merchantId != null ? merchantById.get(row.merchantId) : undefined;
+    const id = ownMerchant(row);
+    const name = id != null ? merchantById.get(id) : undefined;
     return (
       name != null &&
       (PLACEHOLDER_MERCHANTS.has(name.toLowerCase()) ||
@@ -140,7 +158,7 @@ export async function enrichUserTransactions(
 
   const nameCounts = new Map<string, number>();
   for (const row of rows) {
-    if (row.merchantId != null && !hasPlaceholder(row)) continue;
+    if (ownMerchant(row) != null && !hasPlaceholder(row)) continue;
     const amount = Number(row.amount);
     const text = merchantText(parseDescription(row.description, amount), amount);
     const name = text && merchantNameFrom(text)?.toLowerCase();
@@ -149,20 +167,25 @@ export async function enrichUserTransactions(
 
   const newMerchants = new Map<string, { name: string; domain: string | null }>();
   const planned: { row: (typeof rows)[number]; patch: Patch; newMerchant: string | null }[] = [];
+  const transferCategory = categoryIdByName.get("Transfers");
+  const wantedTags: { transaction_id: number; tag_id: number }[] = [];
 
   for (const row of rows) {
     if (row.reviewedAt) continue;
     const amount = Number(row.amount);
-    const merchantName = row.merchantId != null ? (merchantById.get(row.merchantId) ?? null) : null;
+    const own = ownMerchant(row);
+    const merchantName = own != null ? (merchantById.get(own) ?? null) : null;
     const isPlaceholder = hasPlaceholder(row);
-    const seen = row.merchantId != null ? direction.get(row.merchantId) : undefined;
+    const seen = own != null ? direction.get(own) : undefined;
+    // What it had before any rule. The rules are asked again further down.
+    const wasRuled = row.categorySource === "rule";
+    const had = wasRuled ? null : row.categoryId;
 
     const classified = classifyKind({
       description: row.description,
       amount,
       merchantName,
-      categoryName:
-        row.categoryId != null ? (categoryById.get(row.categoryId)?.name ?? null) : null,
+      categoryName: had != null ? (categoryById.get(had)?.name ?? null) : null,
       ownerName: owner[0]?.name ?? null,
       merchantIsUsuallyExpense:
         !isPlaceholder && seen != null && seen.out >= 2 && seen.out > seen.in * 2,
@@ -171,8 +194,9 @@ export async function enrichUserTransactions(
     let { kind } = classified;
     const { parsed } = classified;
 
-    let merchantId = row.merchantId;
+    let merchantId = own;
     let newMerchant: string | null = null;
+    let isGuessedRefund = false;
     const known = findKnownMerchant(parsed.text);
     const mentioned = () => namedMerchants.find((item) => item.match.test(parsed.text))?.id ?? null;
 
@@ -182,16 +206,17 @@ export async function enrichUserTransactions(
       amount > 0 &&
       !isInvestmentIncome &&
       // Once it is one it stays one, also when it has the category of the shop by then.
-      (isOther(row.categoryId) || (row.kind === "refund" && isExpenseCategory(row.categoryId))) &&
+      (isOther(had) || (row.kind === "refund" && isExpenseCategory(had))) &&
       (known || mentioned())
     ) {
       kind = "refund";
+      isGuessedRefund = true;
     }
 
     if (parsed.via || isPlaceholder || (kind === "refund" && known)) {
       merchantId = known
         ? (merchantIdByName.get(known.name.toLowerCase()) ?? null)
-        : (mentioned() ?? (isPlaceholder || parsed.via !== "refund" ? null : row.merchantId));
+        : (mentioned() ?? (isPlaceholder || parsed.via !== "refund" ? null : own));
       if (known && merchantId == null) {
         newMerchant = known.name;
         newMerchants.set(known.name.toLowerCase(), known);
@@ -224,10 +249,37 @@ export async function enrichUserTransactions(
       }
     }
 
-    let categoryId = row.categoryId;
-    let source = row.categorySource;
+    const ruled = applyRules(
+      rules,
+      {
+        accountId: row.accountId,
+        amount,
+        description: row.description,
+        merchantName:
+          newMerchant ?? (merchantId != null ? merchantById.get(merchantId) : null) ?? null,
+      },
+      (id) => categoryById.has(id),
+    );
+    const ownName = newMerchant ?? (merchantId != null ? merchantById.get(merchantId) : null);
+    const isRenamed =
+      ruled.merchantName != null && ruled.merchantName.toLowerCase() !== ownName?.toLowerCase();
+    if (isRenamed) {
+      merchantId = merchantIdByName.get(ruled.merchantName!.toLowerCase()) ?? null;
+      newMerchant = merchantId == null ? ruled.merchantName : null;
+    }
+    for (const tag_id of ruled.tagIds) wantedTags.push({ transaction_id: row.id, tag_id });
+    // Filing it under Transfers is how a rule says the money stayed the user's own.
+    if (ruled.categoryId != null && ruled.categoryId === transferCategory) kind = "transfer";
+    // Nor is it money back when a rule calls it income.
+    else if (isGuessedRefund && ruled.categoryId != null && !isExpenseCategory(ruled.categoryId)) {
+      kind = "standard";
+    }
+
+    let categoryId = ruled.categoryId ?? had;
+    let source: CategorySource | null =
+      ruled.categoryId != null ? "rule" : wasRuled ? null : row.categorySource;
     // What a rule chose stays, also for a transfer.
-    const isRuled = source === "rule" && categoryId != null;
+    const isRuled = ruled.categoryId != null;
     const useCategory = (id: number | null | undefined, from: CategorySource) => {
       if (isRuled) return true;
       if (id == null || id === categoryId) return id != null;
@@ -276,11 +328,18 @@ export async function enrichUserTransactions(
     planned.push({
       row,
       newMerchant,
-      patch: { kind, category_id: categoryId, category_source: source, merchant_id: merchantId },
+      patch: {
+        kind,
+        category_id: categoryId,
+        category_source: source,
+        rule_id: ruled.ruleId,
+        merchant_id: merchantId,
+        merchant_by_rule: isRenamed,
+        merchant_before_rule: isRenamed ? own : null,
+      },
     });
   }
 
-  const transferCategory = categoryIdByName.get("Transfers");
   const plannedById = new Map(planned.map((item) => [item.row.id, item]));
   const rowById = new Map(rows.map((item) => [item.id, item]));
   // Someone who said it isn't a transfer is right, also when the amounts match.
@@ -323,6 +382,15 @@ export async function enrichUserTransactions(
     }
   }
 
+  // A name a rule replaced was never used, and isn't made.
+  const needed = new Set(planned.map((item) => item.newMerchant?.toLowerCase()));
+  for (const key of newMerchants.keys()) {
+    if (!needed.has(key)) newMerchants.delete(key);
+  }
+  for (const { newMerchant } of planned) {
+    const key = newMerchant?.toLowerCase();
+    if (key && !newMerchants.has(key)) newMerchants.set(key, { name: newMerchant!, domain: null });
+  }
   if (newMerchants.size) {
     await db
       .insert(merchant)
@@ -346,6 +414,7 @@ export async function enrichUserTransactions(
     }
   }
 
+  const changedIds = new Set<number>();
   const groups = new Map<string, { patch: Patch; ids: number[] }>();
   for (const { row, patch } of planned) {
     if (patch.kind === "transfer") result.transfers += 1;
@@ -354,12 +423,16 @@ export async function enrichUserTransactions(
       patch.kind === row.kind &&
       patch.category_id === row.categoryId &&
       patch.category_source === row.categorySource &&
-      patch.merchant_id === row.merchantId
+      patch.rule_id === row.ruleId &&
+      patch.merchant_id === row.merchantId &&
+      patch.merchant_by_rule === row.merchantByRule &&
+      patch.merchant_before_rule === row.merchantBeforeRule
     ) {
       continue;
     }
     if (patch.category_id !== row.categoryId) result.recategorized += 1;
     result.updated += 1;
+    changedIds.add(row.id);
     const key = Object.values(patch).join("|");
     const group = groups.get(key);
     if (group) group.ids.push(row.id);
@@ -384,6 +457,57 @@ export async function enrichUserTransactions(
         .set({ ...patch, updated_at: now })
         .where(inArray(transaction.id, ids.slice(i, i + UPDATE_CHUNK)));
     }
+  }
+
+  // Tags follow the rules too: added where one asks for them, taken off where none does any more.
+  const wantedTagIds = [...new Set(wantedTags.map((item) => item.tag_id))];
+  const tagged = await db
+    .select({
+      transaction_id: transactionTag.transaction_id,
+      tag_id: transactionTag.tag_id,
+      by_rule: transactionTag.by_rule,
+    })
+    .from(transactionTag)
+    .innerJoin(transaction, eq(transactionTag.transaction_id, transaction.id))
+    .innerJoin(account, eq(transaction.account_id, account.id))
+    .where(
+      and(
+        eq(account.user_id, userId),
+        or(
+          eq(transactionTag.by_rule, true),
+          wantedTagIds.length ? inArray(transactionTag.tag_id, wantedTagIds) : undefined,
+        ),
+      ),
+    );
+  const pair = (item: { transaction_id: number; tag_id: number }) =>
+    `${item.transaction_id}:${item.tag_id}`;
+  const hasTag = new Set(tagged.map(pair));
+  const wantsTag = new Set(wantedTags.map(pair));
+  const missing = wantedTags.filter((item) => !hasTag.has(pair(item)));
+  const stale = tagged.filter(
+    (item) => item.by_rule && plannedById.has(item.transaction_id) && !wantsTag.has(pair(item)),
+  );
+  for (let i = 0; i < missing.length; i += UPDATE_CHUNK) {
+    await db
+      .insert(transactionTag)
+      .values(missing.slice(i, i + UPDATE_CHUNK).map((item) => ({ ...item, by_rule: true })))
+      .onConflictDoNothing();
+  }
+  for (const [tagId, items] of Map.groupBy(stale, (item) => item.tag_id)) {
+    await db.delete(transactionTag).where(
+      and(
+        eq(transactionTag.tag_id, tagId),
+        eq(transactionTag.by_rule, true),
+        inArray(
+          transactionTag.transaction_id,
+          items.map((item) => item.transaction_id),
+        ),
+      ),
+    );
+  }
+  for (const { transaction_id } of [...missing, ...stale]) {
+    if (!changedIds.has(transaction_id)) result.updated += 1;
+    changedIds.add(transaction_id);
   }
 
   await addLogos(

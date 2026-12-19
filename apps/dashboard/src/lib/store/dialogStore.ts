@@ -1,4 +1,6 @@
-import type { Account, Transaction } from "@guilders/api/types";
+import type { Account, Rule, Transaction } from "@guilders/api/types";
+
+import type { RuleDraft } from "@/lib/rules";
 
 import type { StateSlice } from ".";
 
@@ -45,6 +47,13 @@ export type DialogState =
       type: "recurring";
       /** Which recurring payment, by its key. */
       id: string;
+    }
+  | {
+      type: "rule";
+      /** The rule to change. Without one a new rule is made. */
+      rule?: Rule;
+      /** What a new rule starts with. */
+      draft?: RuleDraft;
     }
   | {
       type: "confirmation";

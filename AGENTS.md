@@ -86,7 +86,7 @@ Schema files live in `apps/api/src/db/schema/`:
 | `transactions.ts` | transaction (incl. `notes`, `kind`, `category_source`, `reviewed_at`)                                                          |
 | `categories.ts`   | category                                                                                                                       |
 | `tags.ts`         | tag, transaction_tag                                                                                                           |
-| `rules.ts`        | rule, rule_account, rule_tag                                                                                                   |
+| `rules.ts`        | rule, rule_account (rule_tag is in `tags.ts`)                                                                                  |
 | `recurring.ts`    | recurring_decision (user kept or dismissed a detected recurring payment)                                                       |
 | `providers.ts`    | provider, institution, provider_connection, institution_connection                                                             |
 | `currencies.ts`   | currency, rate                                                                                                                 |
@@ -135,42 +135,44 @@ All routes live under `/api` (see `apps/api/src/routes/`).
 
 ### Financial Data
 
-| Method   | Path                           | Purpose                                 |
-| -------- | ------------------------------ | --------------------------------------- |
-| `GET`    | `/api/account`                 | List all user accounts                  |
-| `POST`   | `/api/account`                 | Create manual account                   |
-| `GET`    | `/api/account/:id`             | Get account by ID                       |
-| `PUT`    | `/api/account/:id`             | Update account                          |
-| `DELETE` | `/api/account/:id`             | Delete account                          |
-| `GET`    | `/api/transaction`             | List transactions (date desc)           |
-| `POST`   | `/api/transaction`             | Create transaction                      |
-| `GET`    | `/api/transaction/search`      | Filtered page plus totals               |
-| `PATCH`  | `/api/transaction/bulk`        | Edit several transactions               |
-| `POST`   | `/api/transaction/import`      | Import statement rows, skip duplicates  |
-| `POST`   | `/api/transaction/enrich`      | Re-run enrichment                       |
-| `GET`    | `/api/insights/cash-flow`      | Income and spending for a period        |
-| `GET`    | `/api/insights/spending-pace`  | Spending by day against last month      |
-| `GET`    | `/api/insights/months`         | Last 12 months of matching transactions |
-| `GET`    | `/api/insights/budgets`        | Monthly budgets and what was spent      |
-| `GET`    | `/api/insights/recurring`      | Detected bills, subscriptions, income   |
-| `PUT`    | `/api/insights/recurring`      | Confirm or dismiss one or more of them  |
-| `GET`    | `/api/insights/review-count`   | Transactions needing a category         |
-| `GET`    | `/api/account/:id/transaction` | Transactions for one account            |
-| `GET`    | `/api/account/:id/performance` | What a holding or portfolio earned      |
-| `*`      | `/api/account/:id/trade`       | Trades of a holding                     |
-| `*`      | `/api/account/:id/valuation`   | What a home or car was worth            |
-| `GET`    | `/api/category`                | List categories                         |
-| `POST`   | `/api/category`                | Create category                         |
-| `GET`    | `/api/tag`                     | List tags                               |
-| `POST`   | `/api/tag`                     | Create tag                              |
-| `DELETE` | `/api/tag/:id`                 | Delete tag                              |
-| `GET`    | `/api/rule`                    | List transaction rules                  |
-| `POST`   | `/api/rule`                    | Create rule                             |
-| `PUT`    | `/api/rule/:id`                | Update rule                             |
-| `DELETE` | `/api/rule/:id`                | Delete rule                             |
-| `POST`   | `/api/rule/preview`            | Preview rule matches                    |
-| `POST`   | `/api/rule/:id/apply`          | Apply rule to existing txns             |
-| `GET`    | `/api/geo`                     | Detect country from CF edge             |
+| Method   | Path                           | Purpose                                  |
+| -------- | ------------------------------ | ---------------------------------------- |
+| `GET`    | `/api/account`                 | List all user accounts                   |
+| `POST`   | `/api/account`                 | Create manual account                    |
+| `GET`    | `/api/account/:id`             | Get account by ID                        |
+| `PUT`    | `/api/account/:id`             | Update account                           |
+| `DELETE` | `/api/account/:id`             | Delete account                           |
+| `GET`    | `/api/transaction`             | List transactions (date desc)            |
+| `POST`   | `/api/transaction`             | Create transaction                       |
+| `GET`    | `/api/transaction/search`      | Filtered page plus totals                |
+| `PATCH`  | `/api/transaction/bulk`        | Edit several transactions                |
+| `POST`   | `/api/transaction/import`      | Import statement rows, skip duplicates   |
+| `POST`   | `/api/transaction/enrich`      | Re-run enrichment                        |
+| `GET`    | `/api/insights/cash-flow`      | Income and spending for a period         |
+| `GET`    | `/api/insights/spending-pace`  | Spending by day against last month       |
+| `GET`    | `/api/insights/months`         | Last 12 months of matching transactions  |
+| `GET`    | `/api/insights/budgets`        | Monthly budgets and what was spent       |
+| `GET`    | `/api/insights/recurring`      | Detected bills, subscriptions, income    |
+| `PUT`    | `/api/insights/recurring`      | Confirm or dismiss one or more of them   |
+| `GET`    | `/api/insights/review-count`   | Transactions needing a category          |
+| `GET`    | `/api/account/:id/transaction` | Transactions for one account             |
+| `GET`    | `/api/account/:id/performance` | What a holding or portfolio earned       |
+| `*`      | `/api/account/:id/trade`       | Trades of a holding                      |
+| `*`      | `/api/account/:id/valuation`   | What a home or car was worth             |
+| `GET`    | `/api/category`                | List categories                          |
+| `POST`   | `/api/category`                | Create category                          |
+| `GET`    | `/api/tag`                     | List tags                                |
+| `POST`   | `/api/tag`                     | Create tag                               |
+| `DELETE` | `/api/tag/:id`                 | Delete tag                               |
+| `GET`    | `/api/rule`                    | Rules in order, with what each filed     |
+| `GET`    | `/api/rule/overview`           | What decides categories, and suggestions |
+| `POST`   | `/api/rule`                    | Create rule                              |
+| `PUT`    | `/api/rule/:id`                | Update rule, or switch it off            |
+| `PUT`    | `/api/rule/order`              | Reorder rules                            |
+| `DELETE` | `/api/rule/:id`                | Delete rule                              |
+| `POST`   | `/api/rule/preview`            | What a rule would change                 |
+| `POST`   | `/api/rule/apply`              | Ask the rules again                      |
+| `GET`    | `/api/geo`                     | Detect country from CF edge              |
 
 ### Connections & Providers
 
@@ -242,6 +244,8 @@ Chat is paused (see Overview), so the endpoint answers 403 and the dashboard has
 - `brands.json` (categories) and `brand-sites.json` (websites, for logos) are generated by `scripts/categories/build.ts` from the name-suggestion-index and Wikidata (`fetch-sites.ts`). Don't edit them by hand, and keep their licence file next to them. Add companies that are missing to `online-brands.ts` and `online-sites.ts`.
 - `ask-model.ts` is the only step that leaves the database. A queue job asks Cloudflare's Clef 2 (`AI` binding) about shops nothing else knew. Send it names only: never amounts, descriptions or people (`personal-name.ts`). Below 50% sure it fills in nothing, and every name is asked once. `AI_CATEGORIES=off` switches it off.
 - Never change a reviewed transaction. Running it twice must change nothing the second time (tested).
+- Rules are a step of `run.ts`, not something applied once. `match-rules.ts` decides what fits and `lib/rules.ts` is the one place that saves, previews and reorders them, for the API and MCP alike. Every run asks every rule again, so a rule's category (`rule_id`), name (`merchant_by_rule`, `merchant_before_rule`) and tags (`transaction_tag.by_rule`) follow the rule when it changes and go back when it is deleted (tested). Rules see the merchant a payment has by itself, never a name a rule gave it. A category of `Transfers` from a rule makes it a transfer.
+- The model never sees or overwrites what a rule filed. What a rule lets go of has no `category_source` again, so the model is asked.
 - Totals come from `lib/transaction-query.ts`. Transfers are never income or spending, and refunds lower spending. Don't add up amounts in the client.
 
 ## Market prices
@@ -257,7 +261,7 @@ An account with a `ticker` and `units` is worth `units × price`. `lib/holdings.
 
 Endpoint: `/mcp` (OAuth-authenticated via Better Auth as OAuth provider).
 
-**Tools:** `get_accounts`, `get_transactions`, `search_transactions`, `get_cash_flow`, `get_recurring`, `get_categories`, `get_tags`, `get_rules`, `get_merchants`, `get_documents`, `get_document_file`, `get_balance_history`, `get_exchange_rates`, `get_institutions`, `search_symbols`, `get_performance`, `create_trade`, `delete_trade`, plus create/update/delete for accounts, transactions, categories, merchants, tags, and rules (`apply_rule`, `preview_rule`).
+**Tools:** `get_accounts`, `get_transactions`, `search_transactions`, `get_cash_flow`, `get_recurring`, `get_categories`, `get_tags`, `get_rules`, `get_merchants`, `get_documents`, `get_document_file`, `get_balance_history`, `get_exchange_rates`, `get_institutions`, `search_symbols`, `get_performance`, `create_trade`, `delete_trade`, plus create/update/delete for accounts, transactions, categories, merchants, tags, and rules (`apply_rule`, `preview_rule`; a rule is saved with one call and applies at once).
 
 Implementation: `apps/api/src/mcp/`
 

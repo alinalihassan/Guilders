@@ -2,7 +2,6 @@ import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 
 import { type InsertTransaction, transaction } from "../db/schema/transactions";
 import type { ProviderTransaction } from "../providers/types";
-import { applyRulesToTransactions } from "./apply-rules";
 import type { Database } from "./db";
 import { enrichSyncedAccountTransactions, toInsertTransaction } from "./enrich-transaction";
 import { queueCategories } from "./enrichment/ask-model";
@@ -104,11 +103,7 @@ export async function persistProviderTransactions(
   );
 
   // Rules and the rest look at the text, so a new text gets another look.
-  const changed = [...added, ...reworded];
-  if (changed.length) {
-    await applyRulesToTransactions(db, userId, changed);
-    await enrichUserTransactions(db, userId);
-  }
+  if (added.length || reworded.length) await enrichUserTransactions(db, userId);
   // Also when nothing is new: the model may have been unavailable until now.
   await queueCategories(userId);
 

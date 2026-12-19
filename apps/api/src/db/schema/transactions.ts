@@ -1,4 +1,5 @@
 import {
+  boolean,
   index,
   integer,
   jsonb,
@@ -17,6 +18,7 @@ import { account } from "./accounts";
 import { category } from "./categories";
 import { currency } from "./currencies";
 import { merchant } from "./merchants";
+import { rule } from "./rules";
 
 /**
  * - `standard`: spending when the amount is negative, income when it is positive
@@ -45,10 +47,21 @@ export const transaction = pgTable(
       onUpdate: "cascade",
     }),
     category_source: varchar("category_source", { length: 20 }).$type<CategorySource>(),
+    /** The rule that chose the category, while `category_source` is `rule`. */
+    rule_id: integer("rule_id").references(() => rule.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
     kind: varchar("kind", { length: 20 }).$type<TransactionKind>().notNull().default("standard"),
     /** Set once the user has checked or corrected this transaction. */
     reviewed_at: timestamp("reviewed_at"),
     merchant_id: integer("merchant_id").references(() => merchant.id, {
+      onDelete: "set null",
+      onUpdate: "cascade",
+    }),
+    /** Whether a rule gave it this merchant. `merchant_before_rule` is the one it had. */
+    merchant_by_rule: boolean("merchant_by_rule").notNull().default(false),
+    merchant_before_rule: integer("merchant_before_rule").references(() => merchant.id, {
       onDelete: "set null",
       onUpdate: "cascade",
     }),
@@ -78,6 +91,7 @@ export const transaction = pgTable(
     uniqueIndex("transaction_provider_unique").on(table.account_id, table.provider_transaction_id),
     index("transaction_category_idx").on(table.category_id),
     index("transaction_merchant_idx").on(table.merchant_id),
+    index("transaction_rule_idx").on(table.rule_id),
     index("transaction_currency_idx").on(table.currency),
     index("transaction_timestamp_idx").on(table.timestamp),
   ],

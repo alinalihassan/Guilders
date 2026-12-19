@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, type SQL, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -11,7 +11,6 @@ import {
   transaction,
   TRANSACTION_KINDS,
 } from "../../db/schema/transactions";
-import { applyRulesToTransactions } from "../../lib/apply-rules";
 import { changeBalance } from "../../lib/balances";
 import { parseUtcDate } from "../../lib/calendar-dates";
 import type { Database } from "../../lib/db";
@@ -76,7 +75,10 @@ const snapshotSchema = z.object({
   id: z.number().int(),
   category_id: z.number().int().nullable(),
   category_source: z.enum(CATEGORY_SOURCES).nullable(),
+  rule_id: z.number().int().nullable().optional(),
   merchant_id: z.number().int().nullable(),
+  merchant_by_rule: z.boolean().optional(),
+  merchant_before_rule: z.number().int().nullable().optional(),
   kind: z.enum(TRANSACTION_KINDS),
   reviewed_at: z.coerce.date().nullable(),
 });
@@ -188,9 +190,11 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
         .update(transaction)
         .set({
           ...(body.category_id !== undefined
-            ? { category_id: body.category_id, category_source: "user" as const }
+            ? { category_id: body.category_id, category_source: "user" as const, rule_id: null }
             : {}),
-          ...(body.merchant_id !== undefined ? { merchant_id: body.merchant_id } : {}),
+          ...(body.merchant_id !== undefined
+            ? { merchant_id: body.merchant_id, merchant_by_rule: false, merchant_before_rule: null }
+            : {}),
           ...(body.kind ? { kind: body.kind } : {}),
           reviewed_at: now,
           updated_at: now,
@@ -218,6 +222,8 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
             eq(transaction.merchant_id, item.merchantId),
             eq(transaction.kind, item.kind),
             isNull(transaction.reviewed_at),
+            // A rule would take them straight back.
+            or(isNull(transaction.category_source), ne(transaction.category_source, "rule")),
             item.isSpending ? sql`${transaction.amount} < 0` : sql`${transaction.amount} > 0`,
             inArray(
               transaction.account_id,
@@ -257,10 +263,12 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
           previous.map((item) => item.id),
         ),
       );
-      const [categories, merchants] = await Promise.all([
+      const [categories, merchants, rules] = await Promise.all([
         db.query.category.findMany({ where: { user_id: user.id }, columns: { id: true } }),
         db.query.merchant.findMany({ where: { user_id: user.id }, columns: { id: true } }),
+        db.query.rule.findMany({ where: { user_id: user.id }, columns: { id: true } }),
       ]);
+      const ruleIds = new Set(rules.map((item) => item.id));
       const categoryIds = new Set(categories.map((item) => item.id));
       const merchantIds = new Set(merchants.map((item) => item.id));
 
@@ -270,9 +278,15 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
         if (!owned.has(item.id)) continue;
         if (item.category_id != null && !categoryIds.has(item.category_id)) continue;
         if (item.merchant_id != null && !merchantIds.has(item.merchant_id)) continue;
-        const { id: _id, ...values } = item;
-        const key = JSON.stringify(values);
-        groups.set(key, [...(groups.get(key) ?? []), item]);
+        // The rule may be gone by now.
+        const rule_id = item.rule_id != null && ruleIds.has(item.rule_id) ? item.rule_id : null;
+        const merchant_before_rule =
+          item.merchant_before_rule != null && merchantIds.has(item.merchant_before_rule)
+            ? item.merchant_before_rule
+            : null;
+        const kept = { ...item, rule_id, merchant_before_rule };
+        const key = JSON.stringify({ ...kept, id: 0 });
+        groups.set(key, [...(groups.get(key) ?? []), kept]);
       }
       let restored = 0;
       await db.transaction(async (tx) => {
@@ -399,7 +413,6 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
       });
 
       if (ids.length) {
-        await applyRulesToTransactions(db, user.id, ids);
         await enrichUserTransactions(db, user.id);
         await queueCategories(user.id);
       }
@@ -449,7 +462,10 @@ function snapshot(db: Database, where: SQL | undefined) {
       id: transaction.id,
       category_id: transaction.category_id,
       category_source: transaction.category_source,
+      rule_id: transaction.rule_id,
       merchant_id: transaction.merchant_id,
+      merchant_by_rule: transaction.merchant_by_rule,
+      merchant_before_rule: transaction.merchant_before_rule,
       kind: transaction.kind,
       reviewed_at: transaction.reviewed_at,
     })

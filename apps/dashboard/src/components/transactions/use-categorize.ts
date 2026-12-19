@@ -7,6 +7,8 @@ import {
   useBulkUpdateTransactions,
   useRestoreTransactions,
 } from "@/lib/queries/useTransactions";
+import { draftFromTransaction } from "@/lib/rules";
+import { useStore } from "@/lib/store";
 import { toastWithUndo } from "@/lib/undo";
 
 /** Change transactions, say what happened and offer to undo it. */
@@ -31,12 +33,21 @@ export function useChangeTransactions() {
   return { change, isPending };
 }
 
-/** Set one transaction's category, then offer the same for the rest from that merchant. */
+/**
+ * Set one transaction's category, then offer the same for the rest: from that merchant when
+ * Guilders learns it by itself, and with a rule when it doesn't.
+ */
 export function useCategorize() {
   const { change } = useChangeTransactions();
+  const openDialog = useStore((state) => state.openDialog);
 
   return (
-    transaction: { id: number; merchant?: { name: string } | null },
+    transaction: {
+      id: number;
+      amount: string | number;
+      description: string;
+      merchant?: { name: string } | null;
+    },
     category: Pick<Category, "id" | "name"> | null,
   ) => {
     const target = { ids: [transaction.id] };
@@ -45,19 +56,36 @@ export function useCategorize() {
       return;
     }
     const { merchant } = transaction;
+    // Only spending at a shop is remembered. Income and payments without one need a rule.
+    if (!merchant || Number(transaction.amount) > 0) {
+      change(target, { category_id: category.id }, () => `Filed under ${category.name}`, {
+        description: "A rule can do this for every payment like it.",
+        action: {
+          label: "Make a rule",
+          onClick: () =>
+            openDialog({
+              type: "rule",
+              draft: draftFromTransaction({
+                ...transaction,
+                merchantName: merchant?.name,
+                categoryId: category.id,
+              }),
+            }),
+        },
+      });
+      return;
+    }
     change(target, { category_id: category.id }, () => `Filed under ${category.name}`, {
-      description: merchant ? `New payments at ${merchant.name} will go here too.` : undefined,
-      action: merchant
-        ? {
-            label: "Apply to past ones",
-            onClick: () =>
-              change(target, { category_id: category.id, apply_to_similar: true }, ({ similar }) =>
-                similar === 0
-                  ? "No other transactions to change"
-                  : `${similar} more from ${merchant.name} moved to ${category.name}`,
-              ),
-          }
-        : undefined,
+      description: `New payments at ${merchant.name} will go here too.`,
+      action: {
+        label: "Apply to past ones",
+        onClick: () =>
+          change(target, { category_id: category.id, apply_to_similar: true }, ({ similar }) =>
+            similar === 0
+              ? "No other transactions to change"
+              : `${similar} more from ${merchant.name} moved to ${category.name}`,
+          ),
+      },
     });
   };
 }

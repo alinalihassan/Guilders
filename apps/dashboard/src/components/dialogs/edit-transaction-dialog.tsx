@@ -30,11 +30,13 @@ import { useAccounts } from "@/lib/queries/useAccounts";
 import { useCategories } from "@/lib/queries/useCategories";
 import { useFiles } from "@/lib/queries/useFiles";
 import { useMerchants } from "@/lib/queries/useMerchants";
+import { useRules } from "@/lib/queries/useRules";
 import {
   useRemoveTransaction,
   useSaveTransaction,
   useTransaction,
 } from "@/lib/queries/useTransactions";
+import { draftFromTransaction } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 
 const KINDS: Record<TransactionKind, { label: string; means: string }> = {
@@ -214,13 +216,16 @@ function Details({
                 }
                 onChange={(id) =>
                   categorize(
-                    { id: transaction.id, merchant },
+                    { ...transaction, merchant },
                     categories?.find((candidate) => candidate.id === id) ??
                       (id == null ? null : { id, name: "the new category" }),
                   )
                 }
               />
             </InlineField>
+          )}
+          {transaction.kind !== "transfer" && (
+            <CategoryReason transaction={transaction} merchantName={merchant?.name} />
           )}
           <InlineField label="Merchant">
             <MerchantSelector
@@ -377,5 +382,59 @@ function Details({
         )}
       </div>
     </>
+  );
+}
+
+/** Says who decided the category, and offers a rule for payments like this one. */
+function CategoryReason({
+  transaction,
+  merchantName,
+}: {
+  transaction: Transaction;
+  merchantName: string | undefined;
+}) {
+  const { data: rules } = useRules();
+  const { open } = useDialog("rule");
+  const rule =
+    transaction.category_source === "rule"
+      ? rules?.find((item) => item.id === transaction.rule_id)
+      : undefined;
+  const hasCategory = transaction.category_id != null;
+  const reason =
+    transaction.category_source === "rule" && hasCategory
+      ? "One of your rules chose this."
+      : transaction.reviewed_at && hasCategory
+        ? "You chose this."
+        : transaction.category_source === "history" && hasCategory
+          ? `Where you put ${merchantName ?? "this shop"} before.`
+          : transaction.category_source === "ai"
+            ? hasCategory
+              ? "A guess from the name. Pick another if it’s wrong."
+              : "Nothing could tell where this belongs."
+            : hasCategory
+              ? "From the list of known shops."
+              : null;
+
+  return (
+    <p className="text-muted-foreground mb-1.5 pl-[calc(5.5rem+0.5rem)] text-xs text-pretty">
+      {reason}{" "}
+      <button
+        type="button"
+        className="text-foreground cursor-pointer font-medium underline-offset-4 hover:underline"
+        onClick={() =>
+          rule
+            ? open({ rule })
+            : open({
+                draft: draftFromTransaction({
+                  ...transaction,
+                  merchantName,
+                  categoryId: transaction.category_id,
+                }),
+              })
+        }
+      >
+        {rule ? "Change the rule" : "Make a rule"}
+      </button>
+    </p>
   );
 }

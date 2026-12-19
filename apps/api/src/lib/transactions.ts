@@ -5,13 +5,14 @@ import { account } from "../db/schema/accounts";
 import { document } from "../db/schema/documents";
 import { DocumentEntityTypeEnum } from "../db/schema/enums";
 import { transaction, type Transaction, type TransactionKind } from "../db/schema/transactions";
-import { setTransactionTags, validateTagIds } from "./apply-rules";
 import { type BalanceChange, changeBalance } from "./balances";
 import { utcDateKey } from "./calendar-dates";
 import { cleanupEntityDocuments } from "./cleanup-documents";
 import type { Database } from "./db";
 import { filterLockedUpdate, valuesEquivalent } from "./locked-attributes";
+import { fileNewTransaction } from "./rules";
 import { isUniqueViolation, ServiceError } from "./service-error";
+import { setTransactionTags, validateTagIds } from "./tags";
 import { reconsider, unlinkTransfers } from "./transfers";
 import { deliverUserWebhookEvents } from "./user-webhooks";
 
@@ -159,6 +160,9 @@ export async function createTransaction(db: Database, userId: string, fields: Tr
     })
     .catch(duplicateAware);
 
+  if (fields.category_id == null && (fields.kind ?? "standard") === "standard") {
+    await fileNewTransaction(db, userId, id);
+  }
   const full = await getTransaction(db, userId, id);
   announce(db, userId, "transaction.created", full);
   return full;
@@ -262,6 +266,11 @@ export async function updateTransaction(
           documents: next.documents,
           provider_transaction_id: next.provider_transaction_id,
           ...decision(existing, change),
+          // A merchant someone picked is no longer the rule's to take back.
+          ...(next.merchant_id !== existing.merchant_id && {
+            merchant_by_rule: false,
+            merchant_before_rule: null,
+          }),
           updated_at: new Date(),
         })
         .where(eq(transaction.id, id));
@@ -289,7 +298,7 @@ function negated(amount: string): string {
 function decision(
   existing: Transaction,
   change: Partial<TransactionFields>,
-): Pick<Transaction, "category_source" | "reviewed_at"> {
+): Pick<Transaction, "category_source" | "reviewed_at"> & { rule_id?: null } {
   const now = new Date();
   const kind = change.kind ?? existing.kind;
   const kept = { category_source: existing.category_source, reviewed_at: existing.reviewed_at };
@@ -300,9 +309,10 @@ function decision(
     const isDecided = change.category_id != null || kind !== existing.kind;
     return isDecided ? { ...kept, reviewed_at: now } : kept;
   }
-  if (change.category_id != null) return { category_source: "user", reviewed_at: now };
+  if (change.category_id != null)
+    return { category_source: "user", rule_id: null, reviewed_at: now };
   // Without its category it has to be looked at again, unless it doesn't need one.
-  return { category_source: null, reviewed_at: kind === "standard" ? null : now };
+  return { category_source: null, rule_id: null, reviewed_at: kind === "standard" ? null : now };
 }
 
 /**

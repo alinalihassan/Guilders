@@ -5,7 +5,6 @@ import { AccountSubtypeEnum, AccountTypeEnum } from "../../db/schema/enums";
 import { institutionConnection } from "../../db/schema/institution-connections";
 import { trade } from "../../db/schema/trades";
 import { transaction } from "../../db/schema/transactions";
-import { applyRulesToTransactions } from "../../lib/apply-rules";
 import { seedDefaultCategoriesForUser } from "../../lib/categories";
 import { createDb, type Database } from "../../lib/db";
 import { enrichUserTransactions } from "../../lib/enrichment/run";
@@ -252,8 +251,7 @@ async function saveActivity(
   if (!fresh.length) return isComplete;
 
   await seedDefaultCategoriesForUser(db, userId);
-  const added = await insertNewTransactions(db, accountId, fresh);
-  await applyRulesToTransactions(db, userId, added);
+  await insertNewTransactions(db, accountId, fresh);
   await enrichUserTransactions(db, userId);
   return isComplete;
 }

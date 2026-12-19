@@ -38,6 +38,7 @@ The dashboard itself uses a Better Auth session cookie. Some clients also send `
 - `GET /api/market/search?q=` — find a stock, fund or coin by name, ticker or ISIN.
 - `GET /api/market/quote?symbol=&type=` — its price today.
 - `GET /api/insights/recurring` — bills, subscriptions and income that repeat. `PUT` the `keys` with a `status` of `confirmed` or `dismissed` to answer for them, or `detected` to take that back.
+- `POST /api/rule` — make a [rule](/concepts#rules). It applies at once, to past and future transactions. `POST /api/rule/preview` shows what it would change first.
 - `GET /api/account/:id/transaction` — transactions for one account.
 
 ## Example Requests
