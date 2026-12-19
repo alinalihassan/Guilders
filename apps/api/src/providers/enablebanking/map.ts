@@ -1,17 +1,16 @@
 import { AccountSubtypeEnum, AccountTypeEnum } from "../../db/schema/enums";
 import { parseProviderTimestamp } from "../../lib/provider-timestamp";
 import type { ProviderTransaction } from "../types";
-import type { AccountResource, BalanceResource, CashAccountType, Transaction } from "./types";
+import type { AccountResource, BalanceResource, Transaction } from "./types";
 
-export function accountKind(type: CashAccountType) {
-  switch (type) {
-    case "LOAN":
-      return { type: AccountTypeEnum.liability, subtype: AccountSubtypeEnum.loan };
-    case "CARD":
-      return { type: AccountTypeEnum.liability, subtype: AccountSubtypeEnum.creditcard };
-    default:
-      return { type: AccountTypeEnum.asset, subtype: AccountSubtypeEnum.depository };
-  }
+/** bunq calls a current account a card. One with an IBAN and no credit limit holds your own money. */
+export function accountKind(details: AccountResource) {
+  const isCreditCard = !details.account_id?.iban || Number(details.credit_limit?.amount ?? 0) > 0;
+  if (details.cash_account_type === "LOAN")
+    return { type: AccountTypeEnum.liability, subtype: AccountSubtypeEnum.loan };
+  if (details.cash_account_type === "CARD" && isCreditCard)
+    return { type: AccountTypeEnum.liability, subtype: AccountSubtypeEnum.creditcard };
+  return { type: AccountTypeEnum.asset, subtype: AccountSubtypeEnum.depository };
 }
 
 /** `name` is the account holder, so it is never used: every account would be called the same. */

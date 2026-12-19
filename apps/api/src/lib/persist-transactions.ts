@@ -100,6 +100,7 @@ export async function persistProviderTransactions(
       description: t.description,
       amount: t.amount,
     })),
+    new Set(added),
   );
 
   // Rules and the rest look at the text, so a new text gets another look.

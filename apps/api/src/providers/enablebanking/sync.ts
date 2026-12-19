@@ -1,6 +1,7 @@
-import { eq, max } from "drizzle-orm";
+import { and, eq, max } from "drizzle-orm";
 
 import { account } from "../../db/schema/accounts";
+import { accountBalance } from "../../db/schema/balances";
 import { institutionConnection } from "../../db/schema/institution-connections";
 import { transaction } from "../../db/schema/transactions";
 import { createDb, type Database } from "../../lib/db";
@@ -87,7 +88,7 @@ async function syncAccounts(
     ]);
     const balance = pickBalance(balances);
     const name = accountName(details, params.bank.name);
-    const kind = accountKind(details.cash_account_type);
+    const kind = accountKind(details);
     const currency =
       details.currency && details.currency !== "XXX"
         ? details.currency
@@ -107,6 +108,7 @@ async function syncAccounts(
       (alike.length === 1 ? alike[0] : undefined);
 
     const fields = {
+      ...kind,
       provider_account_id: hash,
       name,
       currency,
@@ -118,11 +120,19 @@ async function syncAccounts(
     if (found) {
       await db.update(account).set(fields).where(eq(account.id, found.id));
       found.provider_account_id = hash;
+      // Days written down as a debt are wrong for an account that isn't one. The payments still
+      // tell what it was worth back then.
+      if (found.type !== kind.type) {
+        await db
+          .delete(accountBalance)
+          .where(
+            and(eq(accountBalance.account_id, found.id), eq(accountBalance.source, "recorded")),
+          );
+      }
     } else {
       const [created] = await db
         .insert(account)
         .values({
-          ...kind,
           value: "0",
           ...fields,
           user_id: params.userId,

@@ -6,6 +6,7 @@ import type { InsertTransaction } from "../db/schema/transactions";
 import type { ProviderTransaction } from "../providers/types";
 import { seedDefaultCategoriesForUser } from "./categories";
 import type { Database } from "./db";
+import { parseDescription } from "./enrichment/parse-description";
 import { SYNCED_TRANSACTION_LOCKED_ATTRIBUTES } from "./locked-attributes";
 import { isDateOnlyUtcTimestamp, toUtcNoon } from "./provider-timestamp";
 
@@ -63,7 +64,9 @@ export async function enrichSyncedAccountTransactions(
   db: Database,
   userId: string,
   accountId: number,
-  hints: ProviderTransactionHint[] = [],
+  hints: ProviderTransactionHint[],
+  /** Only these get a merchant. For older ones, having none is what enrichment decided. */
+  addedIds: ReadonlySet<number>,
 ): Promise<void> {
   const rows = await db
     .select({
@@ -72,6 +75,7 @@ export async function enrichSyncedAccountTransactions(
       merchant_id: transaction.merchant_id,
       category_id: transaction.category_id,
       description: transaction.description,
+      amount: transaction.amount,
       timestamp: transaction.timestamp,
       locked_attributes: transaction.locked_attributes,
     })
@@ -93,8 +97,10 @@ export async function enrichSyncedAccountTransactions(
     const hint = row.provider_transaction_id
       ? hintByProviderId.get(row.provider_transaction_id)
       : undefined;
-    const sourceName = hint?.merchant_name || (row.merchant_id == null ? row.description : null);
-    const resolved = resolveMerchant(sourceName);
+    const needsMerchant = row.merchant_id == null && addedIds.has(row.id);
+    const resolved = needsMerchant
+      ? resolveMerchant(hint?.merchant_name || merchantText(row.description, Number(row.amount)))
+      : null;
     const nextTimestamp =
       isDateOnlyUtcTimestamp(row.timestamp) && row.timestamp.getUTCHours() === 0
         ? toUtcNoon(row.timestamp)
@@ -102,7 +108,7 @@ export async function enrichSyncedAccountTransactions(
 
     return {
       id: row.id,
-      merchantName: row.merchant_id == null ? (resolved?.name ?? null) : null,
+      merchantName: resolved?.name ?? null,
       merchantDomain: resolved?.domain ?? null,
       timestamp: nextTimestamp.getTime() === row.timestamp.getTime() ? null : nextTimestamp,
       unlockLocks: row.locked_attributes?.category_id === true,
@@ -189,6 +195,12 @@ export async function enrichSyncedAccountTransactions(
 
     await db.update(transaction).set(patch).where(inArray(transaction.id, group.ids));
   }
+}
+
+/** A friend paying you back isn't a shop, and their name doesn't belong in the list of merchants. */
+function merchantText(description: string, amount: number): string | null {
+  const { via } = parseDescription(description, amount);
+  return via === "reimbursement" || via === "request" ? null : description;
 }
 
 function resolveMerchant(

@@ -1,8 +1,10 @@
 import { generateKeyPairSync } from "node:crypto";
 
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { handleEnableBankingCallback } from "../../src/callbacks/enablebanking";
+import { accountBalance } from "../../src/db/schema/balances";
 import { country } from "../../src/db/schema/countries";
 import { currency } from "../../src/db/schema/currencies";
 import { provider } from "../../src/db/schema/providers";
@@ -22,6 +24,7 @@ let session = "session-1";
 let uid = "uid-1";
 let expired = false;
 let shared = true;
+let details: object = { cash_account_type: "CACC" };
 let authorizeState = "";
 const bank = (name: string, code: string, extra = {}) => ({
   name,
@@ -93,8 +96,8 @@ const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     return Response.json({
       name: "J Doe",
       currency: "EUR",
-      cash_account_type: "CACC",
       account_id: { iban: "NL00BANK0123456789" },
+      ...details,
     });
   }
   if (path === `/accounts/${uid}/balances`) {
@@ -235,6 +238,50 @@ describe("Enable Banking with your own app", () => {
     expect(found).toHaveLength(1);
     expect(found[0]!.transactions).toHaveLength(4);
     expect(asked.at(-1)!.searchParams.get("date_from")).toBe("2026-11-21");
+  });
+
+  it("tells a credit card from a current account the bank calls a card", async () => {
+    const current = { type: "asset", subtype: "depository", value: "120.5000" };
+    const card = { type: "liability", subtype: "creditcard", value: "-120.5000" };
+    const db = createDb();
+    const synced = async (next: object) => {
+      details = next;
+      await sync();
+      return (await accounts())[0]!;
+    };
+
+    const limit = { currency: "EUR", amount: "1000" };
+    const { id, ...saved } = await synced({ cash_account_type: "CARD", credit_limit: limit });
+    expect(saved).toMatchObject(card);
+
+    // A day written down as a debt goes when the account turns out not to be one.
+    await db.insert(accountBalance).values({ account_id: id, date: "2026-12-01", value: "-120.5" });
+    expect(await synced({ cash_account_type: "CARD", credit_limit: null })).toMatchObject(current);
+    expect(await db.$count(accountBalance, eq(accountBalance.account_id, id))).toBe(0);
+
+    expect(await synced({ cash_account_type: "CARD", account_id: {} })).toMatchObject(card);
+    expect(await synced({ cash_account_type: "CACC" })).toMatchObject(current);
+  });
+
+  it("never makes a merchant of a friend who pays you back", async () => {
+    const line = 'iDEAL bunq.me "DINNER" NL00BANK0123456789 J Doe';
+    const payback = {
+      ...coffee,
+      credit_debit_indicator: "CRDT",
+      booking_date: "2026-12-06",
+      entry_reference: "payback",
+      remittance_information: [line],
+    };
+    const before = transactions;
+    transactions = [...before, payback];
+    await sync();
+    // The second time nothing is new, and nothing may change.
+    await sync();
+    transactions = before;
+    const found = (await accounts())[0]!.transactions.find((item) => item.description === line);
+    expect(found).toMatchObject({ kind: "refund", merchant_id: null });
+    const merchants = await createDb().query.merchant.findMany({ where: { user_id: userId } });
+    expect(merchants.filter((item) => /dinner/i.test(item.name))).toEqual([]);
   });
 
   it("disconnects one bank and nothing else", async () => {
