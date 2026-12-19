@@ -128,11 +128,15 @@ export function chartColors() {
   const dark = Appearance.getColorScheme() === "dark";
   return {
     line: dark ? "#5aa2ff" : "#0a6cff",
+    /** The colour of text, for a line that should read as part of the page. */
+    ink: dark ? "#ffffff" : "#111111",
     spending: dark ? "#8e99ab" : "#5b6578",
     income: dark ? "#4cc38a" : "#1e9e5a",
     grid: dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.08)",
     label: dark ? "#9aa0a6" : "#6b7280",
     over: dark ? "#ff6b6b" : "#e03131",
+    /** What a card is made of, to ring a dot that sits on one. */
+    surface: dark ? "#1c1c1e" : "#ffffff",
   };
 }
 

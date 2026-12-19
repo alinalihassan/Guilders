@@ -15,7 +15,7 @@ import {
   useBalanceHistory,
   useNetWorthHistory,
 } from "@/lib/queries/useBalanceHistory";
-import { colors } from "@/theme/colors";
+import { chartColors, colors } from "@/theme/colors";
 
 const PERIOD_OPTIONS = PERIODS.map((key) => ({ key, label: key === "ALL" ? "All" : key }));
 
@@ -25,12 +25,15 @@ export function BalanceCard({
   value,
   currency,
   caption,
+  hero = false,
   children,
 }: {
   accountId?: number;
   value: number | undefined;
   currency: string;
   caption: string;
+  /** Straight on the page instead of in a card, with the chart from edge to edge. */
+  hero?: boolean;
   children?: ReactNode;
 }) {
   const [period, setPeriod] = useState<Period>("3M");
@@ -51,6 +54,97 @@ export function BalanceCard({
   const shown = scrubbed?.value ?? value;
   const change = first != null && shown != null ? shown - first : 0;
 
+  const noChange = Math.abs(change) < 0.005;
+  // Coming from next to nothing, a percentage only says that it was next to nothing.
+  const percent =
+    first != null && first > 0 && change / first < 10 ? ` (${formatPercent(change / first)})` : "";
+  const since = scrubbed ? "since the start" : `over the ${periodPastLabel(period)}`;
+  const empty = (
+    <View
+      style={{
+        height: 110,
+        alignItems: "center",
+        justifyContent: "center",
+        paddingHorizontal: 24,
+        borderRadius: 12,
+        backgroundColor: colors.fill,
+      }}
+    >
+      <Text style={{ fontSize: 15, color: colors.secondaryLabel, textAlign: "center" }}>
+        The history builds up from today. Come back tomorrow for the first line.
+      </Text>
+    </View>
+  );
+
+  if (hero) {
+    const moved = change > 0 ? colors.positive : colors.destructive;
+    return (
+      <View style={{ gap: 12 }}>
+        <View style={{ gap: 4, paddingHorizontal: 4 }}>
+          {shown == null ? (
+            <Skeleton width={200} height={48} />
+          ) : (
+            <Money
+              value={shown}
+              currency={currency}
+              cents={false}
+              adjustsFontSizeToFit
+              numberOfLines={1}
+              style={{
+                fontSize: 44,
+                lineHeight: 48,
+                fontWeight: "700",
+                letterSpacing: -1.2,
+              }}
+            />
+          )}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", minHeight: 20 }}>
+            {/* Only the day under the finger is said: the number on Home needs no name. */}
+            {scrubbed ? (
+              <Text style={{ fontSize: 15, color: colors.secondaryLabel }}>
+                {formatDay(scrubbed.date, { weekday: true })} ·{" "}
+              </Text>
+            ) : null}
+            {points.length > 1 ? (
+              noChange ? (
+                <Text style={{ fontSize: 15, color: colors.secondaryLabel }}>No change</Text>
+              ) : (
+                <>
+                  <Text style={{ fontSize: 15, fontWeight: "600", color: moved }}>
+                    {change > 0 ? "▲ " : "▼ "}
+                  </Text>
+                  <Money
+                    value={Math.abs(change)}
+                    currency={currency}
+                    cents={false}
+                    style={{ fontSize: 15, fontWeight: "600", color: moved }}
+                  />
+                  <Text style={{ fontSize: 15, fontWeight: "600", color: moved }}>{percent}</Text>
+                </>
+              )
+            ) : null}
+          </View>
+        </View>
+        {points.length > 1 ? (
+          <View style={{ marginHorizontal: -16 }}>
+            <LineChart
+              points={points}
+              height={190}
+              color={chartColors().ink}
+              onScrub={setScrubbed}
+            />
+          </View>
+        ) : isLoading ? (
+          <Skeleton height={190} />
+        ) : (
+          empty
+        )}
+        <Segmented options={PERIOD_OPTIONS} value={period} onChange={setPeriod} />
+        {children}
+      </View>
+    );
+  }
+
   return (
     <Card style={{ padding: 16, gap: 14 }}>
       <View style={{ gap: 4 }}>
@@ -70,10 +164,8 @@ export function BalanceCard({
         )}
         <View style={{ flexDirection: "row", flexWrap: "wrap", minHeight: 20 }}>
           {points.length > 1 ? (
-            Math.abs(change) < 0.005 ? (
-              <Text style={{ fontSize: 15, color: colors.secondaryLabel }}>
-                No change over the {periodPastLabel(period)}
-              </Text>
+            noChange ? (
+              <Text style={{ fontSize: 15, color: colors.secondaryLabel }}>No change {since}</Text>
             ) : (
               <>
                 <Money
@@ -83,11 +175,7 @@ export function BalanceCard({
                   style={{ fontSize: 15, fontWeight: "600" }}
                 />
                 <Text style={{ fontSize: 15, color: colors.secondaryLabel }}>
-                  {/* Coming from next to nothing, a percentage only says that it was next to nothing. */}
-                  {first != null && first > 0 && change / first < 10
-                    ? ` (${formatPercent(change / first)})`
-                    : ""}{" "}
-                  {scrubbed ? "since the start" : `over the ${periodPastLabel(period)}`}
+                  {percent} {since}
                 </Text>
               </>
             )
@@ -99,20 +187,7 @@ export function BalanceCard({
       ) : isLoading ? (
         <Skeleton height={170} />
       ) : (
-        <View
-          style={{
-            height: 110,
-            alignItems: "center",
-            justifyContent: "center",
-            paddingHorizontal: 24,
-            borderRadius: 12,
-            backgroundColor: colors.fill,
-          }}
-        >
-          <Text style={{ fontSize: 15, color: colors.secondaryLabel, textAlign: "center" }}>
-            The history builds up from today. Come back tomorrow for the first line.
-          </Text>
-        </View>
+        empty
       )}
       <Segmented options={PERIOD_OPTIONS} value={period} onChange={setPeriod} />
       {children}

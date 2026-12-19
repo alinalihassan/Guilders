@@ -1,9 +1,10 @@
 import { router } from "expo-router";
 import { Stack } from "expo-router/stack";
-import { Pressable, Text, View } from "react-native";
+import { type ReactNode } from "react";
+import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { BalanceCard } from "@/components/balance-card";
-import { Bar, PaceChart } from "@/components/charts";
+import { PaceChart, Ring } from "@/components/charts";
 import { CategoryIcon, RecurringLogo } from "@/components/logos";
 import { Money } from "@/components/money";
 import { PaceNote } from "@/components/pace-note";
@@ -11,12 +12,11 @@ import { RowsSkeleton, Skeleton } from "@/components/skeleton";
 import { SymbolView } from "@/components/symbol";
 import { hideAmountsButton, settingsButton } from "@/components/toolbar-buttons";
 import { TransactionRows } from "@/components/transaction-list";
-import { Button, Card, Note, Row, Screen, Section, SectionLink } from "@/components/ui";
+import { Button, Card, Divider, Note, Screen, SectionLink } from "@/components/ui";
 import { useRefresh } from "@/hooks/use-refresh";
 import { type AccountGroupKey, groupAccounts } from "@/lib/account-groups";
-import { budgetState, monthProgress } from "@/lib/budgets";
+import { budgetState } from "@/lib/budgets";
 import { formatDay, formatMonth, monthRange, presetRange, today, toDay } from "@/lib/date-range";
-import { formatPercent } from "@/lib/money";
 import { showTransactions } from "@/lib/navigate";
 import { useAccounts } from "@/lib/queries/useAccounts";
 import { useCategories } from "@/lib/queries/useCategories";
@@ -51,23 +51,26 @@ export default function Home() {
       </Stack.Toolbar>
       <Screen {...refresh}>
         {isLoading ? (
-          <Skeleton height={320} radius={16} />
+          <Skeleton height={380} radius={16} />
         ) : hasAccounts ? (
           <NetWorth />
         ) : (
           <Welcome />
         )}
+        {recent?.total ? <ThisMonth /> : null}
         {reviewCount > 0 ? <ToReview count={reviewCount} /> : null}
         {recent?.total ? (
           <>
-            <ThisMonth />
             <ComingUp />
-            <Section
-              title="Latest"
-              action={<SectionLink label="See All" onPress={() => showTransactions()} />}
-            >
-              <TransactionRows items={recent.items} />
-            </Section>
+            <View style={{ gap: 8 }}>
+              <Heading
+                title="Latest"
+                action={<SectionLink label="See All" onPress={() => showTransactions()} />}
+              />
+              <Card>
+                <TransactionRows items={recent.items} />
+              </Card>
+            </View>
           </>
         ) : null}
       </Screen>
@@ -75,30 +78,77 @@ export default function Home() {
   );
 }
 
+/** What a part of the page is called, with a way to see more of it. */
+function Heading({ title, action }: { title: string; action?: ReactNode }) {
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "baseline",
+        justifyContent: "space-between",
+        paddingHorizontal: 4,
+        gap: 12,
+      }}
+    >
+      <Text style={{ fontSize: 20, fontWeight: "700", color: colors.label, flexShrink: 1 }}>
+        {title}
+      </Text>
+      {action}
+    </View>
+  );
+}
+
+/** A row of tiles that scrolls sideways, past the edges of the page. */
+function Shelf({ children }: { children: ReactNode }) {
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={{ marginHorizontal: -16 }}
+      contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
 /** The first few that need a category, and the way to go through them one by one. */
 function ToReview({ count }: { count: number }) {
   const { data } = useTransactionSearch({ review: true }, { limit: 3 });
   return (
-    <Section
-      title="To Review"
-      inset={64}
-      action={
-        <SectionLink
-          label={`All ${count.toLocaleString()}`}
-          onPress={() => showTransactions({ review: true })}
-        />
-      }
-    >
-      {data ? <TransactionRows items={data.items} /> : <RowsSkeleton rows={Math.min(count, 3)} />}
-      <View style={{ padding: 12, paddingTop: 6 }}>
-        <Button
-          testID="review"
-          title={count === 1 ? "Give It a Category" : "Sort Them Out"}
-          variant="primary"
-          onPress={() => router.push("/review")}
-        />
-      </View>
-    </Section>
+    <View style={{ gap: 8 }}>
+      <Heading
+        title="To Review"
+        action={
+          <SectionLink
+            label={`All ${count.toLocaleString()}`}
+            onPress={() => showTransactions({ review: true })}
+          />
+        }
+      />
+      <Card>
+        {data ? <TransactionRows items={data.items} /> : <RowsSkeleton rows={Math.min(count, 3)} />}
+        <View style={{ padding: 12, paddingTop: 6 }}>
+          <Pressable
+            testID="review"
+            accessibilityRole="button"
+            onPress={() => router.push("/review")}
+            style={({ pressed }) => ({
+              height: 44,
+              borderRadius: 22,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: colors.fill,
+              opacity: pressed ? 0.6 : 1,
+            })}
+          >
+            <Text style={{ fontSize: 16, fontWeight: "600", color: colors.label }}>
+              {count === 1 ? "Give It a Category" : "Sort Them Out"}
+            </Text>
+          </Pressable>
+        </View>
+      </Card>
+    </View>
   );
 }
 
@@ -128,49 +178,60 @@ function NetWorth() {
   const { data: user } = useUser();
   const currency = user?.currency ?? "EUR";
   const groups = groupAccounts(accounts, rates, currency);
-  const owned = groups.reduce((sum, group) => sum + Math.max(group.total, 0), 0);
   const ready = accounts && rates && user;
 
   return (
     <BalanceCard
+      hero
       value={ready ? groups.reduce((sum, group) => sum + group.total, 0) : undefined}
       currency={currency}
       caption="Net worth"
     >
-      <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 14, paddingTop: 4 }}>
+      <View style={{ flexDirection: "row", gap: 10, paddingTop: 4 }}>
         {groups.map((group) => (
           <Pressable
             key={group.key}
             accessibilityRole="button"
             onPress={() => router.navigate("/(app)/(accounts)")}
-            style={{ width: "50%", gap: 2 }}
+            style={{ flex: 1 }}
           >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <View
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: 4,
-                  backgroundColor: GROUP_COLORS[group.key as AccountGroupKey],
-                }}
+            <Card style={{ padding: 12, gap: 4 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <View
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: 4,
+                    backgroundColor: GROUP_COLORS[group.key as AccountGroupKey],
+                  }}
+                />
+                <Text numberOfLines={1} style={{ fontSize: 13, color: colors.secondaryLabel }}>
+                  {group.label}
+                </Text>
+              </View>
+              <Money
+                value={group.total}
+                currency={currency}
+                cents={false}
+                adjustsFontSizeToFit
+                numberOfLines={1}
+                style={{ fontSize: 17, fontWeight: "600" }}
               />
-              <Text style={{ fontSize: 14, color: colors.secondaryLabel }}>{group.label}</Text>
-            </View>
-            <Money
-              value={group.total}
-              currency={currency}
-              cents={false}
-              style={{ fontSize: 17, fontWeight: "600" }}
-            />
-            {owned > 0 && group.total > 0 ? (
-              <Text style={{ fontSize: 12, color: colors.secondaryLabel }}>
-                {formatPercent(group.total / owned)} of what you own
-              </Text>
-            ) : null}
+            </Card>
           </Pressable>
         ))}
       </View>
     </BalanceCard>
+  );
+}
+
+/** One figure of the month, under what it is. */
+function Figure({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <View style={{ flex: 1, gap: 2 }}>
+      <Text style={{ fontSize: 13, color: colors.secondaryLabel }}>{label}</Text>
+      {children}
+    </View>
   );
 }
 
@@ -181,213 +242,199 @@ function ThisMonth() {
   const month = year.data?.months.findLast((item) => item.income || item.spending)?.month;
   const { data } = useCashFlow(month ? monthRange(month) : undefined);
   const { data: pace } = useSpendingPace(month);
-  const { data: budgets } = useBudgets(month);
-  const { data: categories } = useCategories();
   const { data: recurring } = useRecurring();
-  const palette = chartColors();
 
-  if (year.isLoading || (month && !data)) return <Skeleton height={220} radius={16} />;
+  if (year.isLoading || (month && !data)) return <Skeleton height={260} radius={16} />;
   if (!month || !data) return null;
 
   const kept = data.income - data.spending;
-  const top = data.spending_categories.filter((item) => item.amount > 0).slice(0, 4);
-  const largest = top[0]?.amount ?? 1;
-  const range = monthRange(month);
   const isNow = month === thisMonth;
   const coming = isNow ? expectedIncome(recurring ?? []) : null;
-  const gone = monthProgress(month).gone;
-  const headline = { fontSize: 22, fontWeight: "700", color: colors.label } as const;
+  const figure = { fontSize: 17, fontWeight: "600" } as const;
 
   return (
-    <View style={{ gap: 8 }}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "baseline",
-          justifyContent: "space-between",
-          paddingHorizontal: 16,
-        }}
-      >
-        <Text style={{ fontSize: 20, fontWeight: "700", color: colors.label }}>
-          {isNow ? "This Month" : formatMonth(month)}
-        </Text>
-        <SectionLink label="Insights" onPress={() => router.navigate("/(app)/(insights)")} />
-      </View>
-      <Card>
-        <View style={{ padding: 16, gap: 6 }}>
-          <Text style={headline}>
-            {kept >= 0 ? "You kept " : ""}
-            <Money value={Math.abs(kept)} currency={data.currency} cents="auto" style={headline} />
-            {kept >= 0 ? "" : " more went out than came in"}
-          </Text>
-          <Note>
-            {data.income > 0 ? (
-              <>
-                <Money
-                  value={data.income}
-                  currency={data.currency}
-                  cents="auto"
-                  style={{ color: colors.secondaryLabel }}
-                />{" "}
-                in
-              </>
-            ) : (
-              `Nothing came in${coming?.amount ? " yet" : ""}`
-            )}
-            ,{" "}
+    <>
+      <View style={{ gap: 8 }}>
+        <Heading
+          title={isNow ? "This Month" : formatMonth(month)}
+          action={
+            <SectionLink label="Insights" onPress={() => router.navigate("/(app)/(insights)")} />
+          }
+        />
+        <Card>
+          <View style={{ padding: 16, gap: 2 }}>
+            <Text style={{ fontSize: 15, fontWeight: "500", color: colors.secondaryLabel }}>
+              Spent
+            </Text>
             <Money
               value={data.spending}
               currency={data.currency}
-              cents="auto"
-              style={{ color: colors.secondaryLabel }}
-            />{" "}
-            out
-            {coming && coming.amount > 0 ? (
+              cents={false}
+              style={{ fontSize: 34, lineHeight: 40, fontWeight: "700", letterSpacing: -0.8 }}
+            />
+            {pace && data.spending > 0 ? (
               <>
-                .{" "}
+                <PaceNote pace={pace} month={month} />
+                <View style={{ marginTop: 12 }}>
+                  <PaceChart pace={pace} month={month} height={110} />
+                </View>
+              </>
+            ) : null}
+          </View>
+          <Divider />
+          <View style={{ flexDirection: "row", padding: 16, gap: 12 }}>
+            <Figure label="Came in">
+              <Money value={data.income} currency={data.currency} cents={false} style={figure} />
+            </Figure>
+            <Figure label={kept >= 0 ? "Kept" : "Short"}>
+              <Money
+                value={Math.abs(kept)}
+                currency={data.currency}
+                cents={false}
+                style={[figure, { color: kept >= 0 ? colors.positive : colors.destructive }]}
+              />
+            </Figure>
+            {coming && coming.amount > 0 ? (
+              <Figure
+                label={
+                  coming.days.length === 1 ? `Due ${formatDay(coming.days[0]!)}` : "Still expected"
+                }
+              >
                 <Money
                   value={coming.amount}
                   currency={data.currency}
-                  cents="auto"
-                  style={{ color: colors.secondaryLabel }}
-                />{" "}
-                is expected{" "}
-                {coming.days.length === 1 ? `on ${formatDay(coming.days[0]!)}` : "before it ends"}.
-              </>
+                  cents={false}
+                  style={figure}
+                />
+              </Figure>
             ) : null}
-          </Note>
-          {pace && data.spending > 0 ? (
-            <View style={{ marginTop: 10, gap: 6 }}>
-              <PaceChart pace={pace} month={month!} />
-              <PaceNote pace={pace} month={month!} />
-            </View>
-          ) : null}
-        </View>
-        {budgets && budgets.budgets.length > 1 ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() =>
-              router.navigate({ pathname: "/(app)/(insights)", params: { view: "budgets" } })
-            }
-            style={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 10, gap: 8 }}
-          >
-            <Text style={{ fontSize: 16, color: colors.secondaryLabel }}>
-              <Money
-                value={Math.abs(budgets.total.budget - budgets.total.spent)}
-                currency={budgets.currency}
-                cents={false}
-                style={{
-                  fontSize: 16,
-                  fontWeight: "600",
-                  color:
-                    budgets.total.spent > budgets.total.budget ? colors.destructive : colors.label,
-                }}
-              />{" "}
-              {budgets.total.spent > budgets.total.budget ? "over" : "left of"}{" "}
-              <Money
-                value={budgets.total.budget}
-                currency={budgets.currency}
-                cents={false}
-                style={{ fontSize: 16, color: colors.secondaryLabel }}
-              />{" "}
-              budgeted
-            </Text>
-            <Bar
-              ratio={budgets.total.budget > 0 ? budgets.total.spent / budgets.total.budget : 1}
-              marker={isNow ? gone : undefined}
-              color={budgets.total.spent > budgets.total.budget ? palette.over : undefined}
-            />
+          </View>
+        </Card>
+      </View>
+      <Categories month={month} spent={data.spending_categories} currency={data.currency} />
+    </>
+  );
+}
+
+/** Every category that money went to, side by side. One with a budget shows how much is left. */
+function Categories({
+  month,
+  spent,
+  currency,
+}: {
+  month: string;
+  spent: { id: number | null; amount: number }[];
+  currency: string;
+}) {
+  const { data: budgets } = useBudgets(month);
+  const { data: categories } = useCategories();
+  const palette = chartColors();
+  const range = monthRange(month);
+  const showBudgets = () =>
+    router.navigate({ pathname: "/(app)/(insights)", params: { view: "budgets" } });
+  const budgeted = budgets?.budgets ?? [];
+  const others = spent
+    .filter((item) => item.amount > 0)
+    .filter((item) => !budgeted.some((budget) => budget.category_id === item.id));
+  if (!budgeted.length && !others.length) return null;
+
+  const tile = { width: 116, padding: 12, gap: 10, alignItems: "center" } as const;
+  const name = (text: string) => (
+    <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "600", color: colors.label }}>
+      {text}
+    </Text>
+  );
+  const amount = (value: number, word: string, alarming = false) => {
+    const color = alarming ? colors.destructive : colors.secondaryLabel;
+    return (
+      <Text numberOfLines={1} style={{ fontSize: 13, color }}>
+        <Money
+          value={Math.abs(value)}
+          currency={currency}
+          cents={false}
+          style={{ fontSize: 13, color }}
+        />{" "}
+        {word}
+      </Text>
+    );
+  };
+  const words = { alignItems: "center", gap: 1, alignSelf: "stretch" } as const;
+
+  return (
+    <View style={{ gap: 8 }}>
+      <Heading title="Categories" action={<SectionLink label="Budgets" onPress={showBudgets} />} />
+      <Shelf>
+        {budgets && budgeted.length > 1 ? (
+          <Pressable accessibilityRole="button" onPress={showBudgets}>
+            <Card style={tile}>
+              <Ring
+                ratio={budgets.total.budget > 0 ? budgets.total.spent / budgets.total.budget : 1}
+                color={budgets.total.spent > budgets.total.budget ? palette.over : palette.ink}
+              >
+                <SymbolView name="chart.pie" size={20} tintColor={colors.label as string} />
+              </Ring>
+              <View style={words}>
+                {name("All Budgets")}
+                {amount(
+                  budgets.total.budget - budgets.total.spent,
+                  budgets.total.spent > budgets.total.budget ? "over" : "left",
+                  budgets.total.spent > budgets.total.budget,
+                )}
+              </View>
+            </Card>
           </Pressable>
         ) : null}
-        {budgets?.budgets.length
-          ? budgets.budgets.slice(0, 5).map((item) => {
-              const category = categories?.find((candidate) => candidate.id === item.category_id);
-              const { left, status } = budgetState(item);
-              return (
-                <Pressable
-                  key={item.category_id}
-                  accessibilityRole="button"
-                  onPress={() => showTransactions({ ...range, category: item.category_id })}
-                  style={{
-                    flexDirection: "row",
-                    gap: 12,
-                    paddingHorizontal: 16,
-                    paddingVertical: 10,
-                  }}
+        {budgeted.map((item) => {
+          const category = categories?.find((candidate) => candidate.id === item.category_id);
+          const state = budgetState(item);
+          return (
+            <Pressable
+              key={item.category_id}
+              accessibilityRole="button"
+              onPress={() => showTransactions({ ...range, category: item.category_id })}
+            >
+              <Card style={tile}>
+                <Ring
+                  ratio={item.budget > 0 ? item.spent / item.budget : 1}
+                  color={
+                    state.status === "over"
+                      ? palette.over
+                      : state.status === "short"
+                        ? (colors.attention as string)
+                        : (category?.color ?? undefined)
+                  }
                 >
-                  <CategoryIcon category={category} />
-                  <View style={{ flex: 1, gap: 7, justifyContent: "center" }}>
-                    <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-                      <Text
-                        numberOfLines={1}
-                        style={{ fontSize: 16, color: colors.label, flex: 1 }}
-                      >
-                        {category?.name}
-                      </Text>
-                      <Text style={{ fontSize: 15, color: colors.secondaryLabel }}>
-                        <Money
-                          value={Math.abs(left)}
-                          currency={budgets.currency}
-                          cents={false}
-                          style={{ fontSize: 15 }}
-                        />{" "}
-                        <Text style={left < 0 ? { color: colors.destructive } : null}>
-                          {left < 0 ? "over" : "left"}
-                        </Text>
-                      </Text>
-                    </View>
-                    <Bar
-                      ratio={item.budget > 0 ? item.spent / item.budget : 1}
-                      marker={isNow ? gone : undefined}
-                      color={
-                        status === "over"
-                          ? palette.over
-                          : status === "short"
-                            ? (colors.attention as string)
-                            : undefined
-                      }
-                    />
-                  </View>
-                </Pressable>
-              );
-            })
-          : top.map((item) => {
-              const category = categories?.find((candidate) => candidate.id === item.id);
-              return (
-                <Pressable
-                  key={item.id ?? "none"}
-                  accessibilityRole="button"
-                  onPress={() => showTransactions({ ...range, category: item.id ?? NO_CATEGORY })}
-                  style={{
-                    flexDirection: "row",
-                    gap: 12,
-                    paddingHorizontal: 16,
-                    paddingVertical: 10,
-                  }}
-                >
-                  <CategoryIcon category={category} />
-                  <View style={{ flex: 1, gap: 7, justifyContent: "center" }}>
-                    <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-                      <Text
-                        numberOfLines={1}
-                        style={{ fontSize: 16, color: colors.label, flex: 1 }}
-                      >
-                        {category?.name ?? "No category"}
-                      </Text>
-                      <Money
-                        value={item.amount}
-                        currency={data.currency}
-                        cents="auto"
-                        style={{ fontSize: 15 }}
-                      />
-                    </View>
-                    <Bar ratio={item.amount / largest} color={palette.spending} />
-                  </View>
-                </Pressable>
-              );
-            })}
-        <View style={{ height: 6 }} />
-      </Card>
+                  <CategoryIcon category={category} size={36} />
+                </Ring>
+                <View style={words}>
+                  {name(category?.name ?? "Budget")}
+                  {amount(state.left, state.left < 0 ? "over" : "left", state.left < 0)}
+                </View>
+              </Card>
+            </Pressable>
+          );
+        })}
+        {others.map((item) => {
+          const category = categories?.find((candidate) => candidate.id === item.id);
+          return (
+            <Pressable
+              key={item.id ?? "none"}
+              accessibilityRole="button"
+              onPress={() => showTransactions({ ...range, category: item.id ?? NO_CATEGORY })}
+            >
+              <Card style={tile}>
+                <View style={{ height: 56, justifyContent: "center" }}>
+                  <CategoryIcon category={category} size={46} />
+                </View>
+                <View style={words}>
+                  {name(category?.name ?? "No category")}
+                  {amount(item.amount, "spent")}
+                </View>
+              </Card>
+            </Pressable>
+          );
+        })}
+      </Shelf>
     </View>
   );
 }
@@ -404,50 +451,80 @@ function ComingUp() {
     .filter((item) => !renewing.includes(item))
     .filter((item) => item.next_date >= today() && item.next_date <= toDay(limit))
     .toSorted((a, b) => a.next_date.localeCompare(b.next_date))
-    .slice(0, 5 - renewing.length);
+    .slice(0, 8 - renewing.length);
   const items = [...renewing, ...upcoming];
   if (!isLoading && items.length === 0) return null;
 
   return (
-    <Section
-      title="Coming Up"
-      inset={64}
-      action={
-        <SectionLink
-          label="Recurring"
-          onPress={() =>
-            router.navigate({ pathname: "/(app)/(insights)", params: { view: "recurring" } })
-          }
-        />
-      }
-    >
+    <View style={{ gap: 8 }}>
+      <Heading
+        title="Coming Up"
+        action={
+          <SectionLink
+            label="Recurring"
+            onPress={() =>
+              router.navigate({ pathname: "/(app)/(insights)", params: { view: "recurring" } })
+            }
+          />
+        }
+      />
       {isLoading ? (
-        <RowsSkeleton rows={3} />
+        <Skeleton height={132} radius={16} />
       ) : (
-        items.map((item) => {
-          const merchant = merchants?.find((candidate) => candidate.id === item.merchant_id);
-          const category = categories?.find((candidate) => candidate.id === item.category_id);
-          return (
-            <Row
-              key={item.key}
-              title={merchant?.name ?? "Payment"}
-              subtitle={`${renewing.includes(item) ? "Yearly, renews " : ""}${formatDay(item.next_date, { weekday: true })}, ${daysUntil(item.next_date)}`}
-              leading={<RecurringLogo merchant={merchant} category={category} />}
-              trailing={
-                <Money
-                  value={item.last_amount}
-                  currency={item.currency}
-                  signed
-                  style={{ fontSize: 16, fontWeight: "500" }}
-                />
-              }
-              onPress={() =>
-                router.push({ pathname: "/recurring/[key]", params: { key: item.key } })
-              }
-            />
-          );
-        })
+        <Shelf>
+          {items.map((item) => {
+            const merchant = merchants?.find((candidate) => candidate.id === item.merchant_id);
+            const category = categories?.find((candidate) => candidate.id === item.category_id);
+            return (
+              <Pressable
+                key={item.key}
+                accessibilityRole="button"
+                onPress={() =>
+                  router.push({ pathname: "/recurring/[key]", params: { key: item.key } })
+                }
+              >
+                <Card style={{ width: 148, padding: 12, gap: 10 }}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                    }}
+                  >
+                    <RecurringLogo merchant={merchant} category={category} size={32} />
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: "600",
+                        color: renewing.includes(item) ? colors.attention : colors.secondaryLabel,
+                      }}
+                    >
+                      {renewing.includes(item) ? "Yearly" : formatDay(item.next_date)}
+                    </Text>
+                  </View>
+                  <View style={{ gap: 1 }}>
+                    <Text
+                      numberOfLines={1}
+                      style={{ fontSize: 15, fontWeight: "600", color: colors.label }}
+                    >
+                      {merchant?.name ?? "Payment"}
+                    </Text>
+                    <Text numberOfLines={1} style={{ fontSize: 13, color: colors.secondaryLabel }}>
+                      {daysUntil(item.next_date)}
+                    </Text>
+                  </View>
+                  <Money
+                    value={item.last_amount}
+                    currency={item.currency}
+                    signed
+                    style={{ fontSize: 17, fontWeight: "600" }}
+                  />
+                </Card>
+              </Pressable>
+            );
+          })}
+        </Shelf>
       )}
-    </Section>
+    </View>
   );
 }

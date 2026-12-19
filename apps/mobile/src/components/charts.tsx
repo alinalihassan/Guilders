@@ -1,5 +1,5 @@
 import type { SpendingPace } from "@guilders/api/types";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from "react-native-svg";
@@ -25,16 +25,20 @@ function scale(values: number[], height: number) {
 export function LineChart({
   points,
   height = 170,
+  color,
   onScrub,
 }: {
   points: Point[];
   height?: number;
+  /** Instead of the accent colour. */
+  color?: string;
   /** The day under the finger, or null when it lifts. */
   onScrub?: (point: Point | null) => void;
 }) {
   const [width, setWidth] = useState(0);
   const [active, setActive] = useState<number | null>(null);
   const palette = chartColors();
+  const stroke = color ?? palette.line;
   const y = scale(
     points.map((point) => point.value),
     height,
@@ -77,14 +81,14 @@ export function LineChart({
           <Svg width={width} height={height}>
             <Defs>
               <LinearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={palette.line} stopOpacity={0.22} />
-                <Stop offset="1" stopColor={palette.line} stopOpacity={0} />
+                <Stop offset="0" stopColor={stroke} stopOpacity={color ? 0.12 : 0.22} />
+                <Stop offset="1" stopColor={stroke} stopOpacity={0} />
               </LinearGradient>
             </Defs>
             <Path d={area} fill="url(#fill)" />
             <Path
               d={line.join(" ")}
-              stroke={palette.line}
+              stroke={stroke}
               strokeWidth={2}
               strokeLinejoin="round"
               strokeLinecap="round"
@@ -101,7 +105,7 @@ export function LineChart({
                   strokeWidth={1}
                   strokeDasharray="3 3"
                 />
-                <Circle cx={x(active)} cy={y(activePoint.value)} r={5} fill={palette.line} />
+                <Circle cx={x(active)} cy={y(activePoint.value)} r={5} fill={stroke} />
               </>
             ) : null}
           </Svg>
@@ -130,10 +134,10 @@ export function PaceChart({
   const palette = chartColors();
   const days = Math.max(pace.month.length, pace.previous.length, 2);
   const y = scale([0, ...current, ...pace.previous], height);
+  const x = (index: number) => 5 + (index / (days - 1)) * (width - 10);
   const path = (values: number[]) =>
-    values
-      .map((value, index) => `${index ? "L" : "M"}${(index / (days - 1)) * width},${y(value)}`)
-      .join(" ");
+    values.map((value, index) => `${index ? "L" : "M"}${x(index)},${y(value)}`).join(" ");
+  const last = current.length - 1;
   return (
     <View style={{ height }} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       {width > 0 ? (
@@ -153,8 +157,66 @@ export function PaceChart({
             strokeLinecap="round"
             fill="none"
           />
+          {last >= 0 ? (
+            <Circle
+              cx={x(last)}
+              cy={y(current[last]!)}
+              r={4.5}
+              fill={palette.line}
+              stroke={palette.surface}
+              strokeWidth={2}
+            />
+          ) : null}
         </Svg>
       ) : null}
+    </View>
+  );
+}
+
+/** How much of a budget is used, around whatever stands for it. */
+export function Ring({
+  ratio,
+  color,
+  size = 56,
+  children,
+}: {
+  /** From 0 to 1. More than 1 closes it. */
+  ratio: number;
+  color?: string;
+  size?: number;
+  children?: ReactNode;
+}) {
+  const palette = chartColors();
+  const width = 5;
+  const radius = (size - width) / 2;
+  const around = 2 * Math.PI * radius;
+  const used = Math.max(0, Math.min(1, ratio));
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <Svg width={size} height={size} style={{ position: "absolute" }}>
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke={palette.grid}
+          strokeWidth={width}
+          fill="none"
+        />
+        {used > 0 ? (
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            stroke={color ?? palette.line}
+            strokeWidth={width}
+            strokeLinecap="round"
+            strokeDasharray={`${used * around} ${around}`}
+            transform={`rotate(-90 ${size / 2} ${size / 2})`}
+            fill="none"
+          />
+        ) : null}
+      </Svg>
+      {children}
     </View>
   );
 }
