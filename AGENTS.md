@@ -319,7 +319,7 @@ Local services: website `http://localhost:3001`, API `http://localhost:3000`, da
 
 **Email and magic links.** Leave the `EMAIL` binding local (no `remote: true`). No mailbox setup. Wrangler logs `[wrangler:info] send_email` and writes HTML/text under `apps/api/.wrangler/tmp/email/` — open that file and use the reset/verify URL. Production: Gmail MCP.
 
-**Wrangler.** `apps/api` `bun run dev` needs Wrangler 4.131+. The `AI` binding must stay `"remote": true` (Workers AI has no local simulator). 4.71 fails to create that preview session.
+**Wrangler.** `apps/api` `bun run dev` needs Wrangler 4.131+. The `AI` binding must stay `"remote": true` (Workers AI has no local simulator). `scripts/dev.ts` checks the login first and starts with `--local` and `AI_CATEGORIES:off` when the account has no Workers AI, so the app runs without Cloudflare. 4.71 fails to create that preview session.
 
 **Provider callbacks.** Banks cannot reach `localhost:3000`. Run `cd apps/api && bun run tunnel` so `https://local-dev.guilders.app` forwards to Wrangler. Only `/callback/` gets through; everything else answers 404. Set `DEV_TUNNEL_URL` and dashboard `VITE_DEV_TUNNEL_URL` to that origin. Do not put Cloudflare Access on this hostname.
 

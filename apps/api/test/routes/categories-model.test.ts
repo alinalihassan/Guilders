@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createDb } from "../../src/lib/db";
-import { askModelForCategories } from "../../src/lib/enrichment/ask-model";
+import { askModelForCategories, queueCategories } from "../../src/lib/enrichment/ask-model";
 import type { CategoriesEvent } from "../../src/queues/types";
 import { env } from "../__mocks__/cloudflare-workers";
 import { authedFetch, createTestUserWithAccount, resetTestDb, uniqueTestEmail } from "../helpers";
@@ -85,6 +85,19 @@ describe("Asking the model for categories", () => {
     const spy = answerWith(() => ["Groceries", 1]);
     expect(await askModelForCategories(createDb(), userId)).toBe(0);
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("does nothing without the AI binding", async () => {
+    const { AI } = env;
+    Object.assign(env, { AI: undefined });
+    const send = vi.spyOn(env.WEBHOOK_QUEUE, "send");
+    try {
+      expect(await askModelForCategories(createDb(), userId)).toBe(0);
+      await queueCategories(userId);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      Object.assign(env, { AI });
+    }
   });
 
   it("leaves everything as it was when the model fails", async () => {

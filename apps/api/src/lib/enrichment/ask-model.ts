@@ -59,6 +59,7 @@ type Answers = {
   answers?: Record<string, { choice?: string; probabilities?: Record<string, number> }>;
 };
 
+/** Without Workers AI in `wrangler.jsonc` there is no binding, and everything else still works. */
 export function canAskModel(): boolean {
   return env.AI != null && process.env.AI_CATEGORIES?.trim().toLowerCase() !== "off";
 }

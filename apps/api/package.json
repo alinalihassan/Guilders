@@ -4,7 +4,7 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
-    "dev": "wrangler dev",
+    "dev": "bun scripts/dev.ts",
     "deploy": "wrangler deploy",
     "lint": "oxlint .",
     "lint:fix": "oxlint --fix .",

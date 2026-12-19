@@ -108,8 +108,9 @@ export async function persistProviderTransactions(
   if (changed.length) {
     await applyRulesToTransactions(db, userId, changed);
     await enrichUserTransactions(db, userId);
-    await queueCategories(userId);
   }
+  // Also when nothing is new: the model may have been unavailable until now.
+  await queueCategories(userId);
 
   return { newTransactions: added.length };
 }

@@ -29,6 +29,16 @@ curl http://localhost:3000/api/account \
 
 OpenAPI for a local API lives at `http://localhost:3000/openapi`.
 
+## AI categories
+
+Shops that the built-in lists don't know are sorted by a model on your own Cloudflare account, through [Workers AI](https://developers.cloudflare.com/workers-ai/). There is nothing to switch on:
+
+- **Local development:** `bun run dev` checks whether you're logged in to a Cloudflare account that has the model (`bunx wrangler login`). If not, it says so and starts without it.
+- **Production:** the Worker uses the `ai` binding in `wrangler.jsonc`. Remove the binding to deploy without it.
+- **When it's unavailable,** for example because the free allowance for the day is used up, those payments stay without a category. They are tried again at the next sync.
+
+Set `AI_CATEGORIES=off` to never ask it. [Enrichment](/concepts#enrichment) explains what the model gets to see.
+
 ## Connections
 
 Nothing to set up on the server. Everyone adds their own Enable Banking, Trading 212 or Lunch Flow key in **Settings → Connections**.
