@@ -1,53 +1,47 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { Stack } from "expo-router/stack";
-import { Alert, Text, View } from "react-native";
+import { Alert, View } from "react-native";
 
-import { BalanceCard } from "@/components/balance-card";
-import { EmptyState } from "@/components/empty-state";
 import { AccountIcon } from "@/components/logos";
-import { Money } from "@/components/money";
-import { RowsSkeleton, Skeleton } from "@/components/skeleton";
-import { TransactionRows } from "@/components/transaction-list";
-import { Button, Card, Note, Row, Screen, Section, SectionLink } from "@/components/ui";
-import { useRefresh } from "@/hooks/use-refresh";
-import { accountSource, accountSubtypeLabels, type AccountSubtype } from "@/lib/account-types";
+import { Balance } from "@/components/plain/balance";
+import { BackTop, Fact, Heading, Page, Pill, TopIcon, Words } from "@/components/plain/kit";
+import { Payment } from "@/components/plain/payment";
+import { EDGE, usePlain } from "@/components/plain/theme";
+import { accountSubtypeLabels, type AccountSubtype } from "@/lib/account-types";
 import { formatAgo } from "@/lib/format-time";
-import { toolbarIcon } from "@/lib/icons";
 import { formatPercent, formatUnits } from "@/lib/money";
 import { openAccount, showTransactions } from "@/lib/navigate";
 import { useAccount, useRemoveAccount } from "@/lib/queries/useAccounts";
 import { useSyncAccount } from "@/lib/queries/useConnections";
 import { usePerformance } from "@/lib/queries/useInvestments";
 import { useTransactionSearch } from "@/lib/queries/useTransactions";
-import { colors } from "@/theme/colors";
+import { useTransactionNames } from "@/lib/transaction-names";
 
-export default function AccountScreen() {
+/** One account, or one holding in it: the same page as Money, about less. */
+export default function AccountPage() {
   const id = Number(useLocalSearchParams<{ id: string }>().id);
+  const plain = usePlain();
   const { data: account, isLoading, error } = useAccount(id);
-  const { data: transactions } = useTransactionSearch({ account: id }, { limit: 8 });
+  const { data: transactions } = useTransactionSearch({ account: id }, { limit: 6 });
   const invests = account?.subtype === "brokerage" || account?.ticker != null;
   const { data: performance } = usePerformance(id, invests);
+  const names = useTransactionNames();
   const remove = useRemoveAccount();
   const sync = useSyncAccount();
-  const refresh = useRefresh();
 
-  if (isLoading) {
-    return (
-      <Screen>
-        <Skeleton height={320} radius={16} />
-        <Card>
-          <RowsSkeleton rows={4} />
-        </Card>
-      </Screen>
-    );
-  }
   if (!account) {
     return (
-      <EmptyState
-        symbol="exclamationmark.triangle"
-        title="Account not found"
-        message={error?.message ?? "It may have been deleted."}
-      />
+      <Page top={<BackTop />}>
+        {isLoading ? null : (
+          <View style={{ paddingHorizontal: EDGE, paddingTop: 48, gap: 12 }}>
+            <Words bold size={32}>
+              This account is gone.
+            </Words>
+            <Words quiet size={20}>
+              {error?.message ?? "It may have been deleted."}
+            </Words>
+          </View>
+        )}
+      </Page>
     );
   }
 
@@ -55,6 +49,7 @@ export default function AccountScreen() {
   const holdings = (account.children ?? []).toSorted((a, b) => Number(b.value) - Number(a.value));
   const gain = performance ? Number(performance.total_gain) : 0;
   const paid = performance?.cost != null ? Number(performance.cost) : null;
+  const byHand = !synced && !account.ticker && holdings.length === 0;
 
   const confirmDelete = () =>
     Alert.alert(
@@ -71,165 +66,119 @@ export default function AccountScreen() {
     );
 
   return (
-    <>
-      <Stack.Screen options={{ title: account.name }} />
-      <Stack.Toolbar placement="right" tintColor={colors.label}>
-        {synced ? (
-          <Stack.Toolbar.Button
-            icon={toolbarIcon("arrow.triangle.2.circlepath")}
-            accessibilityLabel="Update now"
-            disabled={sync.isPending}
-            onPress={() => sync.mutate({ accountId: account.id })}
+    <Page
+      top={
+        <BackTop>
+          {synced ? (
+            <TopIcon
+              symbol="arrow.triangle.2.circlepath"
+              label="Update now"
+              disabled={sync.isPending}
+              onPress={() => sync.mutate({ accountId: account.id })}
+            />
+          ) : null}
+          <TopIcon
+            symbol="pencil"
+            label="Edit account"
+            onPress={() =>
+              router.push({ pathname: "/account/edit/[id]", params: { id: account.id } })
+            }
+          />
+        </BackTop>
+      }
+    >
+      <Balance
+        accountId={account.id}
+        name={account.name}
+        value={Number(account.value)}
+        currency={account.currency}
+        cents
+      />
+
+      {performance && (paid != null || gain !== 0) ? (
+        <View style={{ marginTop: 24 }}>
+          {paid != null ? (
+            <Fact
+              label="Paid"
+              note={
+                account.ticker && account.units
+                  ? `${formatUnits(Number(account.units))} × ${account.ticker}`
+                  : null
+              }
+              amount={paid}
+              currency={account.currency}
+            />
+          ) : null}
+          <Fact
+            label={gain < 0 ? "Lost" : "Earned"}
+            note={paid ? formatPercent(gain / paid) : null}
+            amount={Math.abs(gain)}
+            currency={performance.currency}
+          />
+        </View>
+      ) : null}
+
+      {holdings.length > 0 ? (
+        <View style={{ marginTop: 20 }}>
+          {holdings.map((holding) => (
+            <Fact
+              key={holding.id}
+              testID={`account-${holding.id}`}
+              size={17}
+              leading={<AccountIcon account={holding} size={40} disc={plain.soft} />}
+              label={holding.name}
+              note={
+                holding.ticker && holding.units
+                  ? `${formatUnits(Number(holding.units))} × ${holding.ticker}`
+                  : accountSubtypeLabels[holding.subtype as AccountSubtype]
+              }
+              amount={holding.value}
+              currency={holding.currency}
+              cents
+              onPress={() => openAccount(holding)}
+            />
+          ))}
+        </View>
+      ) : null}
+
+      {transactions?.items.length ? (
+        <>
+          <Heading>Latest</Heading>
+          {transactions.items.map((item) => (
+            <Payment key={item.id} item={item} names={names} showDay />
+          ))}
+        </>
+      ) : null}
+
+      <View style={{ paddingHorizontal: EDGE, paddingTop: 28, gap: 10 }}>
+        {transactions && transactions.total > transactions.items.length ? (
+          <Pill
+            testID="all-payments"
+            title={`All ${transactions.total.toLocaleString()} payments`}
+            onPress={() => showTransactions({ account: account.id })}
           />
         ) : null}
-        <Stack.Toolbar.Button
-          icon={toolbarIcon("pencil")}
-          accessibilityLabel="Edit account"
-          onPress={() =>
-            router.push({ pathname: "/account/edit/[id]", params: { id: account.id } })
-          }
-        />
-        <Stack.Toolbar.Button
-          icon={toolbarIcon("trash")}
-          accessibilityLabel="Delete account"
-          onPress={confirmDelete}
-        />
-      </Stack.Toolbar>
-      <Screen {...refresh}>
-        <BalanceCard
-          accountId={account.id}
-          value={Number(account.value)}
-          currency={account.currency}
-          caption={accountSource(account)}
-        />
-
-        {account.ticker && account.units ? (
-          <Section>
-            <Row
-              title="Holding"
-              value={`${formatUnits(Number(account.units))} × ${account.ticker}`}
-            />
-            {paid != null ? (
-              <Row
-                title="Paid"
-                trailing={
-                  <Money value={paid} currency={account.currency} style={{ fontSize: 17 }} />
-                }
-              />
-            ) : null}
-            {performance && (paid != null || gain !== 0) ? (
-              <Row
-                title="Earned"
-                trailing={
-                  <Text style={{ fontSize: 17 }}>
-                    <Money
-                      value={gain}
-                      currency={performance.currency}
-                      signed
-                      style={{ fontSize: 17 }}
-                    />
-                    {paid ? (
-                      <Text style={{ color: colors.secondaryLabel }}>
-                        {" "}
-                        ({formatPercent(gain / paid)})
-                      </Text>
-                    ) : null}
-                  </Text>
-                }
-              />
-            ) : null}
-          </Section>
-        ) : null}
-
-        {holdings.length > 0 ? (
-          <Section
-            title="Holdings"
-            inset={64}
-            action={
-              performance && gain !== 0 ? (
-                <Text style={{ fontSize: 15, color: colors.secondaryLabel }}>
-                  <Money
-                    value={gain}
-                    currency={performance.currency}
-                    signed
-                    cents={false}
-                    style={{ fontSize: 15 }}
-                  />{" "}
-                  earned
-                </Text>
-              ) : undefined
-            }
-          >
-            {holdings.map((holding) => (
-              <Row
-                key={holding.id}
-                title={holding.name}
-                subtitle={
-                  holding.ticker && holding.units
-                    ? `${formatUnits(Number(holding.units))} × ${holding.ticker}`
-                    : accountSubtypeLabels[holding.subtype as AccountSubtype]
-                }
-                leading={<AccountIcon account={holding} />}
-                trailing={
-                  <Money
-                    value={holding.value}
-                    currency={holding.currency}
-                    style={{ fontSize: 16, fontWeight: "500" }}
-                  />
-                }
-                chevron
-                onPress={() => openAccount(holding)}
-              />
-            ))}
-          </Section>
-        ) : null}
-
-        {transactions?.items.length ? (
-          <Section
-            title="Transactions"
-            action={
-              transactions.total > transactions.items.length ? (
-                <SectionLink
-                  label={`All ${transactions.total.toLocaleString()}`}
-                  onPress={() => showTransactions({ account: account.id })}
-                />
-              ) : undefined
-            }
-          >
-            <TransactionRows items={transactions.items} showAccount={false} />
-          </Section>
-        ) : null}
-
-        {!synced && !account.ticker && holdings.length === 0 ? (
-          <Button
+        {byHand ? (
+          <Pill
+            solid
             testID="add-transaction"
-            variant="tinted"
-            title="Add a Transaction"
+            title="Add a payment"
             onPress={() =>
               router.push({ pathname: "/transaction/new", params: { account: account.id } })
             }
           />
         ) : null}
-
-        {account.notes ? (
-          <Section title="Notes">
-            <View style={{ padding: 16 }}>
-              <Text style={{ fontSize: 16, lineHeight: 22, color: colors.label }}>
-                {account.notes}
-              </Text>
-            </View>
-          </Section>
-        ) : null}
-
-        <Note style={{ textAlign: "center" }}>
+        <Pill testID="delete-account" title="Delete account" onPress={confirmDelete} />
+        {account.notes ? <Words style={{ paddingTop: 16 }}>{account.notes}</Words> : null}
+        <Words quiet size={15} style={{ paddingTop: 8 }}>
           {synced
             ? `Kept up to date by ${account.institutionConnection?.institution?.name ?? "your bank"}`
             : account.ticker
               ? "Follows the market price"
               : "You keep this account up to date yourself"}
           {`. Changed ${formatAgo(new Date(account.updated_at))}.`}
-        </Note>
-      </Screen>
-    </>
+        </Words>
+      </View>
+    </Page>
   );
 }

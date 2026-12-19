@@ -31,8 +31,6 @@ export default function SpendingPage() {
   const { data: budgets } = useBudgets(year.data ? month : undefined);
   const { data: categories } = useCategories();
 
-  const open = (view: "budgets" | "recurring") =>
-    router.push({ pathname: "/(app)/(insights)/plans", params: { view, month } });
   // The year already has the month's own figures, so they are there at once.
   const total = year.data?.months.find((item) => item.month === month);
   const data = year.data && {
@@ -71,8 +69,18 @@ export default function SpendingPage() {
         ) : null}
       </View>
       <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: EDGE, marginTop: 20 }}>
-        <Pill wide testID="budgets" title="Budgets" onPress={() => open("budgets")} />
-        <Pill wide testID="bills" title="Bills" onPress={() => open("recurring")} />
+        <Pill
+          wide
+          testID="budgets"
+          title="Budgets"
+          onPress={() => router.push({ pathname: "/(app)/(insights)/budgets", params: { month } })}
+        />
+        <Pill
+          wide
+          testID="bills"
+          title="Bills"
+          onPress={() => router.push("/(app)/(insights)/bills")}
+        />
       </View>
       {data ? (
         <>

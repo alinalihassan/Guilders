@@ -5,11 +5,12 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { Easing, Keyframe } from "react-native-reanimated";
 import Svg, { Circle, Path } from "react-native-svg";
 
-import type { Point } from "@/components/charts";
-import { formatMonth } from "@/lib/date-range";
+import { formatMonth, monthRange, today } from "@/lib/date-range";
 
 import { Words } from "./kit";
 import { EDGE, usePlain } from "./theme";
+
+export type Point = { date: string; value: number };
 
 const DOT = 9;
 
@@ -141,6 +142,65 @@ export function Months({
               {formatMonth(item.month, "short").slice(0, 1)}
             </Words>
           </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The days of a month, each as high as its bills. What is paid is grey, what is to come is not. */
+export function Days({
+  month,
+  days,
+  height,
+}: {
+  /** As YYYY-MM. */
+  month: string;
+  days: Map<number, { paid: number; coming: number }>;
+  height: number;
+}) {
+  const plain = usePlain();
+  const length = Number(monthRange(month).to.slice(8));
+  const now = Number(today().slice(8));
+  const high = Math.max(...[...days.values()].map((day) => day.paid + day.coming), 1);
+  const room = height - 28;
+  // A mortgage next to a subscription: the root keeps the small ones in sight.
+  const tall = (amount: number) => Math.max(Math.sqrt(amount / high) * room, 6);
+  return (
+    <View
+      accessibilityRole="image"
+      accessibilityLabel="Bills by day"
+      style={{ height, flexDirection: "row", paddingHorizontal: EDGE - 1.5 }}
+    >
+      {Array.from({ length }, (_, index) => {
+        const day = index + 1;
+        const { paid = 0, coming = 0 } = days.get(day) ?? {};
+        const labelled = day === now || ((day === 1 || day === length) && Math.abs(day - now) > 2);
+        return (
+          <View key={day} style={{ flex: 1, paddingHorizontal: 1.5, justifyContent: "flex-end" }}>
+            <View
+              style={{
+                height: tall(paid + coming),
+                borderRadius: 4,
+                backgroundColor: coming ? plain.accent : paid ? plain.quiet : plain.soft,
+                opacity: !coming && paid ? 0.5 : 1,
+              }}
+            />
+            <View style={{ height: 28, alignItems: "center", justifyContent: "flex-end" }}>
+              {labelled ? (
+                <Words
+                  size={13}
+                  bold={day === now}
+                  quiet={day !== now}
+                  allowFontScaling={false}
+                  // Wider than the bar it belongs to.
+                  style={{ width: 24, textAlign: "center" }}
+                >
+                  {day}
+                </Words>
+              ) : null}
+            </View>
+          </View>
         );
       })}
     </View>

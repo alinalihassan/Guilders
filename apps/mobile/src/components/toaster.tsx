@@ -1,13 +1,16 @@
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
 import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Press, Words } from "@/components/plain/kit";
+import { useFloatBottom } from "@/components/plain/tab-bar";
+import { EDGE, usePlain } from "@/components/plain/theme";
 import { toast, useToast } from "@/lib/toast";
 
 /** The short line at the bottom that says what just happened, with a way to take it back. */
 export function Toaster() {
   const shown = useToast();
-  const { bottom } = useSafeAreaInsets();
+  const plain = usePlain();
+  const bottom = useFloatBottom();
   if (!shown) return null;
   return (
     <Animated.View
@@ -15,7 +18,7 @@ export function Toaster() {
       entering={FadeInDown.duration(180)}
       exiting={FadeOutDown.duration(180)}
       pointerEvents="box-none"
-      style={{ position: "absolute", left: 16, right: 16, bottom: bottom + 64 }}
+      style={{ position: "absolute", left: EDGE, right: EDGE, bottom }}
     >
       <View
         accessibilityRole="alert"
@@ -23,33 +26,35 @@ export function Toaster() {
           flexDirection: "row",
           alignItems: "center",
           gap: 12,
-          minHeight: 48,
-          paddingHorizontal: 16,
+          minHeight: 56,
+          paddingHorizontal: 22,
           paddingVertical: 10,
-          borderRadius: 14,
-          borderCurve: "continuous",
-          backgroundColor: "#2c2c2e",
-          boxShadow: "0 4px 16px rgba(0,0,0,0.25)",
+          borderRadius: 28,
+          backgroundColor: plain.ink,
         }}
       >
         <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 15, fontWeight: "500", color: "#ffffff" }}>{shown.message}</Text>
+          <Words bold color={plain.page}>
+            {shown.message}
+          </Words>
           {shown.description ? (
-            <Text style={{ fontSize: 13, color: "#c7c7cc" }}>{shown.description}</Text>
+            <Words size={15} color={plain.page} style={{ opacity: 0.7 }}>
+              {shown.description}
+            </Words>
           ) : null}
         </View>
         {shown.action ? (
-          <Pressable
-            hitSlop={10}
+          <Press
+            hitSlop={14}
             onPress={() => {
               shown.action?.onClick();
               toast.dismiss(shown.id);
             }}
           >
-            <Text style={{ fontSize: 15, fontWeight: "600", color: "#64b5ff" }}>
+            <Words bold color={plain.page} style={{ textDecorationLine: "underline" }}>
               {shown.action.label}
-            </Text>
-          </Pressable>
+            </Words>
+          </Press>
         ) : null}
       </View>
     </Animated.View>

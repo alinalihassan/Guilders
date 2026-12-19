@@ -32,6 +32,18 @@ export function barBottom(inset: number) {
   return Math.max(inset - 6, 16);
 }
 
+/** Whether the bar is there: a page that was opened from a tab has a way back instead. */
+function hasBar(segments: string[]) {
+  const at = segments.findIndex((segment) => TABS.some((tab) => tab.group === segment));
+  return at >= 0 && segments.length === at + 1;
+}
+
+/** Where something that floats over the app can sit without covering the bar. */
+export function useFloatBottom() {
+  const { bottom } = useSafeAreaInsets();
+  return barBottom(bottom) + (hasBar(useSegments()) ? HEIGHT + RING + 6 : 0);
+}
+
 export const ADD_BUTTON = { size: HEIGHT, right: EDGE };
 
 /** Three places to be and one thing to do, floating over the page. */
@@ -66,8 +78,7 @@ export function TabBar() {
     borderRadius: HEIGHT / 2 + RING,
     backgroundColor: plain.page,
   };
-  // A page that was opened from a tab has a way back of its own.
-  if (at >= 0 && segments.length > at + 1) return null;
+  if (at >= 0 && !hasBar(segments)) return null;
   return (
     <Animated.View
       entering={FadeInDown.duration(180)}
@@ -102,7 +113,7 @@ export function TabBar() {
                 width: tabWidth,
                 height: HEIGHT - PAD * 2,
                 borderRadius: HEIGHT / 2 - PAD,
-                backgroundColor: plain.ink,
+                backgroundColor: plain.accent,
               },
               slide,
             ]}
@@ -132,7 +143,7 @@ export function TabBar() {
                     bold
                     size={16}
                     maxFontSizeMultiplier={1.2}
-                    color={isOpen ? plain.page : plain.ink}
+                    color={isOpen ? plain.onAccent : plain.ink}
                   >
                     {tab.label}
                   </Words>

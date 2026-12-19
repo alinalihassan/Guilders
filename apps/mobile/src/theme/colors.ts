@@ -115,29 +115,4 @@ export const colors = {
   },
 };
 
-/** What each kind of account is drawn in. The same as on the web. */
-export const GROUP_COLORS = {
-  cash: "#3e84f7",
-  investments: "#34b3a8",
-  property: "#b263ea",
-  debts: "#eb4b63",
-} as const;
-
-/** A concrete colour for places that can't take a platform colour, such as SVG. */
-export function chartColors() {
-  const dark = Appearance.getColorScheme() === "dark";
-  return {
-    line: dark ? "#5aa2ff" : "#0a6cff",
-    /** The colour of text, for a line that should read as part of the page. */
-    ink: dark ? "#ffffff" : "#111111",
-    spending: dark ? "#8e99ab" : "#5b6578",
-    income: dark ? "#4cc38a" : "#1e9e5a",
-    grid: dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.08)",
-    label: dark ? "#9aa0a6" : "#6b7280",
-    over: dark ? "#ff6b6b" : "#e03131",
-    /** What a card is made of, to ring a dot that sits on one. */
-    surface: dark ? "#1c1c1e" : "#ffffff",
-  };
-}
-
 export const RADIUS = Platform.OS === "ios" ? 14 : 16;

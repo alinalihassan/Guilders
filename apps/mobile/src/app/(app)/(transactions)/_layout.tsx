@@ -1,23 +1,19 @@
 import { Stack } from "expo-router/stack";
 
-import { stackHeader } from "@/lib/stack-header";
-import { colors } from "@/theme/colors";
+import { usePlain } from "@/components/plain/theme";
 
 export const unstable_settings = { anchor: "index" };
 
-export default function TransactionsLayout() {
+/** Every page draws its own top, so there is no header. */
+export default function ActivityLayout() {
+  const plain = usePlain();
   return (
     <Stack
       screenOptions={{
-        ...stackHeader(),
-        headerTintColor: colors.label as string,
-        contentStyle: { backgroundColor: colors.groupedBackground },
+        headerShown: false,
+        scrollEdgeEffects: { top: "hidden" },
+        contentStyle: { backgroundColor: plain.page },
       }}
-    >
-      <Stack.Screen
-        name="index"
-        options={{ title: "Activity", headerShown: false, scrollEdgeEffects: { top: "hidden" } }}
-      />
-    </Stack>
+    />
   );
 }

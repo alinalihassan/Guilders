@@ -8,8 +8,9 @@ export const PLAIN_FONTS = {
   [BOLD]: require("../../../assets/fonts/Instrument-SemiBold.ttf"),
 };
 
-/** The green of the app's icon, and what is written on it. */
-const GREEN = "#193029";
+/** The green of the app's icon, for the dark. In thin lines on white it would look black. */
+const DEEP_GREEN = "#193029";
+const GREEN = "#125a41";
 const OFF_WHITE = "#f5f3ec";
 
 /** Side margin of every page. */
@@ -17,12 +18,12 @@ export const EDGE = 20;
 /** How much room the floating bar needs at the end of a page. */
 export const BAR_ROOM = 130;
 
-// `accent` marks what to look at on a page, and fills the page where money is entered.
+// `accent` marks what to look at or press, and fills the pages where money is entered.
 const LIGHT = {
   page: "#ffffff",
-  ink: GREEN,
+  ink: "#14231d",
   quiet: "#6a756f",
-  soft: "#f1f1ed",
+  soft: "#f0f2ee",
   accent: GREEN,
   onAccent: OFF_WHITE,
 };
@@ -30,12 +31,12 @@ const DARK = {
   page: "#0b1613",
   ink: OFF_WHITE,
   quiet: "#8d9a93",
-  soft: GREEN,
+  soft: DEEP_GREEN,
   accent: OFF_WHITE,
-  onAccent: GREEN,
+  onAccent: DEEP_GREEN,
 };
 
-/** Green on white, or off-white on green in the dark. The rest is a shade of those. */
+/** In the light nearly black on white with one green, in the dark off-white on green. */
 export function usePlain() {
   return useColorScheme() === "dark" ? DARK : LIGHT;
 }

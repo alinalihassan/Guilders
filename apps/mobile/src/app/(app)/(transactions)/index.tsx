@@ -13,15 +13,13 @@ import {
 import Animated, { LinearTransition, ZoomIn, ZoomOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { TransactionLogo } from "@/components/logos";
 import { useMoneyText } from "@/components/money";
-import { Fact, Headline, Pill, Press, StatusCover, Top, Words } from "@/components/plain/kit";
+import { Headline, Pill, Press, StatusCover, Top, Words } from "@/components/plain/kit";
+import { Payment } from "@/components/plain/payment";
 import { BAR_ROOM, BOLD, EDGE, usePlain } from "@/components/plain/theme";
 import { SymbolView } from "@/components/symbol";
-import { dayHeading, dayOf, useTransactionNames } from "@/components/transaction-list";
 import { useRefresh } from "@/hooks/use-refresh";
 import { presetRange, RANGE_PRESETS, rangeLabel } from "@/lib/date-range";
-import { formatTime, isDateOnlyTimestamp } from "@/lib/format-time";
 import { pick } from "@/lib/picker";
 import { accountOptions, pickCategory } from "@/lib/pickers";
 import { useAccounts } from "@/lib/queries/useAccounts";
@@ -34,6 +32,7 @@ import {
   useTransactionFeed,
 } from "@/lib/queries/useTransactions";
 import { useUser } from "@/lib/queries/useUser";
+import { dayHeading, dayOf, useTransactionNames } from "@/lib/transaction-names";
 
 const TYPES = [
   { value: undefined, label: "Everything" },
@@ -194,44 +193,6 @@ export default function ActivityPage() {
   );
 }
 
-/** One payment: who, what for, how much. */
-function Payment({
-  item,
-  names,
-}: {
-  item: ListedTransaction;
-  names: ReturnType<typeof useTransactionNames>;
-}) {
-  const plain = usePlain();
-  const isTransfer = item.kind === "transfer";
-  const other = item.other_account_id != null ? names.accounts.get(item.other_account_id) : null;
-  const unsorted = !isTransfer && item.category_id == null;
-  const about = isTransfer
-    ? other
-      ? `${Number(item.amount) < 0 ? "To" : "From"} ${other}`
-      : "Transfer"
-    : unsorted
-      ? "No category"
-      : (names.categories.get(item.category_id!) ?? "Category");
-  const at = new Date(item.timestamp);
-  return (
-    <Fact
-      testID={`transaction-${item.id}`}
-      size={17}
-      leading={<TransactionLogo item={item} size={44} disc={plain.soft} />}
-      label={item.title}
-      // A bank that only says the day gets no time: noon would be made up.
-      note={isDateOnlyTimestamp(at) ? about : `${about} · ${formatTime(at, names.timeFormat)}`}
-      noteColor={unsorted ? plain.ink : undefined}
-      amount={item.amount}
-      currency={item.currency}
-      cents
-      sign
-      onPress={() => router.push(`/transaction/${item.id}`)}
-    />
-  );
-}
-
 function Search({ value, onChange }: { value: string; onChange: (text: string) => void }) {
   const plain = usePlain();
   return (
@@ -318,7 +279,7 @@ function Chip({
             borderRadius: 20,
             paddingHorizontal: 16,
             justifyContent: "center",
-            backgroundColor: active ? plain.ink : plain.soft,
+            backgroundColor: active ? plain.accent : plain.soft,
             transitionProperty: "backgroundColor",
             transitionDuration: 180,
           }}
@@ -327,7 +288,7 @@ function Chip({
             bold
             size={15}
             numberOfLines={1}
-            color={active ? plain.page : plain.ink}
+            color={active ? plain.onAccent : plain.ink}
             style={{ maxWidth: 200 }}
           >
             {label}

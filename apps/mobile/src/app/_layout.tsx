@@ -3,7 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { StatusBar } from "expo-status-bar";
-import { ActivityIndicator, Platform, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { AppLock } from "@/components/app-lock";
@@ -71,7 +71,15 @@ function RootNavigation() {
           <Stack.Screen name="account/edit/[id]" options={{ ...sheet, title: "Edit Account" }} />
           <Stack.Screen name="category/[id]" options={{ ...sheet, title: "Category" }} />
           <Stack.Screen name="recurring/[key]" options={{ ...sheet, title: "Recurring" }} />
-          <Stack.Screen name="budget/[id]" options={{ ...sheet, title: "Budget" }} />
+          {/* On iOS a full-screen modal would ignore its own status bar. */}
+          <Stack.Screen
+            name="budget/[id]"
+            options={{
+              presentation: "transparentModal",
+              animation: "slide_from_bottom",
+              headerShown: false,
+            }}
+          />
           <Stack.Screen name="review" options={{ ...sheet, title: "Review" }} />
           <Stack.Screen name="picker" options={{ ...sheet, title: "" }} />
           <Stack.Screen name="settings" options={{ presentation: "modal" }} />
@@ -87,14 +95,15 @@ function RootNavigation() {
 }
 
 export default function RootLayout() {
+  const colorScheme = useColorScheme();
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <QueryClientProvider client={queryClient}>
         <RootNavigation />
         <Toaster />
-        {/* Android's edge-to-edge bar keeps light icons in light mode unless told otherwise. */}
+        {/* By the app's own scheme: "auto" follows the phone's. */}
         {/* oxlint-disable-next-line react/style-prop-object -- expo-status-bar's style is a name */}
-        {Platform.OS === "android" ? <StatusBar style="auto" /> : null}
+        <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
       </QueryClientProvider>
     </GestureHandlerRootView>
   );

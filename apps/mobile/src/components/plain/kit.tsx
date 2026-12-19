@@ -9,6 +9,7 @@ import {
   type TextProps,
   useWindowDimensions,
   View,
+  Platform,
 } from "react-native";
 import Animated, { useAnimatedStyle, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -132,10 +133,10 @@ export function Pill({
           paddingHorizontal: 22,
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: color ?? (solid ? plain.ink : plain.soft),
+          backgroundColor: color ?? (solid ? plain.accent : plain.soft),
         }}
       >
-        <Words bold numberOfLines={1} color={ink ?? (solid ? plain.page : plain.ink)}>
+        <Words bold numberOfLines={1} color={ink ?? (solid ? plain.onAccent : plain.ink)}>
           {title}
         </Words>
       </View>
@@ -143,20 +144,45 @@ export function Pill({
   );
 }
 
-function TopIcon({
+export function TopIcon({
   symbol,
   label,
   onPress,
+  disabled = false,
+  testID,
 }: {
   symbol: AppSymbol;
   label: string;
   onPress: () => void;
+  disabled?: boolean;
+  testID?: string;
 }) {
   const plain = usePlain();
   return (
-    <Press accessibilityLabel={label} hitSlop={10} scale={0.85} onPress={onPress}>
-      <View style={{ width: 32, height: 44, alignItems: "center", justifyContent: "center" }}>
-        <SymbolView name={symbol} size={22} weight="semibold" tintColor={plain.ink} />
+    <Press
+      accessibilityLabel={label}
+      testID={testID}
+      hitSlop={10}
+      scale={0.85}
+      disabled={disabled}
+      onPress={onPress}
+    >
+      <View
+        style={{
+          width: 32,
+          height: 44,
+          alignItems: "center",
+          justifyContent: "center",
+          opacity: disabled ? 0.3 : 1,
+        }}
+      >
+        <SymbolView
+          name={symbol}
+          // Android's arrows fill less of their box.
+          size={Platform.OS === "android" && symbol.startsWith("chevron") ? 32 : 22}
+          weight="semibold"
+          tintColor={plain.ink}
+        />
       </View>
     </Press>
   );
@@ -189,6 +215,26 @@ export function Top() {
   );
 }
 
+/** The same row on a page that was opened from another: the way back, and what it can do. */
+export function BackTop({ children }: { children?: ReactNode }) {
+  const { top } = useSafeAreaInsets();
+  return (
+    <View
+      style={{
+        paddingTop: top,
+        paddingHorizontal: EDGE - 5,
+        flexDirection: "row",
+        justifyContent: "space-between",
+      }}
+    >
+      <View style={{ marginLeft: -6 }}>
+        <TopIcon symbol="chevron.left" label="Back" testID="back" onPress={() => router.back()} />
+      </View>
+      <View style={{ flexDirection: "row", gap: 12 }}>{children}</View>
+    </View>
+  );
+}
+
 /** Keeps what scrolls away from under the clock. */
 export function StatusCover() {
   const { top } = useSafeAreaInsets();
@@ -208,22 +254,31 @@ export function StatusCover() {
   );
 }
 
-export function Page({ children }: { children: ReactNode }) {
+export function Page({
+  top: bar,
+  children,
+}: {
+  /** In place of the row the three main pages start with. */
+  top?: ReactNode;
+  children: ReactNode;
+}) {
   const plain = usePlain();
-  const { top } = useSafeAreaInsets();
+  const { top, bottom } = useSafeAreaInsets();
   const refresh = useRefresh();
   return (
     <View style={{ flex: 1, backgroundColor: plain.page }}>
+      {/* The way back stays in reach. */}
+      {bar}
       <ScrollView
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: BAR_ROOM, flexGrow: 1 }}
-        refreshControl={<RefreshControl {...refresh} progressViewOffset={top} />}
+        contentContainerStyle={{ paddingBottom: bar ? bottom + 32 : BAR_ROOM, flexGrow: 1 }}
+        refreshControl={<RefreshControl {...refresh} progressViewOffset={bar ? 0 : top} />}
       >
-        <Top />
+        {bar ? null : <Top />}
         {children}
       </ScrollView>
-      <StatusCover />
+      {bar ? null : <StatusCover />}
     </View>
   );
 }
@@ -244,6 +299,55 @@ export function CategoryMark({ icon, size = 40 }: { icon?: string | null; size?:
     >
       {createElement(categoryIcon(icon), { size: size * 0.48, color: plain.ink, strokeWidth: 2.2 })}
     </View>
+  );
+}
+
+/** What a figure is of, in one line right under it: the first part in ink, the rest in grey. */
+export function Under({
+  first,
+  rest,
+  children,
+}: {
+  first?: string | null;
+  /** Never cut off: the first part gives way. */
+  rest?: string | null;
+  /** Buttons at the end of the line. */
+  children?: ReactNode;
+}) {
+  return (
+    <View
+      style={{
+        paddingHorizontal: EDGE,
+        height: 28,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+      }}
+    >
+      {first ? (
+        <Words bold size={20} numberOfLines={1} style={{ flexShrink: 1 }}>
+          {first}
+        </Words>
+      ) : null}
+      {rest ? (
+        <Words bold quiet size={20} numberOfLines={1}>
+          {rest}
+        </Words>
+      ) : null}
+      {children ? (
+        <View style={{ flexDirection: "row", gap: 12, marginLeft: "auto", marginRight: -5 }}>
+          {children}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+export function Heading({ children }: { children: string }) {
+  return (
+    <Words bold size={20} style={{ paddingHorizontal: EDGE, paddingTop: 28, paddingBottom: 6 }}>
+      {children}
+    </Words>
   );
 }
 

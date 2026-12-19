@@ -1,25 +1,19 @@
 import { Stack } from "expo-router/stack";
 
-import { stackSubheader } from "@/lib/stack-header";
-import { colors } from "@/theme/colors";
+import { usePlain } from "@/components/plain/theme";
 
 export const unstable_settings = { anchor: "index" };
 
+/** Every page draws its own top, so there is no header. */
 export default function MoneyLayout() {
+  const plain = usePlain();
   return (
     <Stack
       screenOptions={{
-        ...stackSubheader(),
-        headerTintColor: colors.label as string,
-        headerBackButtonDisplayMode: "minimal",
-        contentStyle: { backgroundColor: colors.groupedBackground },
+        headerShown: false,
+        scrollEdgeEffects: { top: "hidden" },
+        contentStyle: { backgroundColor: plain.page },
       }}
-    >
-      <Stack.Screen
-        name="index"
-        options={{ title: "Money", headerShown: false, scrollEdgeEffects: { top: "hidden" } }}
-      />
-      <Stack.Screen name="account/[id]" options={{ title: "" }} />
-    </Stack>
+    />
   );
 }
