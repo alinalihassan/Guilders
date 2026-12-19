@@ -68,7 +68,6 @@ export const account = pgTable(
     value: numeric("value", { precision: 19, scale: 4 }).notNull(),
   },
   (table) => [
-    index("account_id_idx").on(table.id),
     index("account_user_idx").on(table.user_id),
     index("account_currency_idx").on(table.currency),
     index("account_parent_idx").on(table.parent),

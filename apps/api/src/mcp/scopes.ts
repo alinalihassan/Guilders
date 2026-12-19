@@ -19,6 +19,7 @@ export const MCP_SCOPE_INFO: Record<McpScope, McpScopeInfo> = {
       "View your accounts, transactions, and categories",
       "View your tags and transaction rules",
       "View your documents and file attachments",
+      "View spending, income and recurring payments",
       "View net worth and balance history",
       "View exchange rates and available institutions",
     ],

@@ -83,13 +83,22 @@ export type UserFilesCleanupEvent = {
   };
 };
 
-export type TransactionEnrichmentEvent = {
-  source: "transaction-enrichment";
-  eventType: "enrich-account";
+/** One update of one connection. */
+export type ConnectionSyncEvent = {
+  source: "connection-sync";
+  eventType: "sync";
   payload: {
+    providerName: ProviderName;
     userId: string;
-    accountId: number;
+    institutionConnectionId: number;
   };
+};
+
+/** Ask the model about shops that nothing else recognised. */
+export type CategoriesEvent = {
+  source: "categories";
+  eventType: "ask";
+  payload: { userId: string };
 };
 
 // --- Union ---
@@ -100,4 +109,5 @@ export type WebhookEvent =
   | TellerWebhookEvent
   | ProviderUserCleanupEvent
   | UserFilesCleanupEvent
-  | TransactionEnrichmentEvent;
+  | ConnectionSyncEvent
+  | CategoriesEvent;

@@ -22,6 +22,8 @@ import { Route as pagesauthPagesLoginPageRouteImport } from './app/(pages)/(auth
 import { Route as pagesauthPagesSignUpPageRouteImport } from './app/(pages)/(auth-pages)/sign-up/page'
 import { Route as pagesprotectedAccountsPageRouteImport } from './app/(pages)/(protected)/accounts/page'
 import { Route as pagesprotectedAccountsIdRouteImport } from './app/(pages)/(protected)/accounts/$id'
+import { Route as pagesprotectedAnalysisPageRouteImport } from './app/(pages)/(protected)/analysis/page'
+import { Route as pagesprotectedRecurringPageRouteImport } from './app/(pages)/(protected)/recurring/page'
 import { Route as pagesprotectedSettingsPageRouteImport } from './app/(pages)/(protected)/settings/page'
 import { Route as pagesprotectedTransactionsPageRouteImport } from './app/(pages)/(protected)/transactions/page'
 import { Route as pagesauthPagesOauthConsentPageRouteImport } from './app/(pages)/(auth-pages)/oauth/consent/page'
@@ -33,7 +35,6 @@ import { Route as pagesprotectedSettingsDeveloperPageRouteImport } from './app/(
 import { Route as pagesprotectedSettingsMerchantsPageRouteImport } from './app/(pages)/(protected)/settings/merchants/page'
 import { Route as pagesprotectedSettingsRulesPageRouteImport } from './app/(pages)/(protected)/settings/rules/page'
 import { Route as pagesprotectedSettingsSecurityPageRouteImport } from './app/(pages)/(protected)/settings/security/page'
-import { Route as pagesprotectedSettingsSubscriptionPageRouteImport } from './app/(pages)/(protected)/settings/subscription/page'
 
 const pagesauthFlowsLayoutRoute = pagesauthFlowsLayoutRouteImport.update({
   id: '/(pages)/(auth-flows)',
@@ -104,6 +105,18 @@ const pagesprotectedAccountsIdRoute =
     path: '/accounts/$id',
     getParentRoute: () => pagesprotectedLayoutRoute,
   } as any)
+const pagesprotectedAnalysisPageRoute =
+  pagesprotectedAnalysisPageRouteImport.update({
+    id: '/analysis/',
+    path: '/analysis/',
+    getParentRoute: () => pagesprotectedLayoutRoute,
+  } as any)
+const pagesprotectedRecurringPageRoute =
+  pagesprotectedRecurringPageRouteImport.update({
+    id: '/recurring/',
+    path: '/recurring/',
+    getParentRoute: () => pagesprotectedLayoutRoute,
+  } as any)
 const pagesprotectedSettingsPageRoute =
   pagesprotectedSettingsPageRouteImport.update({
     id: '/',
@@ -170,16 +183,10 @@ const pagesprotectedSettingsSecurityPageRoute =
     path: '/security/',
     getParentRoute: () => pagesprotectedSettingsLayoutRoute,
   } as any)
-const pagesprotectedSettingsSubscriptionPageRoute =
-  pagesprotectedSettingsSubscriptionPageRouteImport.update({
-    id: '/subscription/',
-    path: '/subscription/',
-    getParentRoute: () => pagesprotectedSettingsLayoutRoute,
-  } as any)
 
 export interface FileRoutesByFullPath {
-  '/callback/auth': typeof CallbackAuthRoute
   '/': typeof pagesprotectedPageRoute
+  '/callback/auth': typeof CallbackAuthRoute
   '/settings': typeof pagesprotectedSettingsLayoutRouteWithChildren
   '/onboarding/': typeof pagesauthFlowsOnboardingPageRoute
   '/recovery/': typeof pagesauthFlowsRecoveryPageRoute
@@ -187,6 +194,8 @@ export interface FileRoutesByFullPath {
   '/login/': typeof pagesauthPagesLoginPageRoute
   '/sign-up/': typeof pagesauthPagesSignUpPageRoute
   '/accounts/': typeof pagesprotectedAccountsPageRoute
+  '/analysis/': typeof pagesprotectedAnalysisPageRoute
+  '/recurring/': typeof pagesprotectedRecurringPageRoute
   '/settings/': typeof pagesprotectedSettingsPageRoute
   '/transactions/': typeof pagesprotectedTransactionsPageRoute
   '/accounts/$id': typeof pagesprotectedAccountsIdRoute
@@ -199,17 +208,18 @@ export interface FileRoutesByFullPath {
   '/settings/merchants/': typeof pagesprotectedSettingsMerchantsPageRoute
   '/settings/rules/': typeof pagesprotectedSettingsRulesPageRoute
   '/settings/security/': typeof pagesprotectedSettingsSecurityPageRoute
-  '/settings/subscription/': typeof pagesprotectedSettingsSubscriptionPageRoute
 }
 export interface FileRoutesByTo {
-  '/callback/auth': typeof CallbackAuthRoute
   '/': typeof pagesprotectedPageRoute
+  '/callback/auth': typeof CallbackAuthRoute
   '/onboarding': typeof pagesauthFlowsOnboardingPageRoute
   '/recovery': typeof pagesauthFlowsRecoveryPageRoute
   '/forgot-password': typeof pagesauthPagesForgotPasswordPageRoute
   '/login': typeof pagesauthPagesLoginPageRoute
   '/sign-up': typeof pagesauthPagesSignUpPageRoute
   '/accounts': typeof pagesprotectedAccountsPageRoute
+  '/analysis': typeof pagesprotectedAnalysisPageRoute
+  '/recurring': typeof pagesprotectedRecurringPageRoute
   '/settings': typeof pagesprotectedSettingsPageRoute
   '/transactions': typeof pagesprotectedTransactionsPageRoute
   '/accounts/$id': typeof pagesprotectedAccountsIdRoute
@@ -222,7 +232,6 @@ export interface FileRoutesByTo {
   '/settings/merchants': typeof pagesprotectedSettingsMerchantsPageRoute
   '/settings/rules': typeof pagesprotectedSettingsRulesPageRoute
   '/settings/security': typeof pagesprotectedSettingsSecurityPageRoute
-  '/settings/subscription': typeof pagesprotectedSettingsSubscriptionPageRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -238,6 +247,8 @@ export interface FileRoutesById {
   '/(pages)/(auth-pages)/login/': typeof pagesauthPagesLoginPageRoute
   '/(pages)/(auth-pages)/sign-up/': typeof pagesauthPagesSignUpPageRoute
   '/(pages)/(protected)/accounts/': typeof pagesprotectedAccountsPageRoute
+  '/(pages)/(protected)/analysis/': typeof pagesprotectedAnalysisPageRoute
+  '/(pages)/(protected)/recurring/': typeof pagesprotectedRecurringPageRoute
   '/(pages)/(protected)/settings/': typeof pagesprotectedSettingsPageRoute
   '/(pages)/(protected)/transactions/': typeof pagesprotectedTransactionsPageRoute
   '/(pages)/(protected)/accounts/$id': typeof pagesprotectedAccountsIdRoute
@@ -250,13 +261,12 @@ export interface FileRoutesById {
   '/(pages)/(protected)/settings/merchants/': typeof pagesprotectedSettingsMerchantsPageRoute
   '/(pages)/(protected)/settings/rules/': typeof pagesprotectedSettingsRulesPageRoute
   '/(pages)/(protected)/settings/security/': typeof pagesprotectedSettingsSecurityPageRoute
-  '/(pages)/(protected)/settings/subscription/': typeof pagesprotectedSettingsSubscriptionPageRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    | '/callback/auth'
     | '/'
+    | '/callback/auth'
     | '/settings'
     | '/onboarding/'
     | '/recovery/'
@@ -264,6 +274,8 @@ export interface FileRouteTypes {
     | '/login/'
     | '/sign-up/'
     | '/accounts/'
+    | '/analysis/'
+    | '/recurring/'
     | '/settings/'
     | '/transactions/'
     | '/accounts/$id'
@@ -276,17 +288,18 @@ export interface FileRouteTypes {
     | '/settings/merchants/'
     | '/settings/rules/'
     | '/settings/security/'
-    | '/settings/subscription/'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/callback/auth'
     | '/'
+    | '/callback/auth'
     | '/onboarding'
     | '/recovery'
     | '/forgot-password'
     | '/login'
     | '/sign-up'
     | '/accounts'
+    | '/analysis'
+    | '/recurring'
     | '/settings'
     | '/transactions'
     | '/accounts/$id'
@@ -299,7 +312,6 @@ export interface FileRouteTypes {
     | '/settings/merchants'
     | '/settings/rules'
     | '/settings/security'
-    | '/settings/subscription'
   id:
     | '__root__'
     | '/(pages)/(auth-flows)'
@@ -314,6 +326,8 @@ export interface FileRouteTypes {
     | '/(pages)/(auth-pages)/login/'
     | '/(pages)/(auth-pages)/sign-up/'
     | '/(pages)/(protected)/accounts/'
+    | '/(pages)/(protected)/analysis/'
+    | '/(pages)/(protected)/recurring/'
     | '/(pages)/(protected)/settings/'
     | '/(pages)/(protected)/transactions/'
     | '/(pages)/(protected)/accounts/$id'
@@ -326,7 +340,6 @@ export interface FileRouteTypes {
     | '/(pages)/(protected)/settings/merchants/'
     | '/(pages)/(protected)/settings/rules/'
     | '/(pages)/(protected)/settings/security/'
-    | '/(pages)/(protected)/settings/subscription/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -341,21 +354,21 @@ declare module '@tanstack/react-router' {
     '/(pages)/(auth-flows)': {
       id: '/(pages)/(auth-flows)'
       path: ''
-      fullPath: ''
+      fullPath: '/'
       preLoaderRoute: typeof pagesauthFlowsLayoutRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(pages)/(auth-pages)': {
       id: '/(pages)/(auth-pages)'
       path: ''
-      fullPath: ''
+      fullPath: '/'
       preLoaderRoute: typeof pagesauthPagesLayoutRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(pages)/(protected)': {
       id: '/(pages)/(protected)'
       path: ''
-      fullPath: ''
+      fullPath: '/'
       preLoaderRoute: typeof pagesprotectedLayoutRouteImport
       parentRoute: typeof rootRouteImport
     }
@@ -427,6 +440,20 @@ declare module '@tanstack/react-router' {
       path: '/accounts/$id'
       fullPath: '/accounts/$id'
       preLoaderRoute: typeof pagesprotectedAccountsIdRouteImport
+      parentRoute: typeof pagesprotectedLayoutRoute
+    }
+    '/(pages)/(protected)/analysis/': {
+      id: '/(pages)/(protected)/analysis/'
+      path: '/analysis'
+      fullPath: '/analysis/'
+      preLoaderRoute: typeof pagesprotectedAnalysisPageRouteImport
+      parentRoute: typeof pagesprotectedLayoutRoute
+    }
+    '/(pages)/(protected)/recurring/': {
+      id: '/(pages)/(protected)/recurring/'
+      path: '/recurring'
+      fullPath: '/recurring/'
+      preLoaderRoute: typeof pagesprotectedRecurringPageRouteImport
       parentRoute: typeof pagesprotectedLayoutRoute
     }
     '/(pages)/(protected)/settings/': {
@@ -506,13 +533,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof pagesprotectedSettingsSecurityPageRouteImport
       parentRoute: typeof pagesprotectedSettingsLayoutRoute
     }
-    '/(pages)/(protected)/settings/subscription/': {
-      id: '/(pages)/(protected)/settings/subscription/'
-      path: '/subscription'
-      fullPath: '/settings/subscription/'
-      preLoaderRoute: typeof pagesprotectedSettingsSubscriptionPageRouteImport
-      parentRoute: typeof pagesprotectedSettingsLayoutRoute
-    }
   }
 }
 
@@ -557,7 +577,6 @@ interface pagesprotectedSettingsLayoutRouteChildren {
   pagesprotectedSettingsMerchantsPageRoute: typeof pagesprotectedSettingsMerchantsPageRoute
   pagesprotectedSettingsRulesPageRoute: typeof pagesprotectedSettingsRulesPageRoute
   pagesprotectedSettingsSecurityPageRoute: typeof pagesprotectedSettingsSecurityPageRoute
-  pagesprotectedSettingsSubscriptionPageRoute: typeof pagesprotectedSettingsSubscriptionPageRoute
 }
 
 const pagesprotectedSettingsLayoutRouteChildren: pagesprotectedSettingsLayoutRouteChildren =
@@ -576,8 +595,6 @@ const pagesprotectedSettingsLayoutRouteChildren: pagesprotectedSettingsLayoutRou
     pagesprotectedSettingsRulesPageRoute: pagesprotectedSettingsRulesPageRoute,
     pagesprotectedSettingsSecurityPageRoute:
       pagesprotectedSettingsSecurityPageRoute,
-    pagesprotectedSettingsSubscriptionPageRoute:
-      pagesprotectedSettingsSubscriptionPageRoute,
   }
 
 const pagesprotectedSettingsLayoutRouteWithChildren =
@@ -589,6 +606,8 @@ interface pagesprotectedLayoutRouteChildren {
   pagesprotectedPageRoute: typeof pagesprotectedPageRoute
   pagesprotectedSettingsLayoutRoute: typeof pagesprotectedSettingsLayoutRouteWithChildren
   pagesprotectedAccountsPageRoute: typeof pagesprotectedAccountsPageRoute
+  pagesprotectedAnalysisPageRoute: typeof pagesprotectedAnalysisPageRoute
+  pagesprotectedRecurringPageRoute: typeof pagesprotectedRecurringPageRoute
   pagesprotectedTransactionsPageRoute: typeof pagesprotectedTransactionsPageRoute
   pagesprotectedAccountsIdRoute: typeof pagesprotectedAccountsIdRoute
 }
@@ -598,6 +617,8 @@ const pagesprotectedLayoutRouteChildren: pagesprotectedLayoutRouteChildren = {
   pagesprotectedSettingsLayoutRoute:
     pagesprotectedSettingsLayoutRouteWithChildren,
   pagesprotectedAccountsPageRoute: pagesprotectedAccountsPageRoute,
+  pagesprotectedAnalysisPageRoute: pagesprotectedAnalysisPageRoute,
+  pagesprotectedRecurringPageRoute: pagesprotectedRecurringPageRoute,
   pagesprotectedTransactionsPageRoute: pagesprotectedTransactionsPageRoute,
   pagesprotectedAccountsIdRoute: pagesprotectedAccountsIdRoute,
 }

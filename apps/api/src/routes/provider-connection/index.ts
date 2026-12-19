@@ -5,6 +5,7 @@ import { selectProviderConnectionSchema } from "../../db/schema/provider-connect
 import { documented, idParamSchema, jsonError, validate } from "../../lib/http";
 import { requireAuth, type AuthEnv } from "../../middleware/auth";
 import { errorSchema } from "../../utils/error";
+import { withoutSecret } from "./types";
 
 export const providerConnectionRoutes = new Hono<AuthEnv>()
   .use(requireAuth)
@@ -19,12 +20,8 @@ export const providerConnectionRoutes = new Hono<AuthEnv>()
     async (c) => {
       const user = c.get("user");
       const db = c.get("db");
-      return c.json(
-        await db.query.providerConnection.findMany({
-          where: { user_id: user.id },
-        }),
-        200,
-      );
+      const rows = await db.query.providerConnection.findMany({ where: { user_id: user.id } });
+      return c.json(rows.map(withoutSecret), 200);
     },
   )
   .get(
@@ -46,6 +43,6 @@ export const providerConnectionRoutes = new Hono<AuthEnv>()
       if (!result) {
         return jsonError(c, 404, "Provider connection not found");
       }
-      return c.json(result, 200);
+      return c.json(withoutSecret(result), 200);
     },
   );

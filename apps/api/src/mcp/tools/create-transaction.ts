@@ -1,10 +1,9 @@
-import { eq, sql } from "drizzle-orm";
 import * as z from "zod/v4";
 
-import { account } from "../../db/schema/accounts";
-import { transaction } from "../../db/schema/transactions";
+import { TRANSACTION_KINDS, type TransactionKind } from "../../db/schema/transactions";
 import { createDb } from "../../lib/db";
-import { makeTextPayload, type McpToolDefinition } from "./types";
+import { createTransaction } from "../../lib/transactions";
+import { attempt, makeTextPayload, type McpToolDefinition } from "./types";
 
 type CreateTransactionInput = {
   account_id: number;
@@ -14,6 +13,9 @@ type CreateTransactionInput = {
   description: string;
   category_id?: number;
   merchant_id?: number;
+  kind?: TransactionKind;
+  notes?: string;
+  tag_ids?: number[];
 };
 
 export const createTransactionTool: McpToolDefinition<CreateTransactionInput> = {
@@ -28,115 +30,21 @@ export const createTransactionTool: McpToolDefinition<CreateTransactionInput> = 
     description: z.string().min(1),
     category_id: z.number().int().optional(),
     merchant_id: z.number().int().positive().optional(),
+    kind: z
+      .enum(TRANSACTION_KINDS)
+      .optional()
+      .describe("transfer for money between the user's own accounts, refund for money back"),
+    notes: z.string().optional(),
+    tag_ids: z.array(z.number().int()).optional(),
   },
-  handler: async (
-    { account_id, amount, currency, timestamp, description, category_id, merchant_id },
-    { userId },
-  ) => {
-    try {
-      const db = createDb();
-
-      const accountResult = await db.query.account.findFirst({
-        where: {
-          id: account_id,
-          user_id: userId,
-        },
-      });
-
-      if (!accountResult) {
-        return {
-          isError: true,
-          content: [{ type: "text", text: "Account not found or does not belong to user." }],
-        };
-      }
-
-      const accountCurrency = accountResult.currency;
-      if (currency !== accountCurrency) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text",
-              text: `Transaction currency (${currency}) must match account currency (${accountCurrency}).`,
-            },
-          ],
-        };
-      }
-
-      if (category_id) {
-        const categoryResult = await db.query.category.findFirst({
-          where: {
-            id: category_id,
-            user_id: userId,
-          },
-        });
-
-        if (!categoryResult) {
-          return {
-            isError: true,
-            content: [{ type: "text", text: "Category not found or does not belong to user." }],
-          };
-        }
-      }
-
-      if (merchant_id !== undefined) {
-        const merchantResult = await db.query.merchant.findFirst({
-          where: {
-            id: merchant_id,
-            user_id: userId,
-          },
-        });
-
-        if (!merchantResult) {
-          return {
-            isError: true,
-            content: [{ type: "text", text: "Merchant not found or does not belong to user." }],
-          };
-        }
-      }
-
-      const newTransaction = await db.transaction(async (tx) => {
-        await tx
-          .update(account)
-          .set({
-            value: sql`${account.value} + (${amount})::numeric`,
-            updated_at: new Date(),
-          })
-          .where(eq(account.id, account_id));
-
-        const [transactionResult] = await tx
-          .insert(transaction)
-          .values({
-            account_id,
-            amount: amount.toString(),
-            currency,
-            timestamp: new Date(timestamp),
-            description,
-            category_id: category_id ?? null,
-            merchant_id: merchant_id ?? null,
-          })
-          .returning();
-
-        return transactionResult;
-      });
-
-      if (!newTransaction) {
-        return {
-          isError: true,
-          content: [{ type: "text", text: "Failed to create transaction." }],
-        };
-      }
-
-      return makeTextPayload({
+  handler: ({ amount, ...fields }, { userId }) =>
+    attempt("create this transaction", async () =>
+      makeTextPayload({
         userId,
-        transaction: newTransaction,
-      });
-    } catch (error) {
-      console.error("MCP create_transaction failed:", error);
-      return {
-        isError: true,
-        content: [{ type: "text", text: "Failed to create transaction." }],
-      };
-    }
-  },
+        transaction: await createTransaction(createDb(), userId, {
+          ...fields,
+          amount: amount.toString(),
+        }),
+      }),
+    ),
 };

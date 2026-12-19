@@ -1,0 +1,515 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "9f5468ce-7b3f-43ec-9018-99d6b9d4430a",
+  "prevIds": [
+    "4b62d12c-f7d3-479e-b401-bb915dd99f44"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "recurring_decision"
+      ],
+      "writes": [
+        "s|tbl|public.recurring_decision",
+        "n|tbl|public.recurring_decision",
+        "e|tbl|public.recurring_decision",
+        "n|rel|public.recurring_decision",
+        "n|type|public.recurring_decision",
+        "n|rel|public.recurring_decision_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "transaction",
+        "transaction_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.transaction_id_idx",
+        "n|idx|public.transaction_id_idx",
+        "e|idx|public.transaction_id_idx",
+        "n|rel|public.transaction_id_idx"
+      ],
+      "reads": [
+        "e|tbl|public.transaction",
+        "n|sch|public",
+        "e|col|public.transaction.id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "transaction",
+        "transaction_account_idx"
+      ],
+      "writes": [
+        "s|idx|public.transaction_account_idx",
+        "n|idx|public.transaction_account_idx",
+        "e|idx|public.transaction_account_idx",
+        "n|rel|public.transaction_account_idx"
+      ],
+      "reads": [
+        "e|tbl|public.transaction",
+        "n|sch|public",
+        "e|col|public.transaction.account_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "account",
+        "account_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.account_id_idx",
+        "n|idx|public.account_id_idx",
+        "e|idx|public.account_id_idx",
+        "n|rel|public.account_id_idx"
+      ],
+      "reads": [
+        "e|tbl|public.account",
+        "n|sch|public",
+        "e|col|public.account.id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "category",
+        "category_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.category_id_idx",
+        "n|idx|public.category_id_idx",
+        "e|idx|public.category_id_idx",
+        "n|rel|public.category_id_idx"
+      ],
+      "reads": [
+        "e|tbl|public.category",
+        "n|sch|public",
+        "e|col|public.category.id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "document",
+        "document_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.document_id_idx",
+        "n|idx|public.document_id_idx",
+        "e|idx|public.document_id_idx",
+        "n|rel|public.document_id_idx"
+      ],
+      "reads": [
+        "e|tbl|public.document",
+        "n|sch|public",
+        "e|col|public.document.id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "institution_connection",
+        "institution_connection_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.institution_connection_id_idx",
+        "n|idx|public.institution_connection_id_idx",
+        "e|idx|public.institution_connection_id_idx",
+        "n|rel|public.institution_connection_id_idx"
+      ],
+      "reads": [
+        "e|tbl|public.institution_connection",
+        "n|sch|public",
+        "e|col|public.institution_connection.id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "institution",
+        "institution_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.institution_id_idx",
+        "n|idx|public.institution_id_idx",
+        "e|idx|public.institution_id_idx",
+        "n|rel|public.institution_id_idx"
+      ],
+      "reads": [
+        "e|tbl|public.institution",
+        "n|sch|public",
+        "e|col|public.institution.id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "provider_connection",
+        "provider_connection_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.provider_connection_id_idx",
+        "n|idx|public.provider_connection_id_idx",
+        "e|idx|public.provider_connection_id_idx",
+        "n|rel|public.provider_connection_id_idx"
+      ],
+      "reads": [
+        "e|tbl|public.provider_connection",
+        "n|sch|public",
+        "e|col|public.provider_connection.id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "transaction",
+        "category_source"
+      ],
+      "writes": [
+        "s|col|public.transaction.category_source",
+        "n|col|public.transaction.category_source",
+        "e|col|public.transaction.category_source"
+      ],
+      "reads": [
+        "n|tbl|public.transaction",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "transaction",
+        "kind"
+      ],
+      "writes": [
+        "s|col|public.transaction.kind",
+        "n|col|public.transaction.kind",
+        "e|col|public.transaction.kind"
+      ],
+      "reads": [
+        "n|tbl|public.transaction",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "transaction",
+        "reviewed_at"
+      ],
+      "writes": [
+        "s|col|public.transaction.reviewed_at",
+        "n|col|public.transaction.reviewed_at",
+        "e|col|public.transaction.reviewed_at"
+      ],
+      "reads": [
+        "n|tbl|public.transaction",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "transaction",
+        "transaction_account_timestamp_idx"
+      ],
+      "writes": [
+        "s|idx|public.transaction_account_timestamp_idx",
+        "n|idx|public.transaction_account_timestamp_idx",
+        "e|idx|public.transaction_account_timestamp_idx",
+        "n|rel|public.transaction_account_timestamp_idx"
+      ],
+      "reads": [
+        "n|tbl|public.transaction",
+        "n|sch|public",
+        "n|col|public.transaction.account_id",
+        "n|col|public.transaction.timestamp"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "recurring_decision"
+      ],
+      "writes": [
+        "s|fk|public.recurring_decision.recurring_decision_user_id_user_id_fkey",
+        "n|fk|public.recurring_decision.recurring_decision_user_id_user_id_fkey",
+        "e|fk|public.recurring_decision.recurring_decision_user_id_user_id_fkey",
+        "n|con|public.recurring_decision.recurring_decision_user_id_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.recurring_decision",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.recurring_decision.user_id",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "recurring_decision",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "recurring_decision",
+        "name": "user_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "recurring_decision",
+        "name": "key",
+        "type": "varchar(255)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "recurring_decision",
+        "name": "status",
+        "type": "varchar(20)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "recurring_decision",
+        "name": "updated_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "transaction",
+        "name": "category_source",
+        "type": "varchar(20)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "transaction",
+        "name": "kind",
+        "type": "varchar(20)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'standard'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "transaction",
+        "name": "reviewed_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "transaction",
+        "name": "transaction_account_timestamp_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "account_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "timestamp",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "recurring_decision",
+        "name": "recurring_decision_user_id_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "recurring_decision",
+        "name": "recurring_decision_pkey",
+        "columns": [
+          "user_id",
+          "key"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"account_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"category_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"document_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"institution_connection_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"institution_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"provider_connection_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"transaction_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"transaction_account_idx\"]"
+    }
+  ]
+}

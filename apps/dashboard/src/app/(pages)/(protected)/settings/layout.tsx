@@ -1,8 +1,8 @@
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute, Link, Outlet, redirect, useLocation } from "@tanstack/react-router";
+import { useEffect, useRef } from "react";
 
-import { SettingsHeader } from "@/components/settings/settings-header";
-import { MainScrollProvider } from "@/lib/scroll-context";
+import { PageHeader } from "@/components/common/page-header";
+import { SETTINGS_PAGES } from "@/lib/navigation";
 
 export const Route = createFileRoute("/(pages)/(protected)/settings")({
   beforeLoad: ({ location }) => {
@@ -15,23 +15,40 @@ export const Route = createFileRoute("/(pages)/(protected)/settings")({
 });
 
 function SettingsLayout() {
-  const [isScrolled, setIsScrolled] = useState(false);
+  const path = useLocation({ select: (location) => location.pathname });
+  const nav = useRef<HTMLElement>(null);
+
+  // On a phone the tabs scroll sideways, so bring the current one into view.
+  useEffect(() => {
+    const bar = nav.current;
+    const tab = bar?.querySelector<HTMLElement>(`a[href="${path}"]`);
+    if (bar && tab) bar.scrollLeft = tab.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2;
+  }, [path]);
 
   return (
-    <MainScrollProvider isScrolled={isScrolled}>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <SettingsHeader />
-        <main
-          className="flex flex-1 flex-col overflow-auto px-4 md:px-6"
-          onScroll={(e) => setIsScrolled((e.currentTarget as HTMLElement).scrollTop > 0)}
+    <>
+      <PageHeader title="Settings" />
+      <div className="flex flex-col gap-6 md:flex-row md:gap-12">
+        <nav
+          ref={nav}
+          aria-label="Settings"
+          className="relative -mx-4 flex gap-1 overflow-x-auto px-4 md:mx-0 md:w-44 md:shrink-0 md:flex-col md:px-0"
         >
-          <div className="mt-6 space-y-6 pb-8">
-            <div className="flex-1 lg:max-w-2xl">
-              <Outlet />
-            </div>
-          </div>
-        </main>
+          {SETTINGS_PAGES.map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              className="text-muted-foreground hover:bg-accent focus-visible:ring-ring rounded-lg px-3 py-2 text-sm whitespace-nowrap outline-none focus-visible:ring-2"
+              activeProps={{ className: "bg-accent text-foreground font-medium" }}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="min-w-0 flex-1 lg:max-w-2xl">
+          <Outlet />
+        </div>
       </div>
-    </MainScrollProvider>
+    </>
   );
 }

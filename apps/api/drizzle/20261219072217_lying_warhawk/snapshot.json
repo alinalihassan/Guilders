@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "5546031c-532d-4f8f-a922-b304a75362c1",
+  "prevIds": [
+    "d1238aff-ef34-4973-8c7f-c4101cb3b2be"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "institution_connection",
+        "history_complete"
+      ],
+      "writes": [
+        "s|col|public.institution_connection.history_complete",
+        "n|col|public.institution_connection.history_complete",
+        "e|col|public.institution_connection.history_complete"
+      ],
+      "reads": [
+        "n|tbl|public.institution_connection",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "institution_connection",
+        "name": "history_complete",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

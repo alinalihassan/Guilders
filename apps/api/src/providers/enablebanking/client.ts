@@ -1,6 +1,8 @@
 import { createPrivateKey, sign, type KeyObject } from "node:crypto";
 
+import { ProviderError } from "../provider-error";
 import type {
+  Application,
   ASPSP,
   AccountResource,
   AuthorizeSessionResponse,
@@ -49,6 +51,29 @@ type RequestConfig = {
   options?: RequestOptions;
   fetchAll?: boolean;
 };
+
+export class EnableBankingError extends ProviderError {
+  constructor(
+    readonly status: number,
+    /** Such as "EXPIRED_SESSION". Null when there was no readable answer. */
+    readonly code: string | null,
+  ) {
+    super(
+      status === 429
+        ? "Your bank only allows a few updates a day. Try again later."
+        : `Enable Banking isn't answering right now (${code ?? status}). Try again later.`,
+    );
+    this.name = "EnableBankingError";
+  }
+
+  static async from(response: Response): Promise<EnableBankingError> {
+    const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+    return new EnableBankingError(
+      response.status,
+      typeof body?.error === "string" ? body.error : null,
+    );
+  }
+}
 
 export class EnableBankingClient {
   private readonly baseUrl = "https://api.enablebanking.com";
@@ -113,8 +138,7 @@ export class EnableBankingClient {
     });
 
     if (!response.ok) {
-      const text = await response.text();
-      throw new Error(`EnableBanking API error ${response.status}: ${text}`);
+      throw await EnableBankingError.from(response);
     }
 
     let data = await response.json();
@@ -143,9 +167,7 @@ export class EnableBankingClient {
         });
 
         if (!response.ok) {
-          throw new Error(
-            `Enable Banking API pagination failed: ${response.status} ${response.statusText} — ${await response.text()}`,
-          );
+          throw await EnableBankingError.from(response);
         }
 
         data = await response.json();
@@ -162,6 +184,10 @@ export class EnableBankingClient {
     }
 
     return resultData as T;
+  }
+
+  async getApplication(): Promise<Application> {
+    return this.request<Application>({ endpoint: "/application", returnType: "single" });
   }
 
   async getASPSPs(): Promise<ASPSP[]> {

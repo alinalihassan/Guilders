@@ -1,42 +1,15 @@
-import * as z from "zod/v4";
-
-import { applyRuleToExisting } from "../../lib/apply-rules";
 import { createDb } from "../../lib/db";
-import { makeTextPayload, type McpToolDefinition } from "./types";
+import { runRules } from "../../lib/rules";
+import { attempt, makeTextPayload, type McpToolDefinition } from "./types";
 
-type ApplyRuleInput = {
-  id: number;
-};
-
-export const applyRuleTool: McpToolDefinition<ApplyRuleInput> = {
+export const applyRuleTool: McpToolDefinition<Record<string, never>> = {
   name: "apply_rule",
   description:
-    "Apply an existing rule to matching existing transactions. Locked attributes are not overwritten.",
+    "Ask every rule again about all transactions the user hasn't checked themselves. This already happens after each change to a rule, each import and each sync, so it is rarely needed. `changed` says how many transactions changed.",
   requiredScope: "write",
-  inputSchema: {
-    id: z.number().int(),
-  },
-  handler: async ({ id }, { userId }) => {
-    try {
-      const db = createDb();
-      const existing = await db.query.rule.findFirst({
-        where: { id, user_id: userId },
-      });
-      if (!existing) {
-        return {
-          isError: true,
-          content: [{ type: "text", text: "Rule not found." }],
-        };
-      }
-
-      const result = await applyRuleToExisting(db, userId, id);
-      return makeTextPayload({ userId, ...result });
-    } catch (error) {
-      console.error("MCP apply_rule failed:", error);
-      return {
-        isError: true,
-        content: [{ type: "text", text: "Failed to apply rule." }],
-      };
-    }
-  },
+  inputSchema: {},
+  handler: (_input, { userId }) =>
+    attempt("apply the rules", async () =>
+      makeTextPayload({ userId, changed: await runRules(createDb(), userId) }),
+    ),
 };

@@ -1,39 +1,53 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { SettingsPage } from "@/components/settings/settings-page";
 import { SettingsSubsection } from "@/components/settings/settings-subsection";
-import { Separator } from "@/components/ui/separator";
 
 import { ApiKeysSection } from "./api-keys-section";
+import { AssistantsSection } from "./assistants-section";
 import { WebhooksSection } from "./webhooks-section";
 
 export const Route = createFileRoute("/(pages)/(protected)/settings/developer/")({
+  head: () => ({ meta: [{ title: "Developer · Guilders" }] }),
   component: DeveloperPage,
 });
 
 function DeveloperPage() {
   return (
-    <div className="space-y-6">
-      <div>
-        <h3 className="text-lg font-medium">Developer</h3>
-        <p className="text-muted-foreground text-sm">
-          Manage API keys and webhooks for programmatic access to your data.
-        </p>
-      </div>
-      <Separator />
-      <div className="space-y-8">
-        <SettingsSubsection
-          title="API keys"
-          description="Use API keys to access your data programmatically. Store generated keys securely because they are shown only once."
-        >
-          <ApiKeysSection />
-        </SettingsSubsection>
-        <SettingsSubsection
-          title="Webhooks"
-          description="Receive events when your accounts, transactions, or categories change. Add a URL to receive POST requests with a signed payload."
-        >
-          <WebhooksSection />
-        </SettingsSubsection>
-      </div>
-    </div>
+    <SettingsPage
+      title="Developer"
+      description={
+        <>
+          Use your data in scripts, other apps and AI assistants.{" "}
+          <a
+            href="https://docs.guilders.app"
+            target="_blank"
+            rel="noreferrer"
+            className="text-foreground underline underline-offset-4"
+          >
+            Read the documentation
+          </a>
+        </>
+      }
+    >
+      <SettingsSubsection
+        title="AI assistants"
+        description="Add this address to Claude, Cursor or another assistant that supports MCP. It asks you to sign in, and you decide what it may do."
+      >
+        <AssistantsSection />
+      </SettingsSubsection>
+      <SettingsSubsection
+        title="API keys"
+        description="Anyone with a key can read and change your data. A new key is shown once, so save it somewhere safe."
+      >
+        <ApiKeysSection />
+      </SettingsSubsection>
+      <SettingsSubsection
+        title="Webhooks"
+        description="Get a signed POST request whenever your accounts, transactions or categories change."
+      >
+        <WebhooksSection />
+      </SettingsSubsection>
+    </SettingsPage>
   );
 }

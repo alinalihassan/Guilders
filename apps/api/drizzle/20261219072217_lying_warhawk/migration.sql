@@ -1,0 +1,1 @@
+ALTER TABLE "institution_connection" ADD COLUMN "history_complete" boolean DEFAULT false NOT NULL;

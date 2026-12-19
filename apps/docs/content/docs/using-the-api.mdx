@@ -27,7 +27,18 @@ The dashboard itself uses a Better Auth session cookie. Some clients also send `
 - `GET /api/account` — list all accounts for the authenticated user.
 - `POST /api/account` — create a manual account.
 - `GET /api/transaction` — list transactions (newest first).
+- `GET /api/transaction/search` — search and filter, one page at a time, with totals for everything that matched.
 - `POST /api/transaction` — create a manual transaction.
+- `POST /api/transaction/import` — add up to 5,000 statement rows. Rows already in the account are skipped and the rest are categorised.
+- `PATCH /api/transaction/bulk` — set the category, merchant or kind of several transactions.
+- `GET /api/insights/cash-flow?from=&to=` — income and spending by month, category and merchant.
+- `GET /api/insights/months?category=&merchant=` — the last twelve months of one category, merchant or any other search.
+- `GET /api/insights/spending-pace?month=` — spending added up day by day, next to the month before.
+- `GET /api/insights/budgets?month=` — every category with a `monthly_budget` and what was spent in it, subcategories included.
+- `GET /api/market/search?q=` — find a stock, fund or coin by name, ticker or ISIN.
+- `GET /api/market/quote?symbol=&type=` — its price today.
+- `GET /api/insights/recurring` — bills, subscriptions and income that repeat. `PUT` the `keys` with a `status` of `confirmed` or `dismissed` to answer for them, or `detected` to take that back.
+- `POST /api/rule` — make a [rule](/concepts#rules). It applies at once, to past and future transactions. `POST /api/rule/preview` shows what it would change first.
 - `GET /api/account/:id/transaction` — transactions for one account.
 
 ## Example Requests
@@ -53,6 +64,19 @@ curl https://guilders.app/api/account \
     "subtype": "depository",
     "value": "5000",
     "currency": "USD"
+  }'
+```
+
+```bash
+curl https://guilders.app/api/transaction/import \
+  -X POST \
+  -H "x-api-key: $GUILDERS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "account_id": 123,
+    "rows": [
+      { "date": "2026-11-03", "amount": -23.4, "description": "ALBERT HEIJN 1521 AMSTERDAM" }
+    ]
   }'
 ```
 

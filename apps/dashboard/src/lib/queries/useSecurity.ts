@@ -69,3 +69,12 @@ export function useDeletePasskey() {
     },
   });
 }
+
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: async (input: { currentPassword: string; newPassword: string }) => {
+      const { error } = await authClient.changePassword({ ...input, revokeOtherSessions: true });
+      if (error) throw new Error(error.message);
+    },
+  });
+}

@@ -14,8 +14,7 @@
     "isolatedModules": true,
     "jsx": "react-jsx",
     "paths": {
-      "@/*": ["./*"],
-      "fumadocs-mdx:collections/*": ["./.source/*"]
+      "@/*": ["./*"]
     },
     "plugins": [
       {

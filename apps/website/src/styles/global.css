@@ -30,7 +30,7 @@
       --c-bg: #0a0a0a;
       --c-fg: #fafafa;
       --c-gold: #a3a3a3;
-      --c-dim: #737373;
+      --c-dim: #8a8a8a;
       --c-line: #262626;
     }
   }
@@ -39,6 +39,11 @@
   *::before,
   *::after {
     border-radius: 0 !important;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--c-fg);
+    outline-offset: 3px;
   }
 
   ::selection {

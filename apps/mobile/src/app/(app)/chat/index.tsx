@@ -294,11 +294,13 @@ export default function ChatScreen() {
 
   // Create transport with auth headers
   const transport = useMemo(() => {
-    const cookies = authClient.getCookie();
     return new TextStreamChatTransport({
       api: `${BASE_URL}/api/chat`,
       fetch: expoFetch as unknown as typeof globalThis.fetch,
-      headers: cookies ? { Cookie: cookies } : undefined,
+      headers: async (): Promise<Record<string, string>> => {
+        const cookies = await authClient.getCookie();
+        return cookies ? { Cookie: cookies } : {};
+      },
     });
   }, []);
 

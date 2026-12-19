@@ -1,37 +1,21 @@
-import { sql } from "drizzle-orm";
-
-import { rate } from "../db/schema/rates";
+import { todayUtcDate } from "../lib/calendar-dates";
 import { createDb } from "../lib/db";
-import { getFrankfurter } from "../lib/frankfurter";
+import { type DayRate, getEcbRates, getWorldRates } from "../lib/frankfurter";
+import { saveRates } from "../lib/rates";
 
 export async function syncExchangeRates() {
   const db = createDb();
-  const frankfurter = getFrankfurter();
-  const latest = await frankfurter.getLatestRates("EUR");
-
-  const supportedCurrencies = await db.query.currency.findMany();
-  const supportedCodes = new Set(supportedCurrencies.map((c) => c.code));
-
-  const filteredRates = Object.entries(latest.rates)
-    .filter(([code]) => supportedCodes.has(code))
-    .map(([currency_code, rateValue]) => ({
-      currency_code,
-      date: latest.date,
-      rate: rateValue.toString(),
-    }));
-
-  if (filteredRates.length === 0) {
-    console.log("No supported currencies found in rates");
-    return;
+  const [ecb, world] = await Promise.allSettled([getEcbRates(), getWorldRates(todayUtcDate())]);
+  for (const result of [ecb, world]) {
+    if (result.status === "rejected") console.error("Exchange rates failed", result.reason);
   }
-
-  await db
-    .insert(rate)
-    .values(filteredRates)
-    .onConflictDoUpdate({
-      target: [rate.currency_code, rate.date],
-      set: { rate: sql`excluded.rate` },
-    });
-
-  console.log(`Synced ${filteredRates.length} exchange rates for ${latest.date}`);
+  const main: DayRate[] = ecb.status === "fulfilled" ? ecb.value : [];
+  // The history of these comes from the ECB, so the others only fill in what it doesn't have.
+  const fromEcb = new Set(main.map((item) => item.currency_code));
+  const others =
+    ecb.status === "fulfilled" && world.status === "fulfilled"
+      ? world.value.filter((item) => !fromEcb.has(item.currency_code))
+      : [];
+  const saved = await saveRates(db, [...main, ...others]);
+  console.log(`Synced ${saved} exchange rates`);
 }

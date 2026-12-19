@@ -1,4 +1,6 @@
 import { createDb } from "../../lib/db";
+import { openSecret } from "../../lib/secrets";
+import { signedBalance } from "../signed-balance";
 import type {
   AccountParams,
   ConnectionParams,
@@ -73,7 +75,8 @@ export class LunchFlowProvider implements IProvider {
 
     const institutionKey = instConn.institution.provider_institution_id;
     const fallbackLogo = instConn.institution?.logo_url ?? "";
-    const lunchFlowAccounts = await client.listAccounts(instConn.providerConnection.secret);
+    const apiKey = await openSecret(instConn.providerConnection.secret);
+    const lunchFlowAccounts = await client.listAccounts(apiKey);
 
     const accounts: ProviderAccount[] = [];
     for (const lunchFlowAccount of lunchFlowAccounts) {
@@ -82,19 +85,16 @@ export class LunchFlowProvider implements IProvider {
         continue;
       }
 
-      let value = "0";
+      let value: string | undefined;
       let currency = normalizeCurrency(lunchFlowAccount.currency);
       try {
-        const balance = await client.getAccountBalance(
-          instConn.providerConnection.secret,
-          lunchFlowAccount.id,
-        );
+        const balance = await client.getAccountBalance(apiKey, lunchFlowAccount.id);
         if (balance) {
           value = balance.amount;
           currency = normalizeCurrency(balance.currency ?? lunchFlowAccount.currency);
         }
       } catch {
-        // Some Lunch Flow accounts do not expose a balance.
+        // Some Lunch Flow accounts do not expose a balance, and any request can fail.
       }
 
       const mapped = mapLunchFlowAccountType(lunchFlowAccount.provider, lunchFlowAccount.name);
@@ -103,7 +103,8 @@ export class LunchFlowProvider implements IProvider {
         name: truncateName(lunchFlowAccount.name, 100),
         type: mapped.type,
         subtype: mapped.subtype,
-        value,
+        value: signedBalance(mapped.type, value ?? "0"),
+        balance_unknown: value == null,
         currency,
         institution_connection_id: params.connectionId,
         provider_account_id: String(lunchFlowAccount.id),
@@ -117,7 +118,7 @@ export class LunchFlowProvider implements IProvider {
   async getTransactions(params: TransactionParams): Promise<ProviderTransaction[]> {
     const db = createDb();
     const accountRecord = await db.query.account.findFirst({
-      where: { provider_account_id: params.accountId },
+      where: { id: params.id },
       with: { institutionConnection: { with: { providerConnection: true } } },
     });
     if (!accountRecord?.institutionConnection?.providerConnection?.secret) {
@@ -125,7 +126,7 @@ export class LunchFlowProvider implements IProvider {
     }
 
     const transactions = await client.listTransactions(
-      accountRecord.institutionConnection.providerConnection.secret,
+      await openSecret(accountRecord.institutionConnection.providerConnection.secret),
       params.accountId,
       { from: transactionFromDate() },
     );

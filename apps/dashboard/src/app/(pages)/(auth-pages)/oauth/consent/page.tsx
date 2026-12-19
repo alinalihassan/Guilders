@@ -3,9 +3,9 @@ import { BookOpen, Eye, Info, Pencil, ShieldCheck } from "lucide-react";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
 
-import { AnimatedCheckbox } from "@/components/ui/animated-checkbox";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { clientEnv } from "@/lib/env";
 
 const DISPLAY_ONLY_QUERY_KEYS = new Set(["client_name", "client_uri"]);
@@ -142,9 +142,9 @@ function OAuthConsentForm() {
           {opts.alwaysOn ? (
             <span className="text-muted-foreground shrink-0 text-xs">Required</span>
           ) : (
-            <AnimatedCheckbox
+            <Checkbox
               checked={opts.checked}
-              onCheckedChange={(v) => opts.onToggle?.(v)}
+              onCheckedChange={(checked) => opts.onToggle?.(checked === true)}
               aria-label={`Toggle ${group.label}`}
             />
           )}
@@ -162,14 +162,14 @@ function OAuthConsentForm() {
   };
 
   return (
-    <div className="w-full max-w-xl">
-      <Card className="bg-card border shadow-md">
+    <div className="w-full max-w-xl px-5 py-16">
+      <Card className="rounded-xl shadow-none">
         <CardHeader className="space-y-3">
           <div className="flex flex-col items-center">
             <img src="/assets/logo/logo_filled_rounded.svg" alt="" width={64} height={64} />
           </div>
           <div className="space-y-1 text-center">
-            <CardTitle className="text-2xl">Authorize Access</CardTitle>
+            <CardTitle className="text-2xl">Allow access?</CardTitle>
             <CardDescription>
               <span className="text-foreground font-medium">{clientName?.trim() || clientId}</span>{" "}
               is requesting access to your Guilders account.
@@ -204,7 +204,7 @@ function OAuthConsentForm() {
               <div className="border-primary/20 bg-primary/5 flex items-start gap-2 rounded-md border p-3">
                 <Info className="text-primary mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <p className="text-primary text-xs font-medium">
-                  Write access is disabled — the app will only be able to read your data.
+                  The app will be able to see your data, but not change it.
                 </p>
               </div>
             )}
@@ -227,7 +227,7 @@ function OAuthConsentForm() {
               disabled={isSubmitting}
               className="w-full sm:w-auto"
             >
-              {isSubmitting ? "Processing..." : "Allow Access"}
+              {isSubmitting ? "Allowing" : "Allow access"}
             </Button>
           </div>
         </CardContent>
@@ -238,8 +238,8 @@ function OAuthConsentForm() {
 
 function OAuthConsentSkeleton() {
   return (
-    <div className="w-full max-w-xl">
-      <Card className="bg-card animate-pulse border shadow-md">
+    <div className="w-full max-w-xl px-5 py-16">
+      <Card className="bg-card animate-pulse rounded-xl shadow-none">
         <CardHeader>
           <img
             src="/assets/logo/logo_filled_rounded.svg"
@@ -263,6 +263,7 @@ function OAuthConsentSkeleton() {
 }
 
 export const Route = createFileRoute("/(pages)/(auth-pages)/oauth/consent/")({
+  head: () => ({ meta: [{ title: "Allow access · Guilders" }] }),
   component: OAuthConsentPage,
 });
 

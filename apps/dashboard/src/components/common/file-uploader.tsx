@@ -219,11 +219,11 @@ export function FileUploader({
           <div
             {...getRootProps()}
             className={cn(
-              "group relative grid w-full cursor-pointer place-items-center rounded-lg border-2 border-dashed border-muted-foreground/25 px-5 py-6 text-center transition hover:bg-muted/25",
+              "group relative grid w-full cursor-pointer place-items-center rounded-lg border border-dashed border-muted-foreground/25 px-4 py-3 text-center transition hover:bg-muted/25",
               "ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
               isDragActive && "border-primary/50 bg-primary/5",
               isDisabled && "pointer-events-none opacity-60",
-              hasItems && "py-4",
+              hasItems && "py-3",
               className,
             )}
           >
@@ -284,17 +284,11 @@ function DropzoneContent({
   }
 
   return (
-    <div className="flex flex-col items-center justify-center gap-2">
-      <div className="rounded-full border border-dashed p-3">
-        <Upload className="text-muted-foreground size-6" aria-hidden="true" />
-      </div>
-      <div className="flex flex-col gap-px">
-        <p className="text-muted-foreground text-sm font-medium">
-          Drag and drop files, or click to browse
-        </p>
-        <p className="text-muted-foreground/70 text-xs">
-          PDF, JPEG, PNG, WebP, HEIC up to {formatBytes(maxSize)}
-        </p>
+    <div className="text-muted-foreground flex items-center gap-3 text-left">
+      <Upload className="size-4 shrink-0" aria-hidden="true" />
+      <div>
+        <p className="text-sm">Drop a file here or click to choose one</p>
+        <p className="text-xs opacity-80">PDF or image, up to {formatBytes(maxSize)}</p>
       </div>
     </div>
   );

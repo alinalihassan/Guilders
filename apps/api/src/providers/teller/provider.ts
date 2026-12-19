@@ -285,7 +285,7 @@ export class TellerProvider implements IProvider {
     const db = createDb();
 
     const accountRecord = await db.query.account.findFirst({
-      where: { provider_account_id: params.accountId },
+      where: { id: params.id },
       with: { institutionConnection: { with: { providerConnection: true } } },
     });
     if (!accountRecord?.institutionConnection?.providerConnection?.secret) {

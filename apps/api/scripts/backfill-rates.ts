@@ -1,72 +1,53 @@
-import { sql } from "drizzle-orm";
-
-import { rate } from "../src/db/schema/rates";
+import { addUtcDays, todayUtcDate } from "../src/lib/calendar-dates";
 import { createDb } from "../src/lib/db";
-import { getFrankfurter } from "../src/lib/frankfurter";
+import { type DayRate, getEcbRates, getWorldRates } from "../src/lib/frankfurter";
+import { saveRates } from "../src/lib/rates";
 
 const DEFAULT_START_DATE = "2000-01-01";
-const CHUNK_DAYS = 365;
 
-function addDays(dateStr: string, days: number): string {
-  const d = new Date(dateStr);
-  d.setDate(d.getDate() + days);
-  return d.toISOString().split("T")[0]!;
+/** Periods of at most `days`, the latest first. */
+function* periods(start: string, end: string, days: number) {
+  for (let to = end; to >= start;) {
+    const earliest = addUtcDays(to, -days);
+    const from = earliest > start ? earliest : start;
+    yield { from, to };
+    to = addUtcDays(from, -1);
+  }
 }
 
-function toDateStr(d: Date): string {
-  return d.toISOString().split("T")[0]!;
-}
-
+/** Daily rates for what the ECB publishes today, weekly ones for every other currency. */
 export async function backfillRates(startDate = DEFAULT_START_DATE) {
   const db = createDb();
-  const frankfurter = getFrankfurter();
+  const today = todayUtcDate();
+  const ecb = await getEcbRates();
+  const fromEcb = new Set(ecb.map((item) => item.currency_code));
+  const world = (await getWorldRates(today)).filter((item) => !fromEcb.has(item.currency_code));
+  const others = new Set(world.map((item) => item.currency_code));
+  const currencies = (await db.query.currency.findMany())
+    .map((item) => item.code)
+    .filter((code) => others.has(code));
 
-  const supportedCurrencies = await db.query.currency.findMany();
-  const supportedCodes = new Set(supportedCurrencies.map((c) => c.code));
+  let total = 0;
+  const save = async (label: string, rates: DayRate[]) => {
+    const saved = await saveRates(db, rates);
+    total += saved;
+    console.log(`  ${label}: ${saved} rates`);
+  };
 
-  const today = toDateStr(new Date());
-  let chunkEnd = today;
-  let totalInserted = 0;
-
-  console.log(`Backfilling rates from ${today} (most recent) down to ${startDate}...`);
-
-  while (chunkEnd >= startDate) {
-    const chunkStart =
-      addDays(chunkEnd, -CHUNK_DAYS) >= startDate ? addDays(chunkEnd, -CHUNK_DAYS) : startDate;
-
-    console.log(`  Fetching ${chunkStart} .. ${chunkEnd}`);
-    const timeseries = await frankfurter.getTimeseries(chunkStart, chunkEnd, "EUR");
-
-    const rows: { currency_code: string; date: string; rate: string }[] = [];
-
-    for (const [date, dayRates] of Object.entries(timeseries.rates)) {
-      for (const [code, rateValue] of Object.entries(dayRates)) {
-        if (supportedCodes.has(code)) {
-          rows.push({ currency_code: code, date, rate: rateValue.toString() });
-        }
-      }
-    }
-
-    if (rows.length > 0) {
-      const BATCH_SIZE = 1000;
-      for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-        const batch = rows.slice(i, i + BATCH_SIZE);
-        await db
-          .insert(rate)
-          .values(batch)
-          .onConflictDoUpdate({
-            target: [rate.currency_code, rate.date],
-            set: { rate: sql`excluded.rate` },
-          });
-      }
-      totalInserted += rows.length;
-      console.log(`  Inserted ${rows.length} rows`);
-    }
-
-    chunkEnd = addDays(chunkStart, -1);
+  console.log(`Backfilling rates from ${today} down to ${startDate}...`);
+  // Few and large requests: older years are limited to ten a minute.
+  for (const { from, to } of periods(startDate, today, 5 * 365)) {
+    await save(
+      `Every currency, ${from} .. ${to}`,
+      await getWorldRates(today, { from, to, currencies }),
+    );
   }
-
-  console.log(`Done. ${totalInserted} total rate rows upserted.`);
+  // After the others, so the ECB has the last word where both know a day.
+  for (const { from, to } of periods(startDate, today, 365)) {
+    await save(`ECB, ${from} .. ${to}`, await getEcbRates(from, to));
+  }
+  await save("Today", [...world, ...ecb]);
+  console.log(`Done. ${total} rates saved.`);
 }
 
 if (import.meta.main) {

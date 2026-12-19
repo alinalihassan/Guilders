@@ -27,7 +27,11 @@ export function useAddTag() {
       console.error("Failed to add tag:", error);
       toastApiError("Failed to add tag", error);
     },
-    onSuccess: () => {
+    onSuccess: (tag) => {
+      // There right away, so it can be picked before the list is loaded again.
+      queryClient.setQueryData<Tag[]>(queryKey, (tags) =>
+        tags?.some((item) => item.id === tag.id) ? tags : [...(tags ?? []), tag],
+      );
       queryClient.invalidateQueries({ queryKey });
     },
   });

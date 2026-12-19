@@ -1,4 +1,6 @@
-import type { Account, Institution, Transaction } from "@guilders/api/types";
+import type { Account, Rule, Transaction } from "@guilders/api/types";
+
+import type { RuleDraft } from "@/lib/rules";
 
 import type { StateSlice } from ".";
 
@@ -11,20 +13,9 @@ export type DialogState =
       type: "addAccount";
     }
   | {
-      type: "addManualAccount";
-    }
-  | {
-      type: "connectBank";
-    }
-  | {
-      type: "addLinkedAccount";
-      institution: Institution | null;
-    }
-  | {
-      type: "provider";
-      redirectUri: string;
-      operation: "connect" | "reconnect";
-      redirectType: "redirect" | "popup";
+      type: "addHolding";
+      /** The investment account it goes in. */
+      accountId: number;
     }
   | {
       type: "editAccount";
@@ -33,13 +24,38 @@ export type DialogState =
   | {
       type: "editTransaction";
       transaction: Transaction | null;
+      /** The list it was opened from, for going to the previous and next one. */
+      siblings?: Transaction[];
     }
   | {
       type: "addTransaction";
       accountId?: number;
     }
   | {
+      type: "import";
+      accountId?: number;
+      /** Already chosen, by dropping it on the page. */
+      file?: File;
+    }
+  | {
       type: "mfa";
+    }
+  | {
+      type: "shortcuts";
+    }
+  | {
+      type: "recurring";
+      /** Which recurring payment, by its key. */
+      id: string;
+    }
+  | {
+      type: "rule";
+      /** The rule to change. Without one a new rule is made. */
+      rule?: Rule;
+      /** What a new rule starts with. */
+      draft?: RuleDraft;
+      /** The payment a new rule is made from, and texts of it that can be looked for. */
+      from?: { id: number; choices: string[] };
     }
   | {
       type: "confirmation";

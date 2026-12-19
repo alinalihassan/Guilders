@@ -1,8 +1,9 @@
 import { z } from "zod";
 
+import { SYNC_STATUSES } from "../../db/schema/institution-connections";
 import type { InstitutionConnection as DbInstitutionConnection } from "../../db/schema/institution-connections";
 import type { Institution } from "../../db/schema/institutions";
-import type { ProviderConnection } from "../../db/schema/provider-connections";
+import type { ProviderConnection } from "../provider-connection/types";
 
 export const institutionConnectionWithRelationsSchema = z.object({
   id: z.number(),
@@ -10,6 +11,12 @@ export const institutionConnectionWithRelationsSchema = z.object({
   provider_connection_id: z.number(),
   connection_id: z.string().nullable(),
   broken: z.boolean(),
+  sync_status: z
+    .enum(SYNC_STATUSES)
+    .nullable()
+    .describe("How the last update went, or that one is on its way"),
+  sync_error: z.string().nullable().describe("What went wrong last time, in words"),
+  last_synced_at: z.union([z.string(), z.date()]).nullable(),
   created_at: z.union([z.string(), z.date()]),
   institution: z.object({
     id: z.number(),
@@ -27,9 +34,9 @@ export const institutionConnectionWithRelationsSchema = z.object({
     .nullable(),
 });
 
-export type InstitutionConnection = DbInstitutionConnection & {
+export type InstitutionConnection = Omit<DbInstitutionConnection, "sync_changed_at"> & {
   institution: Institution;
-  provider_connection: ProviderConnection | null;
+  provider_connection: Omit<ProviderConnection, "has_key"> | null;
 };
 
 export type InstitutionConnections = InstitutionConnection[];

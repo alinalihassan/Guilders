@@ -1,0 +1,54 @@
+---
+title: Assistants (MCP)
+description: Let Claude, Cursor or another assistant read and update your finances
+---
+
+Guilders has an [MCP](https://modelcontextprotocol.io) server, so an assistant you already use can answer questions about your money and tidy it up for you.
+
+|                     | Address                                           |
+| ------------------- | ------------------------------------------------- |
+| Hosted (default)    | `https://guilders.app/mcp`                        |
+| Self-hosted / local | Your API origin, e.g. `http://localhost:3000/mcp` |
+
+Your own address is in the dashboard under **Settings → Developer**.
+
+## Connect
+
+Add the address as a remote MCP server in your assistant. It opens Guilders in your browser, where you sign in and choose whether to allow it. There is no key to copy.
+
+In Claude Code, for example:
+
+```bash
+claude mcp add --transport http guilders https://guilders.app/mcp
+```
+
+The server speaks version `2026-07-28` of the protocol and nothing older. If an assistant can't connect, check that it supports that version.
+
+## What it may do
+
+It asks for one or both of these, and you see which before you agree:
+
+- **Read:** accounts, transactions, categories, tags, rules, merchants, documents, balance history and recurring payments.
+- **Write:** add, change and delete them.
+
+An assistant that asks for neither can only read. What you share with it is handled by the company behind it, so check their terms first.
+
+## Things to ask
+
+- How much did I spend on eating out this year, month by month?
+- Which subscriptions went up in price?
+- File everything from my landlord under Rent.
+- Go through what still needs a category, and ask me when you aren't sure.
+
+## Tools
+
+- **Accounts:** `get_accounts`, `create_account`, `update_account`, `delete_account`, `get_balance_history`
+- **Transactions:** `get_transactions`, `search_transactions`, `create_transaction`, `update_transaction`, `delete_transaction`
+- **Insights:** `get_cash_flow`, `get_recurring`
+- **Investments:** `search_symbols`, `get_performance`, `create_trade`, `delete_trade`
+- **Categories, merchants and tags:** `get_`, `create_` and `delete_` for each, and `update_` for categories and merchants
+- **Rules:** `get_rules`, `preview_rule`, `create_rule`, `update_rule`, `apply_rule`, `delete_rule`
+- **Documents:** `get_documents`, `get_document_file`
+- **Other:** `get_exchange_rates`, `get_institutions`
+
+A change made by an assistant follows the same checks as one you make yourself: balances stay right, and rules never touch a payment you reviewed.

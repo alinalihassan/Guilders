@@ -1,0 +1,1 @@
+ALTER TABLE "category" ADD COLUMN "monthly_budget" numeric(19,4);

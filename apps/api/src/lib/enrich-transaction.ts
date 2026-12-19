@@ -6,6 +6,9 @@ import type { InsertTransaction } from "../db/schema/transactions";
 import type { ProviderTransaction } from "../providers/types";
 import { seedDefaultCategoriesForUser } from "./categories";
 import type { Database } from "./db";
+import { merchantNameFrom, merchantText } from "./enrichment/merchant-name";
+import { parseDescription } from "./enrichment/parse-description";
+import { tidyMerchantName } from "./enrichment/tidy-name";
 import { SYNCED_TRANSACTION_LOCKED_ATTRIBUTES } from "./locked-attributes";
 import { isDateOnlyUtcTimestamp, toUtcNoon } from "./provider-timestamp";
 
@@ -33,12 +36,15 @@ const GENERIC_MERCHANT_NAMES = new Set([
   "interest",
 ]);
 
-const PROCESSOR_PREFIX = /^(sumup|ccv|adyen|mollie|stripe|square|paypal|ubr|tikkie|bck)\s*\*?\s*/i;
+/** "PayPal *Corner Shop" is the shop, but "PayPal (Europe)" is PayPal. */
+const PROCESSOR_PREFIX =
+  /^(sumup|ccv|adyen|mollie|stripe|square|paypal|ubr|tikkie|bck)(?!\s*\(|\s+(?:technology|payments|europe)\b)\s*\*?\s*/i;
 const VIA_PROCESSOR = /\s+via\s+(mollie|adyen|stripe|paypal|ing betaalverzoek|rabo smart pay).*$/i;
 const CARD_REF = /\s*\*{2,}\d+\*?$/;
 const STORE_NUMBER = /\s+\d{3,5}$/;
 const DOMAIN_ONLY =
   /^([a-z0-9-]+)\.(com|net|org|io|app|me|eu|nl|de|fr|be|uk|co|info)(?:\/[^\s]*)?$/i;
+
 export function toInsertTransaction(txn: ProviderTransaction): InsertTransaction {
   const { merchant_name: _merchantName, provider_category: _providerCategory, ...row } = txn;
   return row;
@@ -63,7 +69,9 @@ export async function enrichSyncedAccountTransactions(
   db: Database,
   userId: string,
   accountId: number,
-  hints: ProviderTransactionHint[] = [],
+  hints: ProviderTransactionHint[],
+  /** Only these get a merchant. For older ones, having none is what enrichment decided. */
+  addedIds: ReadonlySet<number>,
 ): Promise<void> {
   const rows = await db
     .select({
@@ -72,6 +80,7 @@ export async function enrichSyncedAccountTransactions(
       merchant_id: transaction.merchant_id,
       category_id: transaction.category_id,
       description: transaction.description,
+      amount: transaction.amount,
       timestamp: transaction.timestamp,
       locked_attributes: transaction.locked_attributes,
     })
@@ -89,12 +98,26 @@ export async function enrichSyncedAccountTransactions(
     }
   }
 
+  // A shop the user renamed keeps coming in under the bank's name for it, so look at what earlier
+  // payments with the same text ended up as.
+  const earlier = new Map<string, number>();
+  const textKey = (row: { description: string; amount: string }) =>
+    nameFromText(row.description, Number(row.amount))?.toLowerCase() ?? null;
+  for (const row of rows.toSorted((a, b) => a.timestamp.getTime() - b.timestamp.getTime())) {
+    const key = row.merchant_id == null ? null : textKey(row);
+    if (key) earlier.set(key, row.merchant_id!);
+  }
+
   const planned = rows.map((row) => {
     const hint = row.provider_transaction_id
       ? hintByProviderId.get(row.provider_transaction_id)
       : undefined;
-    const sourceName = hint?.merchant_name || (row.merchant_id == null ? row.description : null);
-    const resolved = resolveMerchant(sourceName);
+    const needsMerchant = row.merchant_id == null && addedIds.has(row.id);
+    const before = needsMerchant ? earlier.get(textKey(row) ?? "") : undefined;
+    const resolved =
+      needsMerchant && before == null
+        ? resolveMerchant(hint?.merchant_name || nameFromText(row.description, Number(row.amount)))
+        : null;
     const nextTimestamp =
       isDateOnlyUtcTimestamp(row.timestamp) && row.timestamp.getUTCHours() === 0
         ? toUtcNoon(row.timestamp)
@@ -102,7 +125,8 @@ export async function enrichSyncedAccountTransactions(
 
     return {
       id: row.id,
-      merchantName: row.merchant_id == null ? (resolved?.name ?? null) : null,
+      merchantId: before,
+      merchantName: resolved?.name ?? null,
       merchantDomain: resolved?.domain ?? null,
       timestamp: nextTimestamp.getTime() === row.timestamp.getTime() ? null : nextTimestamp,
       unlockLocks: row.locked_attributes?.category_id === true,
@@ -161,7 +185,8 @@ export async function enrichSyncedAccountTransactions(
   >();
 
   for (const item of planned) {
-    const merchantId = item.merchantName ? merchantIdByName.get(item.merchantName) : undefined;
+    const merchantId =
+      item.merchantId ?? (item.merchantName ? merchantIdByName.get(item.merchantName) : undefined);
     if (!merchantId && !item.timestamp && !item.unlockLocks) continue;
 
     const key = `${merchantId ?? "n"}:${item.timestamp?.toISOString() ?? "n"}:${item.unlockLocks}`;
@@ -191,6 +216,12 @@ export async function enrichSyncedAccountTransactions(
   }
 }
 
+/** For banks that don't say which shop it was. Text that reads like a sentence isn't a name. */
+function nameFromText(description: string, amount: number): string | null {
+  const text = merchantText(parseDescription(description, amount), amount);
+  return text && merchantNameFrom(text) ? text : null;
+}
+
 function resolveMerchant(
   raw: string | null | undefined,
 ): { name: string; domain: string | null } | null {
@@ -212,7 +243,7 @@ function resolveMerchant(
   const domainMatch = cleaned.match(DOMAIN_ONLY);
   if (domainMatch) {
     return {
-      name: titleCaseMerchant(domainMatch[1]!.replace(/-/g, " ")),
+      name: tidyMerchantName(titleCaseMerchant(domainMatch[1]!.replace(/-/g, " "))),
       domain: `${domainMatch[1]}.${domainMatch[2]}`.toLowerCase(),
     };
   }
@@ -220,7 +251,7 @@ function resolveMerchant(
   cleaned = cleaned.replace(STORE_NUMBER, "").trim();
   if (!cleaned || GENERIC_MERCHANT_NAMES.has(cleaned.toLowerCase())) return null;
 
-  const name = titleCaseMerchant(cleaned);
+  const name = tidyMerchantName(titleCaseMerchant(cleaned));
   if (name.length < 2 || name.length > 255) return null;
 
   return { name, domain: null };
@@ -229,5 +260,5 @@ function resolveMerchant(
 function titleCaseMerchant(value: string): string {
   return value
     .toLowerCase()
-    .replace(/[a-z0-9]+/g, (word) => word.charAt(0).toUpperCase() + word.slice(1));
+    .replace(/(?<!['’])[a-z0-9]+/g, (word) => word.charAt(0).toUpperCase() + word.slice(1));
 }

@@ -1,6 +1,6 @@
 import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { KeyRound, ShieldCheck } from "lucide-react";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, startTransition, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { PasswordInput } from "@/components/common/password-input";
@@ -32,6 +32,16 @@ function OAuthSignInForm() {
   const searchString = useRouterState({ select: (s) => s.location.searchStr }) ?? "";
   const searchParams = new URLSearchParams(searchString);
   const [isLoading, setIsLoading] = useState(false);
+  // React empties a form to its defaults after it is sent, also when that fails.
+  const [sentEmail, setSentEmail] = useState("");
+  const [sentPassword, setSentPassword] = useState("");
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const [refusals, setRefusals] = useState(0);
+
+  useEffect(() => {
+    // So the right password can be typed straight over the wrong one.
+    if (refusals) passwordRef.current?.select();
+  }, [refusals]);
 
   const oauthQuery = toOAuthQuery(searchString);
   const clientId = searchParams.get("client_id");
@@ -44,8 +54,10 @@ function OAuthSignInForm() {
   const handleSubmit = async (formData: FormData) => {
     try {
       setIsLoading(true);
-      const email = formData.get("email")?.toString();
-      const password = formData.get("password")?.toString();
+      const email = formData.get("email")?.toString() ?? "";
+      const password = formData.get("password")?.toString() ?? "";
+      setSentEmail(email);
+      setSentPassword(password);
       if (!email || !password) {
         toast.error("Sign-in failed", {
           description: "Email and password are required.",
@@ -61,6 +73,8 @@ function OAuthSignInForm() {
         toast.error("Sign-in failed", {
           description: error.message || "Please try again.",
         });
+        // Together with the form being emptied, which would undo it.
+        startTransition(() => setRefusals((count) => count + 1));
         return;
       }
 
@@ -75,8 +89,8 @@ function OAuthSignInForm() {
   };
 
   return (
-    <div className="w-full max-w-sm">
-      <Card className="bg-card border shadow-md">
+    <div className="w-full max-w-sm px-5 py-16">
+      <Card className="rounded-xl shadow-none">
         <CardHeader className="space-y-3 pb-3">
           <div className="flex flex-col items-center">
             <img src="/assets/logo/logo_filled_rounded.svg" alt="" width={64} height={64} />
@@ -129,6 +143,7 @@ function OAuthSignInForm() {
                   type="email"
                   placeholder="john@doe.com"
                   autoComplete="username"
+                  defaultValue={sentEmail}
                   required
                 />
               </div>
@@ -140,6 +155,8 @@ function OAuthSignInForm() {
                   placeholder="********"
                   required
                   autoComplete="current-password"
+                  ref={passwordRef}
+                  defaultValue={sentPassword}
                 />
               </div>
               <SubmitButton
@@ -194,8 +211,8 @@ function OAuthSignInPage() {
 
 function OAuthSignInSkeleton() {
   return (
-    <div className="w-full max-w-sm">
-      <Card className="bg-card animate-pulse border shadow-md">
+    <div className="w-full max-w-sm px-5 py-16">
+      <Card className="bg-card animate-pulse rounded-xl shadow-none">
         <CardHeader className="pb-3">
           <img
             src="/assets/logo/logo_filled_rounded.svg"
@@ -219,6 +236,7 @@ function OAuthSignInSkeleton() {
 }
 
 export const Route = createFileRoute("/(pages)/(auth-pages)/oauth/sign-in/")({
+  head: () => ({ meta: [{ title: "Sign in · Guilders" }] }),
   component: OAuthSignIn,
 });
 

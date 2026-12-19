@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { api, rpcJson } from "../api";
+import { invalidateMoney } from "./invalidate";
 
 export const queryKey = ["merchants"] as const;
 
@@ -32,7 +33,7 @@ export function useAddMerchant() {
     onError: (error) => {
       console.error("Failed to add merchant:", error);
       toast.error("Failed to add merchant", {
-        description: "Please try again later",
+        description: error.message,
       });
     },
     onSuccess: () => {
@@ -66,11 +67,12 @@ export function useUpdateMerchant() {
     onError: (error) => {
       console.error("Failed to update merchant:", error);
       toast.error("Failed to update merchant", {
-        description: "Please try again later",
+        description: error.message,
       });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey });
+      void invalidateMoney(queryClient);
       toast.success("Merchant updated");
     },
   });
@@ -86,11 +88,12 @@ export function useRemoveMerchant() {
     onError: (error) => {
       console.error("Failed to delete merchant:", error);
       toast.error("Failed to delete merchant", {
-        description: "Please try again later",
+        description: error.message,
       });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey });
+      void invalidateMoney(queryClient);
       toast.success("Merchant deleted");
     },
   });
