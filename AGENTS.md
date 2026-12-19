@@ -171,6 +171,7 @@ All routes live under `/api` (see `apps/api/src/routes/`).
 | `PUT`    | `/api/rule/order`              | Reorder rules                            |
 | `DELETE` | `/api/rule/:id`                | Delete rule                              |
 | `POST`   | `/api/rule/preview`            | What a rule would change                 |
+| `GET`    | `/api/rule/matching/:id`       | Rules that fit one transaction           |
 | `POST`   | `/api/rule/apply`              | Ask the rules again                      |
 | `GET`    | `/api/geo`                     | Detect country from CF edge              |
 

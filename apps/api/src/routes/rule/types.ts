@@ -26,6 +26,11 @@ export const createRuleSchema = ruleFieldsSchema;
 export const updateRuleSchema = ruleFieldsSchema;
 export const previewRuleSchema = ruleFieldsSchema.extend({
   id: z.number().int().optional().describe("The rule being edited, which this stands in for"),
+  transaction_id: z
+    .number()
+    .int()
+    .optional()
+    .describe("A transaction the rule is made from. The answer says what the rule does to it."),
 });
 export const orderRulesSchema = z.object({ ids: z.array(z.number().int()).min(1).max(1000) });
 
@@ -59,6 +64,23 @@ export const rulePreviewSchema = z.object({
       state: z.enum(["change", "same", "yours", "earlier"]),
     }),
   ),
+  payment: z
+    .enum(["change", "same", "yours", "earlier", "missed"])
+    .nullable()
+    .describe("What the rule does to `transaction_id`. `missed` when it doesn't match it."),
+});
+
+export const rulesAtWorkSchema = z.object({
+  applies: z
+    .boolean()
+    .describe("False for a transaction the user sorted themselves, which rules leave alone"),
+  rules: z.array(
+    z.object({
+      id: z.number(),
+      files: z.boolean().describe("The category comes from this rule"),
+      names: z.boolean().describe("The merchant name comes from this rule"),
+    }),
+  ),
 });
 
 export const ruleOverviewSchema = z.object({
@@ -81,4 +103,4 @@ export const ruleOverviewSchema = z.object({
 
 export type Rule = ListedRule;
 export type RuleInsert = z.infer<typeof ruleFieldsSchema>;
-export type { RuleOverview, RulePreview, SavedRule } from "../../lib/rules";
+export type { RuleOverview, RulePreview, RulesAtWork, SavedRule } from "../../lib/rules";

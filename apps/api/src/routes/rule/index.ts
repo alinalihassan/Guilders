@@ -8,6 +8,7 @@ import {
   listRules,
   previewRule,
   reorderRules,
+  rulesAtWork,
   rulesOverview,
   runRules,
   updateRule,
@@ -22,6 +23,7 @@ import {
   ruleOverviewSchema,
   rulePreviewSchema,
   ruleResponseSchema,
+  rulesAtWorkSchema,
   savedRuleSchema,
   updateRuleSchema,
 } from "./types";
@@ -53,6 +55,21 @@ export const ruleRoutes = new Hono<AuthEnv>()
     }),
     async (c) => c.json(await rulesOverview(c.get("db"), c.get("user").id), 200),
   )
+  .get(
+    "/matching/:transactionId",
+    documented({
+      tags: ["Rules"],
+      summary: "Rules that fit a transaction",
+      description:
+        "The rules that match one transaction, in the order they are tried, and which of them decide its category and its merchant name.",
+      responses: { 200: rulesAtWorkSchema, 404: errorSchema },
+    }),
+    async (c) => {
+      const id = Number(c.req.param("transactionId"));
+      if (!Number.isInteger(id)) return c.json({ error: "Transaction not found" }, 404);
+      return c.json(await rulesAtWork(c.get("db"), c.get("user").id, id), 200);
+    },
+  )
   .post(
     "/",
     documented({
@@ -75,8 +92,11 @@ export const ruleRoutes = new Hono<AuthEnv>()
     }),
     validate("json", previewRuleSchema),
     async (c) => {
-      const { id, ...fields } = c.req.valid("json");
-      return c.json(await previewRule(c.get("db"), c.get("user").id, fields, id), 200);
+      const { id, transaction_id, ...fields } = c.req.valid("json");
+      return c.json(
+        await previewRule(c.get("db"), c.get("user").id, fields, id, transaction_id),
+        200,
+      );
     },
   )
   .post(

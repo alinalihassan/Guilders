@@ -11,6 +11,7 @@ import { AutosaveText, InlineField, InlineNumber, QUIET } from "@/components/com
 import { MerchantSelector } from "@/components/common/merchant-selector";
 import { Money } from "@/components/common/money";
 import { TagSelector } from "@/components/common/tag-selector";
+import { PaymentRules } from "@/components/transactions/payment-rules";
 import { TransactionLogo } from "@/components/transactions/transaction-logo";
 import { useCategorize, useChangeTransactions } from "@/components/transactions/use-categorize";
 import { Button } from "@/components/ui/button";
@@ -30,13 +31,11 @@ import { useAccounts } from "@/lib/queries/useAccounts";
 import { useCategories } from "@/lib/queries/useCategories";
 import { useFiles } from "@/lib/queries/useFiles";
 import { useMerchants } from "@/lib/queries/useMerchants";
-import { useRules } from "@/lib/queries/useRules";
 import {
   useRemoveTransaction,
   useSaveTransaction,
   useTransaction,
 } from "@/lib/queries/useTransactions";
-import { draftFromTransaction } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 
 const KINDS: Record<TransactionKind, { label: string; means: string }> = {
@@ -70,6 +69,8 @@ export function EditTransactionDialog() {
     if (to) show(to);
     else if (event.key === "c")
       content.current.querySelector<HTMLElement>("[data-category]")?.click();
+    else if (event.key === "r")
+      content.current.querySelector<HTMLElement>("[data-make-rule]")?.click();
     else return;
     event.preventDefault();
   };
@@ -328,6 +329,7 @@ function Details({
               onSave={(description) => description && save({ description })}
             />
           )}
+          <PaymentRules transaction={transaction} />
           <div>
             <p className="text-muted-foreground mb-1.5 text-xs font-medium">Receipts and files</p>
             <FileUploader
@@ -385,7 +387,7 @@ function Details({
   );
 }
 
-/** Says who decided the category, and offers a rule for payments like this one. */
+/** Says who decided the category. */
 function CategoryReason({
   transaction,
   merchantName,
@@ -393,12 +395,6 @@ function CategoryReason({
   transaction: Transaction;
   merchantName: string | undefined;
 }) {
-  const { data: rules } = useRules();
-  const { open } = useDialog("rule");
-  const rule =
-    transaction.category_source === "rule"
-      ? rules?.find((item) => item.id === transaction.rule_id)
-      : undefined;
   const hasCategory = transaction.category_id != null;
   const reason =
     transaction.category_source === "rule" && hasCategory
@@ -413,28 +409,11 @@ function CategoryReason({
               : "Nothing could tell where this belongs."
             : hasCategory
               ? "From the list of known shops."
-              : null;
+              : "A rule can file payments like this for you.";
 
   return (
     <p className="text-muted-foreground mb-1.5 pl-[calc(5.5rem+0.5rem)] text-xs text-pretty">
-      {reason}{" "}
-      <button
-        type="button"
-        className="text-foreground cursor-pointer font-medium underline-offset-4 hover:underline"
-        onClick={() =>
-          rule
-            ? open({ rule })
-            : open({
-                draft: draftFromTransaction({
-                  ...transaction,
-                  merchantName,
-                  categoryId: transaction.category_id,
-                }),
-              })
-        }
-      >
-        {rule ? "Change the rule" : "Make a rule"}
-      </button>
+      {reason}
     </p>
   );
 }

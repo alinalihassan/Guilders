@@ -8,6 +8,7 @@ import {
   hasAmounts,
   missingFromDraft,
   payloadFromDraft,
+  textChoices,
 } from "./rules";
 
 const options = { money: (value: number) => String(value), accountName: () => "Main" };
@@ -96,5 +97,39 @@ describe("rules", () => {
     expect(
       draftFromTransaction({ amount: "-4", description: "x", merchantName: "Corner Place" }),
     ).toMatchObject({ text: "Corner Place", direction: "spending" });
+  });
+
+  it("keeps the amount and the account of the payment ready, but out of the rule", () => {
+    const draft = draftFromTransaction({
+      amount: "-12.50",
+      description: "x",
+      merchantName: "Gym",
+      accountId: 7,
+      tagIds: [4],
+    });
+    expect(draft).toMatchObject({ amount: "12.5", compare: "none", accountIds: [7] });
+    expect(payloadFromDraft(draft)).toMatchObject({
+      amount_compare: null,
+      amount_value: null,
+      account_ids: [],
+      tag_ids: [4],
+    });
+    expect(payloadFromDraft({ ...draft, compare: "eq", hasAccounts: true })).toMatchObject({
+      amount_compare: "eq",
+      amount_value: "12.5",
+      account_ids: [7],
+    });
+  });
+
+  it("offers the texts of a payment that are worth looking for", () => {
+    expect(
+      textChoices({
+        merchantName: "Beef Chief",
+        description: "Congratulations, you won back 1% of your € 18,50 payment at Beef Chief!",
+      }),
+    ).toEqual(["Beef Chief", "Congratulations, you won back"]);
+    expect(textChoices({ description: "Zorgtoeslag  januari" })).toEqual(["Zorgtoeslag januari"]);
+    expect(textChoices({ merchantName: "Spotify", description: "SPOTIFY" })).toEqual(["Spotify"]);
+    expect(textChoices({ description: "1234 5678" })).toEqual(["1234 5678"]);
   });
 });

@@ -1,5 +1,5 @@
 import type { Category, RulePreview } from "@guilders/api/types";
-import { ArrowRight, Loader2, Plus, X } from "lucide-react";
+import { ArrowRight, Loader2, Plus, TriangleAlert, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { AccountSelector } from "@/components/common/account-selector";
@@ -55,6 +55,7 @@ export function RuleDialog() {
 function RuleForm({
   rule,
   draft: start,
+  from,
   onClose,
 }: NonNullable<ReturnType<typeof useDialog<"rule">>["data"]> & { onClose: () => void }) {
   const [draft, setDraft] = useState<RuleDraft>(
@@ -75,7 +76,7 @@ function RuleForm({
   const written = JSON.stringify(payload);
   const settled = useDebounced(written);
   const preview = useRulePreview(
-    { ...(JSON.parse(settled) as typeof payload), id: rule?.id },
+    { ...(JSON.parse(settled) as typeof payload), id: rule?.id, transaction_id: from?.id },
     looksFor && hasAmounts(draft),
   );
 
@@ -94,7 +95,9 @@ function RuleForm({
       }}
     >
       <DialogHeader className="px-6 pt-6 pb-4">
-        <DialogTitle>{rule ? "Change rule" : "New rule"}</DialogTitle>
+        <DialogTitle>
+          {rule ? "Change rule" : from ? "New rule from this payment" : "New rule"}
+        </DialogTitle>
         <DialogDescription>
           A rule comes before anything Guilders works out by itself, for payments you have and ones
           still to come. What you sorted yourself stays yours, and deleting the rule puts everything
@@ -127,6 +130,30 @@ function RuleForm({
                   placeholder="Albert Heijn, rent, …"
                 />
               </div>
+              {from && from.choices.length > 1 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-muted-foreground text-xs">From this payment:</span>
+                  {from.choices.map((choice) => {
+                    const isChosen = draft.text.trim().toLowerCase() === choice.toLowerCase();
+                    return (
+                      <button
+                        key={choice}
+                        type="button"
+                        aria-pressed={isChosen}
+                        className={cn(
+                          "focus-visible:ring-ring h-7 max-w-full cursor-pointer truncate rounded-md border px-2 text-xs font-medium outline-none focus-visible:ring-2",
+                          isChosen
+                            ? "bg-foreground text-background border-transparent"
+                            : "hover:bg-muted",
+                        )}
+                        onClick={() => set({ text: choice })}
+                      >
+                        {choice}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <p className="text-muted-foreground text-xs">
                 Looks at the merchant and at what the bank wrote. Capitals and accents don’t matter.
               </p>
@@ -453,6 +480,12 @@ function Outcome({
       className={cn("space-y-3 transition-opacity", isWaiting && "opacity-60")}
       aria-live="polite"
     >
+      {preview.payment === "missed" && (
+        <p className="flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+          This no longer fits the payment you started from.
+        </p>
+      )}
       <p className="text-sm">
         {preview.count === 0 ? (
           "No payment so far. It will still catch new ones that fit."

@@ -54,6 +54,8 @@ export type DialogState =
       rule?: Rule;
       /** What a new rule starts with. */
       draft?: RuleDraft;
+      /** The payment a new rule is made from, and texts of it that can be looked for. */
+      from?: { id: number; choices: string[] };
     }
   | {
       type: "confirmation";

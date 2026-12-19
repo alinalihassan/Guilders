@@ -281,9 +281,13 @@ export type RulePreview = {
     currency: string;
     merchant_name: string | null;
     category_id: number | null;
-    state: "change" | "same" | "yours" | "earlier";
+    state: PaymentState;
   }[];
+  /** What it does to the payment it is being made from: `missed` when it doesn't fit it. */
+  payment: PaymentState | "missed" | null;
 };
+
+type PaymentState = "change" | "same" | "yours" | "earlier";
 
 /** What saving this rule would do. `id` is the rule being edited, which it then stands in for. */
 export async function previewRule(
@@ -291,9 +295,19 @@ export async function previewRule(
   userId: string,
   input: RuleInput,
   id?: number,
+  /** The payment the rule is being made from. */
+  transactionId?: number,
 ): Promise<RulePreview> {
   const draft = { ...toFields(input), id: id ?? -1 };
-  const preview: RulePreview = { count: 0, changes: 0, same: 0, yours: 0, earlier: 0, samples: [] };
+  const preview: RulePreview = {
+    count: 0,
+    changes: 0,
+    same: 0,
+    yours: 0,
+    earlier: 0,
+    samples: [],
+    payment: null,
+  };
   if (!hasCondition(draft)) return preview;
 
   const [rows, others, tagged] = await Promise.all([
@@ -321,7 +335,7 @@ export async function previewRule(
       merchantName: row.own_merchant_name,
     };
     if (!ruleMatches(draft, subject)) continue;
-    let state: RulePreview["samples"][number]["state"] = "same";
+    let state: PaymentState = "same";
     if (row.reviewed_at) {
       state = "yours";
     } else {
@@ -339,6 +353,7 @@ export async function previewRule(
       }
     }
     preview.count += 1;
+    if (row.id === transactionId) preview.payment = state;
     preview[state === "change" ? "changes" : state] += 1;
     found.push({
       id: row.id,
@@ -356,7 +371,55 @@ export async function previewRule(
     ...found.filter((item) => item.state === "change"),
     ...found.filter((item) => item.state !== "change"),
   ].slice(0, SAMPLES);
+  if (transactionId != null && preview.payment == null) {
+    preview.payment = rows.some((row) => row.id === transactionId) ? "missed" : null;
+  }
   return preview;
+}
+
+export type RulesAtWork = {
+  /** False for a payment the user sorted themselves, which rules leave alone. */
+  applies: boolean;
+  /** Rules that fit the payment, in the order they are tried. */
+  rules: {
+    id: number;
+    /** The category comes from this one: the first that files it. */
+    files: boolean;
+    /** So does the name. */
+    names: boolean;
+  }[];
+};
+
+/** Which rules fit one payment, and which of them decide its category and name. */
+export async function rulesAtWork(
+  db: Database,
+  userId: string,
+  transactionId: number,
+): Promise<RulesAtWork> {
+  const [[row], rules] = await Promise.all([
+    loadPayments(db, userId, transactionId),
+    loadRules(db, userId, { enabledOnly: true }),
+  ]);
+  if (!row) throw new ServiceError(404, "Transaction not found");
+  const subject = {
+    accountId: row.account_id,
+    amount: Number(row.amount),
+    description: row.description,
+    merchantName: row.own_merchant_name,
+  };
+  const applies = !row.reviewed_at;
+  const outcome = applyRules(rules, subject);
+  let named = false;
+  return {
+    applies,
+    rules: rules
+      .filter((item) => ruleMatches(item, subject))
+      .map((item) => {
+        const names = applies && !named && plain(item.rename_merchant) !== "";
+        named ||= names;
+        return { id: item.id, files: applies && outcome.ruleId === item.id, names };
+      }),
+  };
 }
 
 export type RuleOverview = {
@@ -425,7 +488,7 @@ export async function rulesOverview(db: Database, userId: string): Promise<RuleO
   return { sources, suggestions };
 }
 
-function loadPayments(db: Database, userId: string) {
+function loadPayments(db: Database, userId: string, id?: number) {
   return db
     .select({
       id: transaction.id,
@@ -448,7 +511,7 @@ function loadPayments(db: Database, userId: string) {
     .innerJoin(account, eq(transaction.account_id, account.id))
     .leftJoin(merchant, eq(transaction.merchant_id, merchant.id))
     .leftJoin(before, eq(transaction.merchant_before_rule, before.id))
-    .where(eq(account.user_id, userId))
+    .where(and(eq(account.user_id, userId), id == null ? undefined : eq(transaction.id, id)))
     .orderBy(desc(transaction.timestamp), desc(transaction.id));
 }
 

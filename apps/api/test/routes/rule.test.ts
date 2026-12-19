@@ -26,6 +26,7 @@ type Preview = {
   yours: number;
   earlier: number;
   samples: { state: string }[];
+  payment: string | null;
 };
 
 const ROWS = [
@@ -240,6 +241,39 @@ describe("Rules", () => {
       })
     ).json()) as Preview;
     expect(preview).toMatchObject({ count: 3, changes: 0, earlier: 2, yours: 1 });
+
+    // A rule made from one payment says what it does to that payment.
+    const heijn = await named("Albert Heijn");
+    const cheap = heijn.find((item) => Number(item.amount) === -4)!;
+    const from = async (id: number) =>
+      (
+        (await (
+          await send("/api/rule/preview", "POST", {
+            payee_enabled: true,
+            payee_value: "heijn",
+            set_category_id: categoryId("Shopping"),
+            transaction_id: id,
+          })
+        ).json()) as Preview
+      ).payment;
+    expect(await from(cheap.id)).toBe("earlier");
+    expect(await from(heijn.find((item) => item.reviewed_at)!.id)).toBe("yours");
+    expect(await from((await named("Corner Place"))[0]!.id)).toBe("missed");
+
+    const atWork = async (id: number, as = token) =>
+      send(`/api/rule/matching/${id}`, "GET", undefined, as);
+    expect(await (await atWork(cheap.id)).json()).toEqual({
+      applies: true,
+      rules: [
+        { id: small.id, files: true, names: false },
+        { id: every.id, files: false, names: false },
+      ],
+    });
+    expect(await (await atWork(heijn.find((item) => item.reviewed_at)!.id)).json()).toEqual({
+      applies: false,
+      rules: [{ id: every.id, files: false, names: false }],
+    });
+    expect((await atWork(cheap.id, otherToken)).status).toBe(404);
 
     const order = await send("/api/rule/order", "PUT", { ids: [every.id, small.id] });
     expect(await order.json()).toEqual({ changed: 1 });

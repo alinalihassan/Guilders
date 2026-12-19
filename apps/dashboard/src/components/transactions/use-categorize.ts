@@ -7,7 +7,7 @@ import {
   useBulkUpdateTransactions,
   useRestoreTransactions,
 } from "@/lib/queries/useTransactions";
-import { draftFromTransaction } from "@/lib/rules";
+import { draftFromTransaction, textChoices } from "@/lib/rules";
 import { useStore } from "@/lib/store";
 import { toastWithUndo } from "@/lib/undo";
 
@@ -62,15 +62,14 @@ export function useCategorize() {
         description: "A rule can do this for every payment like it.",
         action: {
           label: "Make a rule",
-          onClick: () =>
+          onClick: () => {
+            const payment = { ...transaction, merchantName: merchant?.name };
             openDialog({
               type: "rule",
-              draft: draftFromTransaction({
-                ...transaction,
-                merchantName: merchant?.name,
-                categoryId: category.id,
-              }),
-            }),
+              draft: draftFromTransaction({ ...payment, categoryId: category.id }),
+              from: { id: transaction.id, choices: textChoices(payment) },
+            });
+          },
         },
       });
       return;

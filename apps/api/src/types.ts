@@ -31,7 +31,14 @@ export type { MarketSymbol, Quote } from "./routes/market";
 export type { Budgets, CashFlow, Months, Recurring, SpendingPace } from "./routes/insights";
 export type { TransactionKind } from "./db/schema/transactions";
 export type { Tag, Tags, TagInsert } from "./routes/tag/types";
-export type { Rule, RuleInsert, RuleOverview, RulePreview, SavedRule } from "./routes/rule/types";
+export type {
+  Rule,
+  RuleInsert,
+  RuleOverview,
+  RulePreview,
+  RulesAtWork,
+  SavedRule,
+} from "./routes/rule/types";
 export type AccountSubtype = import("./routes/account/types").Account["subtype"];
 
 export type User = {

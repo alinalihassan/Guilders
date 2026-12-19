@@ -1,4 +1,11 @@
-import type { Rule, RuleInsert, RuleOverview, RulePreview, SavedRule } from "@guilders/api/types";
+import type {
+  Rule,
+  RuleInsert,
+  RuleOverview,
+  RulePreview,
+  RulesAtWork,
+  SavedRule,
+} from "@guilders/api/types";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -35,8 +42,29 @@ export function useRulesOverview() {
   });
 }
 
+/**
+ * The rules that fit one payment. `version` is whatever of the payment they depend on, so a
+ * change to it asks again.
+ */
+export function useRulesAtWork(transactionId: number, version: unknown, enabled: boolean) {
+  return useQuery({
+    queryKey: ["rules", "matching", transactionId, version],
+    queryFn: async () =>
+      rpcJson<RulesAtWork>(
+        await api.rule.matching[":transactionId"].$get({
+          param: { transactionId: String(transactionId) },
+        }),
+      ),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
 /** What saving a rule would do. Asked again as the rule is written. */
-export function useRulePreview(rule: RuleInsert & { id?: number }, enabled: boolean) {
+export function useRulePreview(
+  rule: RuleInsert & { id?: number; transaction_id?: number },
+  enabled: boolean,
+) {
   return useQuery({
     queryKey: ["rules", "preview", rule],
     queryFn: async () => rpcJson<RulePreview>(await api.rule.preview.$post({ json: rule })),

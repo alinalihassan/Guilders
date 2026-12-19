@@ -150,18 +150,52 @@ export function conditionParts(
   return parts;
 }
 
-/** A rule for payments like this one, ready to be changed before it is saved. */
+const tidy = (text: string) => text.replace(/\s+/g, " ").trim();
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/**
+ * Texts of a payment that are worth looking for: its merchant, the words the bank's line opens
+ * with (before any number, which is usually what differs between payments) and the whole line
+ * when it is short.
+ */
+export function textChoices(payment: { description: string; merchantName?: string | null }) {
+  const description = tidy(payment.description);
+  const opening = tidy((description.split(/\d/)[0] ?? "").replace(/[\s\p{P}\p{S}]+$/u, ""));
+  const choices: string[] = [];
+  for (const text of [
+    tidy(payment.merchantName ?? ""),
+    opening.length >= 4 ? opening : "",
+    description.length <= 40 ? description : "",
+  ]) {
+    if (text && !choices.some((choice) => same(choice, text))) choices.push(text);
+  }
+  return choices;
+}
+
+/**
+ * A rule for payments like this one, ready to be changed before it is saved. The amount and the
+ * account are filled in but left out, so that switching them on starts from this payment.
+ */
 export function draftFromTransaction(transaction: {
   amount: string | number;
   description: string;
+  /** The name it has by itself, which is the one rules look at. */
   merchantName?: string | null;
   categoryId?: number | null;
+  accountId?: number;
+  tagIds?: number[];
 }): RuleDraft {
+  const amount = Number(transaction.amount);
+  const tagIds = transaction.tagIds ?? [];
   return {
     ...EMPTY_DRAFT,
-    text: (transaction.merchantName ?? transaction.description).replace(/\s+/g, " ").trim(),
+    text: textChoices(transaction)[0] ?? "",
     hasAmount: true,
-    direction: Number(transaction.amount) < 0 ? "spending" : "income",
+    direction: amount < 0 ? "spending" : "income",
+    amount: Number.isFinite(amount) && amount !== 0 ? String(Math.abs(amount)) : "",
+    accountIds: transaction.accountId == null ? [] : [transaction.accountId],
     categoryId: transaction.categoryId ?? undefined,
+    hasTags: tagIds.length > 0,
+    tagIds,
   };
 }

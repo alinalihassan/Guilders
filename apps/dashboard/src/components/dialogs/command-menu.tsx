@@ -1,5 +1,15 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Eye, EyeOff, FileUp, Landmark, Moon, ReceiptText, Settings, Sun } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  FileUp,
+  Landmark,
+  Moon,
+  ReceiptText,
+  Settings,
+  Sun,
+  Workflow,
+} from "lucide-react";
 import { useDeferredValue, useState } from "react";
 
 import { AccountIcon } from "@/components/accounts/account-icon";
@@ -27,6 +37,7 @@ import { useStore } from "@/lib/store";
 export function CommandMenu() {
   const { isOpen, close } = useDialog("command");
   const { open: openAddAccount } = useDialog("addAccount");
+  const { open: openRule } = useDialog("rule");
   const { open: openAddTransaction } = useDialog("addTransaction");
   const { open: openEdit } = useDialog("editTransaction");
   const { open: openImport } = useDialog("import");
@@ -124,6 +135,10 @@ export function CommandMenu() {
           <CommandItem onSelect={run(() => openAddAccount())}>
             <Landmark className="text-muted-foreground mr-2" />
             Add account
+          </CommandItem>
+          <CommandItem value="Add rule, new rule" onSelect={run(() => openRule({}))}>
+            <Workflow className="text-muted-foreground mr-2" />
+            Add rule
           </CommandItem>
         </CommandGroup>
         <CommandGroup heading="Go to">
