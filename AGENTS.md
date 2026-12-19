@@ -321,7 +321,7 @@ Local services: website `http://localhost:3001`, API `http://localhost:3000`, da
 
 **Wrangler.** `apps/api` `bun run dev` needs Wrangler 4.131+. The `AI` binding must stay `"remote": true` (Workers AI has no local simulator). 4.71 fails to create that preview session.
 
-**Provider callbacks.** Banks cannot reach `localhost:3000`. Run `cd apps/api && bun run tunnel` so `https://local-dev.guilders.app` forwards to Wrangler. Set `DEV_TUNNEL_URL` and dashboard `VITE_DEV_TUNNEL_URL` to that origin. Do not put Cloudflare Access on this hostname.
+**Provider callbacks.** Banks cannot reach `localhost:3000`. Run `cd apps/api && bun run tunnel` so `https://local-dev.guilders.app` forwards to Wrangler. Only `/callback/` gets through; everything else answers 404. Set `DEV_TUNNEL_URL` and dashboard `VITE_DEV_TUNNEL_URL` to that origin. Do not put Cloudflare Access on this hostname.
 
 **Known local user.** After the API is up: `bun run agent:user` creates `agent@guilders.test` / `agent-agent-agent`. Sign-up does not require email verification.
 

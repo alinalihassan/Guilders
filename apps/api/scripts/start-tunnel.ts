@@ -19,7 +19,9 @@ writeFileSync(
     `tunnel: ${TUNNEL_ID}`,
     `credentials-file: ${credentialsFile}`,
     "ingress:",
+    // Only where banks send people back to. The rest of a local API has no business online.
     `  - hostname: ${HOSTNAME}`,
+    "    path: ^/callback/",
     `    service: ${ORIGIN}`,
     "  - service: http_status:404",
     "",
