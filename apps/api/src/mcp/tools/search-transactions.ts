@@ -63,6 +63,7 @@ export const searchTransactionsTool: McpToolDefinition<SearchTransactionsInput> 
           currency: item.currency,
           kind: item.kind,
           account_id: item.account_id,
+          other_account_id: item.other_account_id,
           category_id: item.category_id,
           merchant_id: item.merchant_id,
           notes: item.notes,

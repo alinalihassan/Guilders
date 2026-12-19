@@ -19,6 +19,7 @@ import { currency } from "../db/schema/currencies";
 import { merchant } from "../db/schema/merchants";
 import { recurringDecision } from "../db/schema/recurring";
 import { transaction } from "../db/schema/transactions";
+import { transfer } from "../db/schema/transfers";
 import {
   addUtcDays,
   eachUtcDateInclusive,
@@ -90,6 +91,27 @@ const incomeSum = sql<string>`coalesce(sum(case
   when ${transaction.kind} = 'standard' and ${transaction.amount} > 0
   then ${transaction.amount} else 0 end), 0)`;
 
+/** The account on the other side of each transfer. */
+async function otherAccountsOf(db: Database, ids: number[]): Promise<Map<number, number>> {
+  if (!ids.length) return new Map();
+  const other = db
+    .select({ id: transfer.outflow_id, other: transfer.inflow_id })
+    .from(transfer)
+    .where(inArray(transfer.outflow_id, ids))
+    .union(
+      db
+        .select({ id: transfer.inflow_id, other: transfer.outflow_id })
+        .from(transfer)
+        .where(inArray(transfer.inflow_id, ids)),
+    )
+    .as("other");
+  const rows = await db
+    .select({ id: other.id, accountId: transaction.account_id })
+    .from(other)
+    .innerJoin(transaction, eq(transaction.id, other.other));
+  return new Map(rows.map((row) => [row.id, row.accountId]));
+}
+
 export async function searchTransactions(
   db: Database,
   userId: string,
@@ -126,12 +148,18 @@ export async function searchTransactions(
   ]);
 
   const ids = rows.map((row) => row.transaction.id);
-  const tagRows = ids.length
-    ? await db.query.transactionTag.findMany({
-        where: { transaction_id: { in: ids } },
-        with: { tag: true },
-      })
-    : [];
+  const [tagRows, otherAccounts] = await Promise.all([
+    ids.length
+      ? db.query.transactionTag.findMany({
+          where: { transaction_id: { in: ids } },
+          with: { tag: true },
+        })
+      : [],
+    otherAccountsOf(
+      db,
+      rows.filter((row) => row.transaction.kind === "transfer").map((row) => row.transaction.id),
+    ),
+  ]);
 
   return {
     items: rows.map((row) => {
@@ -141,6 +169,7 @@ export async function searchTransactions(
         merchant: row.merchant,
         title: row.merchant?.name ?? parsed.text,
         counterparty: parsed.counterparty,
+        other_account_id: otherAccounts.get(row.transaction.id) ?? null,
         tags: tagRows
           .filter((item) => item.transaction_id === row.transaction.id)
           .map((item) => item.tag)

@@ -156,6 +156,11 @@ describe("Balances, valuations and transfers", () => {
       expect.objectContaining({ outflow_id: out, inflow_id: back }),
     ]);
     expect((await row(back))!.kind).toBe("transfer");
+    const listed = (await (
+      await authedFetch("/api/transaction/search?type=transfer", token)
+    ).json()) as { items: { id: number; other_account_id: number | null }[] };
+    expect(listed.items.find((item) => item.id === out)?.other_account_id).toBe(savings);
+    expect(listed.items.find((item) => item.id === back)?.other_account_id).toBe(checking);
     await enrichUserTransactions(db, userId);
     expect(await db.query.transfer.findMany()).toHaveLength(1);
 

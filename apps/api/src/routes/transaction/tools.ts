@@ -50,6 +50,7 @@ const listedTransactionSchema = selectTransactionSchema.extend({
   locked_attributes: z.record(z.string(), z.boolean()),
   title: z.string(),
   counterparty: z.string().nullable(),
+  other_account_id: z.number().int().nullable(),
   merchant: selectMerchantSchema.nullable(),
   tags: z.array(selectTagSchema),
 });

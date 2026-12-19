@@ -102,6 +102,11 @@ export function TransactionList({
                 siblings={items}
                 category={item.category_id != null ? categoryById.get(item.category_id) : undefined}
                 accountName={showAccount ? accountById.get(item.account_id)?.name : undefined}
+                otherAccount={
+                  item.other_account_id != null
+                    ? accountById.get(item.other_account_id)?.name
+                    : undefined
+                }
                 selection={selection}
               />
             ))}
@@ -125,21 +130,27 @@ function TransactionRow({
   siblings,
   category,
   accountName,
+  otherAccount,
   selection,
 }: {
   item: ListedTransaction;
   siblings: ListedTransaction[];
   category?: Category;
   accountName?: string;
+  /** Where a transfer came from or went. */
+  otherAccount?: string;
   selection?: TransactionListProps["selection"];
 }) {
   const selected = selection?.has(item.id) ?? false;
   const { open: openEdit } = useDialog("editTransaction");
   const categorize = useCategorize();
   const hold = useHold(() => selection?.toggle(item.id, { range: false }));
+  const isOut = Number(item.amount) < 0;
+  // Says more than the bank, which calls it "Savings transfer 12".
+  const title = otherAccount ? `${isOut ? "To" : "From"} ${otherAccount}` : item.title;
   const details = [
     item.kind === "refund" && "Money back",
-    item.counterparty && `${Number(item.amount) < 0 ? "To" : "From"} ${item.counterparty}`,
+    item.counterparty && `${isOut ? "To" : "From"} ${item.counterparty}`,
     accountName,
     ...item.tags.map((tag) => tag.name),
   ].filter(Boolean);
@@ -168,7 +179,7 @@ function TransactionRow({
             selection.toggle(item.id, { range: event.shiftKey });
           }}
           tabIndex={-1}
-          aria-label={`Select ${item.title}`}
+          aria-label={`Select ${title}`}
           className={cn(
             "group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100 md:absolute md:left-1.5",
             selection.isEmpty ? "hidden opacity-0 md:block" : "opacity-100",
@@ -195,7 +206,7 @@ function TransactionRow({
         />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
-            <span className="truncate text-sm font-medium">{item.title}</span>
+            <span className="truncate text-sm font-medium">{title}</span>
             {item.notes && (
               <StickyNote
                 className="text-muted-foreground size-3 shrink-0"
@@ -242,7 +253,13 @@ function TransactionRow({
           </button>
         </CategoryPicker>
       )}
-      <span className="flex w-24 shrink-0 items-center justify-end gap-1 text-sm font-medium">
+      <span
+        className={cn(
+          "flex shrink-0 items-center justify-end gap-1 text-sm font-medium",
+          // Without a category button there is nothing to line up with on a phone.
+          item.kind === "transfer" ? "sm:w-24" : "w-24",
+        )}
+      >
         {item.kind === "refund" && <CornerDownLeft className="text-positive size-3" aria-hidden />}
         <Money
           value={item.amount}

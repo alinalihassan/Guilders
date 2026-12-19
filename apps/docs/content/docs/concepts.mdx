@@ -41,7 +41,7 @@ Each time transactions are added, Guilders works out what it can:
 - `category_id`: from your rules first, then your earlier choices for the same merchant, then a built-in list of brands and keywords, and last a model. `category_source` tells you which one decided.
 - `kind`: `standard`, `transfer` (money moved between your own accounts) or `refund`. Transfers never count as income or spending, and refunds lower spending in their category.
 
-Two sides of a transfer between your own accounts are linked, so each one can tell you the other (`other_side`).
+Two sides of a transfer between your own accounts are linked, so each one can tell you the other (`other_side`). Lists carry only its account, as `other_account_id`.
 
 The model is [Clef](https://developers.cloudflare.com/workers-ai/concepts/decision-models/), which Cloudflare runs. It is only asked about shops that nothing else recognised, and gets the shop's name and the names of your categories: no amounts, dates, account numbers or full bank lines. Names that look like a person's are left out, though that check can miss some. When it isn't sure, the payment stays open for you. These categories arrive a few seconds later. If you host Guilders yourself, `AI_CATEGORIES=off` switches it off.
 
