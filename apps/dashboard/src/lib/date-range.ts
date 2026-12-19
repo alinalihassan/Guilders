@@ -110,6 +110,14 @@ export function formatMonth(month: string, style: "long" | "short" = "long"): st
   });
 }
 
+/** "Mar 2021 – Jun 2023", or one month when both are in it. */
+export function formatMonthSpan(from: string | null, to: string | null): string {
+  const label = (day: string) =>
+    fromDay(day).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+  const ends = [from, to].filter((day) => day != null).map(label);
+  return [...new Set(ends)].join(" – ");
+}
+
 export function rangeLabel(range: Partial<DateRange>, now = new Date()): string {
   if (!range.from && !range.to) return "All time";
   if (!range.from) return `Until ${formatDay(range.to!)}`;

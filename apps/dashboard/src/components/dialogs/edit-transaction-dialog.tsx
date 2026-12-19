@@ -8,10 +8,10 @@ import { CategorySelector } from "@/components/common/category-selector";
 import { DayField } from "@/components/common/day-field";
 import { FileUploader } from "@/components/common/file-uploader";
 import { AutosaveText, InlineField, InlineNumber, QUIET } from "@/components/common/inline-fields";
-import { MerchantLogo } from "@/components/common/merchant-logo";
 import { MerchantSelector } from "@/components/common/merchant-selector";
 import { Money } from "@/components/common/money";
 import { TagSelector } from "@/components/common/tag-selector";
+import { TransactionLogo } from "@/components/transactions/transaction-logo";
 import { useCategorize, useChangeTransactions } from "@/components/transactions/use-categorize";
 import { Button } from "@/components/ui/button";
 import {
@@ -162,10 +162,8 @@ function Details({
     <>
       <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
         <div className="flex items-center gap-3">
-          <MerchantLogo
-            key={merchant?.logo_url}
-            name={title}
-            logoUrl={merchant?.logo_url}
+          <TransactionLogo
+            item={{ ...transaction, title, logoUrl: merchant?.logo_url }}
             className="size-12 text-lg"
           />
           <div className="min-w-0">

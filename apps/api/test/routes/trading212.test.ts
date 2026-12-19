@@ -171,6 +171,7 @@ describe("Trading 212", () => {
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ kind: "standard", merchant_id: null });
     expect(found[0]!.category?.name).toBe("Investments");
+    expect(found[0]!.image).toContain(apple.isin);
 
     const stored = await createDb().query.providerConnection.findFirst();
     expect(stored!.secret).not.toContain("my-api");
@@ -234,6 +235,7 @@ describe("Trading 212", () => {
     ]);
     const apples = (await accounts()).find((row) => row.name === "Apple")!;
     expect(trades.every((item) => item.holding_id === apples.id)).toBe(true);
+    expect(trades[0]!.image).toContain(apple.isin);
     expect((await connection())!.last_synced_at).toBeInstanceOf(Date);
 
     const earned = (await (
@@ -248,6 +250,12 @@ describe("Trading 212", () => {
       total_gain: "231.5000",
     });
     expect(earned.annual_return).toBeGreaterThan(0);
+    expect(earned.earned.at(-1)!.value).toBe(31.5);
+    expect(earned.positions.find((item) => item.account_id === apples.id)).toMatchObject({
+      trades: 2,
+      bought: "600.0000",
+      image: trades[0]!.image,
+    });
     const removed = await authedFetch(`/api/account/trade/${trades[0]!.id}`, token, {
       method: "DELETE",
     });

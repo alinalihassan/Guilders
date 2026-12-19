@@ -5,7 +5,7 @@ import { type Trade, trade } from "../db/schema/trades";
 import { transaction } from "../db/schema/transactions";
 import { getAccount } from "./accounts";
 import { convertAmount, loadRates } from "./balance-history";
-import { todayUtcDate, utcDateKey } from "./calendar-dates";
+import { addUtcDays, daysBetweenUtc, todayUtcDate, utcDateKey } from "./calendar-dates";
 import type { Database } from "./db";
 
 export type Position = {
@@ -13,12 +13,18 @@ export type Position = {
   account_id: number | null;
   symbol: string;
   name: string;
+  image: string | null;
   units: string;
   value: string;
   /** What was paid for what is left. Empty when the user never said. */
   cost: string | null;
   unrealized_gain: string | null;
   realized_gain: string;
+  /** What was paid for everything ever bought. */
+  bought: string;
+  trades: number;
+  first_trade: string | null;
+  last_trade: string | null;
 };
 
 export type Performance = {
@@ -36,12 +42,16 @@ export type Performance = {
   annual_return: number | null;
   positions: Position[];
   trades: number;
+  /** What sales and dividends had brought in by each day, evenly spaced. */
+  earned: { date: string; value: number }[];
 };
 
 export type CashFlow = { date: string; amount: number };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const YEAR_DAYS = 365.25;
+/** Enough for a line on a screen. */
+const MAX_POINTS = 400;
 /** Brokers round, so a total that is this close to what is owned is right. */
 const UNITS_MARGIN = 1e-6;
 
@@ -141,6 +151,16 @@ export async function getPerformance(
     })),
     { date: today, amount: value },
   ];
+  const earnings = [
+    ...trades.map((item) => {
+      const date = utcDateKey(item.traded_at);
+      return { date, amount: convert(item.realized_gain, item.currency, date) };
+    }),
+    ...dividendRows.map((row) => ({
+      date: row.date,
+      amount: convert(row.amount, row.currency, row.date),
+    })),
+  ];
   const isComplete = trades.length > 0 && positions.every((position) => position.isComplete);
 
   return {
@@ -159,14 +179,44 @@ export async function getPerformance(
       account_id: position.account_id,
       symbol: position.symbol,
       name: position.name,
+      image: position.image,
       units: position.units.toFixed(8),
       value: position.value.toFixed(4),
       cost: position.cost?.toFixed(4) ?? null,
       unrealized_gain: position.cost == null ? null : (position.value - position.cost).toFixed(4),
       realized_gain: position.realized.toFixed(4),
+      bought: position.bought.toFixed(4),
+      trades: position.trades,
+      first_trade: position.first_trade,
+      last_trade: position.last_trade,
     })),
     trades: trades.length,
+    earned: runningTotal(earnings, today),
   };
+}
+
+/** What it came to by each day, from the first one until today. */
+export function runningTotal(
+  changes: CashFlow[],
+  today: string,
+): { date: string; value: number }[] {
+  const sorted = changes.toSorted((a, b) => a.date.localeCompare(b.date));
+  if (!sorted.length) return [];
+  const days = Math.max(1, daysBetweenUtc(sorted[0]!.date, today));
+  const step = Math.ceil(days / MAX_POINTS);
+  const points: { date: string; value: number }[] = [];
+  let total = 0;
+  let next = 0;
+  // Counted back from today, so the last point is always the latest.
+  for (let steps = Math.floor(days / step); steps >= 0; steps--) {
+    const date = steps ? addUtcDays(today, -steps * step) : today;
+    while (next < sorted.length && sorted[next]!.date <= date) {
+      total += sorted[next]!.amount;
+      next += 1;
+    }
+    points.push({ date, value: Number(total.toFixed(4)) });
+  }
+  return points;
 }
 
 /** One for everything that is held, and one for everything that was sold completely. */
@@ -194,6 +244,17 @@ function positionsOf(
       0,
     );
   const unitsIn = (list: Trade[]) => list.reduce((all, item) => all + Number(item.units), 0);
+  const history = (list: Trade[]) => ({
+    trades: list.length,
+    first_trade: list[0] ? utcDateKey(list[0].traded_at) : null,
+    last_trade: list.length ? utcDateKey(list.at(-1)!.traded_at) : null,
+    bought: list
+      .filter((item) => Number(item.units) > 0)
+      .reduce(
+        (all, item) => all + convert(item.amount, item.currency, utcDateKey(item.traded_at)),
+        0,
+      ),
+  });
 
   return [
     ...holdings.map((item) => {
@@ -203,10 +264,12 @@ function positionsOf(
         account_id: item.id as number | null,
         symbol: item.ticker ?? item.name,
         name: item.name,
+        image: item.image,
         units,
         value: convert(item.value, item.currency),
         cost: item.cost == null ? null : convert(item.cost, item.currency),
         realized: realized(own),
+        ...history(own),
         isComplete: Math.abs(unitsIn(own) - units) <= UNITS_MARGIN * Math.max(1, units),
       };
     }),
@@ -214,10 +277,12 @@ function positionsOf(
       account_id: null,
       symbol: list[0]!.symbol,
       name: list.at(-1)!.name,
+      image: list.findLast((item) => item.image)?.image ?? null,
       units: 0,
       value: 0,
       cost: null,
       realized: realized(list),
+      ...history(list),
       isComplete: Math.abs(unitsIn(list)) <= UNITS_MARGIN,
     })),
   ];

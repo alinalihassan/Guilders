@@ -46,6 +46,7 @@ export const KNOWN_MERCHANTS: KnownMerchant[] = [
   m(/\bcursor\b.*\b(usage|ai|pro)\b/i, "Cursor", "cursor.com", "Subscriptions"),
   m(/\bapple\.com\/bill\b|\bitunes\.com\b/i, "Apple", "apple.com", "Subscriptions"),
   m(/\bhbo\s?max\b/i, "HBO Max", "hbomax.com", "Subscriptions"),
+  m(/\bholland2stay\b/i, "Holland2Stay", "holland2stay.com", "Rent & Mortgage"),
   m(/\bbooking\.com\b/i, "Booking.com", "booking.com", "Travel"),
   m(/\bairbnb\b/i, "Airbnb", "airbnb.com", "Travel"),
   m(/\bryanair\b/i, "Ryanair", "ryanair.com", "Travel"),

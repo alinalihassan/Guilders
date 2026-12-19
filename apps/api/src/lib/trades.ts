@@ -91,6 +91,7 @@ export async function createTrade(
         holding_id: holding.id,
         symbol: holding.ticker!.trim().toUpperCase().slice(0, 60),
         name: holding.name,
+        image: holding.image,
         traded_at: tradedAt,
         units: signed,
         amount,

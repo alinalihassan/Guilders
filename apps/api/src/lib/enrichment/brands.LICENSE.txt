@@ -1,5 +1,6 @@
-The names in brands.json come from the name-suggestion-index (https://github.com/osmlab/name-suggestion-index)
-and scripts/categories/online-brands.ts. The index has this licence:
+The names in brands.json and brand-sites.json come from the name-suggestion-index (https://github.com/osmlab/name-suggestion-index)
+and scripts/categories/online-brands.ts. The websites in
+brand-sites.json come from Wikidata (CC0) and scripts/categories/online-sites.ts. The index has this licence:
 
 BSD 3-Clause
 

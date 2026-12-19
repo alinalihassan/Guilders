@@ -79,6 +79,7 @@ export function activityRows(
       timestamp: new Date(item.paidOn),
       description: `Dividend from ${item.instrument?.name ?? item.ticker.split("_")[0]}`,
       provider_transaction_id: dividendId(item),
+      image: instrumentLogo(item.instrument?.isin),
     })),
     ...activity.movements.map((item) => ({
       account_id: accountId,
@@ -109,6 +110,7 @@ export function tradeRows(
       account_id: accountId,
       symbol: order.ticker.slice(0, 60),
       name: (order.instrument?.name ?? order.ticker.split("_")[0]!).slice(0, 100),
+      image: instrumentLogo(order.instrument?.isin),
       traded_at: new Date(fill.filledAt),
       units: (isSale ? -units : units).toFixed(8),
       amount: Math.abs(impact.netValue).toFixed(4),

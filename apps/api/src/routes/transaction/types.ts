@@ -17,6 +17,7 @@ export const createTransactionSchema = insertTransactionSchema
     locked_attributes: true,
     category_source: true,
     reviewed_at: true,
+    image: true,
   })
   .extend({
     notes: z.string().optional(),
@@ -39,7 +40,13 @@ export type Transaction = DbTransaction & {
 
 export type TransactionInsert = Omit<
   InsertTransaction,
-  "id" | "created_at" | "updated_at" | "locked_attributes" | "category_source" | "reviewed_at"
+  | "id"
+  | "created_at"
+  | "updated_at"
+  | "locked_attributes"
+  | "category_source"
+  | "reviewed_at"
+  | "image"
 > & {
   tag_ids?: number[];
 };

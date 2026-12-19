@@ -31,12 +31,20 @@ export const performanceSchema = z.object({
       account_id: z.number().nullable(),
       symbol: z.string(),
       name: z.string(),
+      image: z.string().nullable(),
       units: z.string(),
       value: money,
       cost: money.nullable(),
       unrealized_gain: money.nullable(),
       realized_gain: money,
+      bought: money.describe("What was paid for everything ever bought"),
+      trades: z.number(),
+      first_trade: z.string().nullable(),
+      last_trade: z.string().nullable(),
     }),
   ),
   trades: z.number(),
+  earned: z
+    .array(z.object({ date: z.string(), value: z.number() }))
+    .describe("What sales and dividends had brought in by each day"),
 });

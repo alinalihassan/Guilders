@@ -35,6 +35,8 @@ export const trade = pgTable(
     /** Tells holdings in one account apart: the provider's own name for it, or the ticker. */
     symbol: varchar("symbol", { length: 60 }).notNull(),
     name: varchar("name", { length: 100 }).notNull(),
+    /** A picture of the share this is about. */
+    image: varchar("image", { length: 1024 }),
     traded_at: timestamp("traded_at", { withTimezone: true }).notNull(),
     /** More than zero for a purchase, less for a sale. */
     units: numeric("units", { precision: 19, scale: 8 }).notNull(),

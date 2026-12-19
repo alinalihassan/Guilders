@@ -11,11 +11,13 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
+import { useState } from "react";
 
 import { AccountIcon } from "@/components/accounts/account-icon";
 import { BalancePanel } from "@/components/accounts/balance-panel";
+import { EarningsPanel, SoldPanel } from "@/components/accounts/earnings";
 import { Change } from "@/components/accounts/symbol-field";
-import { EarningsPanel, TradesPanel } from "@/components/accounts/trades";
+import { TradesPanel } from "@/components/accounts/trades";
 import { useDeleteAccount } from "@/components/accounts/use-delete-account";
 import { ValuationsPanel } from "@/components/accounts/valuations-panel";
 import { EmptyState } from "@/components/common/empty-state";
@@ -107,10 +109,21 @@ function AccountPage() {
         )}
         <EarningsPanel account={account} />
         {account.subtype === "brokerage" && <Holdings account={account} holdings={holdings} />}
-        <TradesPanel account={account} />
+        <History key={account.id} account={account} />
         <ValuationsPanel account={account} />
         {account.parent == null && <AccountTransactions account={account} />}
       </div>
+    </>
+  );
+}
+
+/** Picking something that was sold shows only its trades. */
+function History({ account }: { account: Account }) {
+  const [symbol, setSymbol] = useState<string | null>(null);
+  return (
+    <>
+      <SoldPanel account={account} selected={symbol} onSelect={setSymbol} />
+      <TradesPanel account={account} selected={symbol} onSelect={setSymbol} />
     </>
   );
 }

@@ -12,7 +12,7 @@ import {
 import { transfer } from "../../db/schema/transfers";
 import type { Database } from "../db";
 import { websiteToLogoUrl } from "../enrich-transaction";
-import { brandCategory } from "./brands";
+import { brandCategory, brandSite } from "./brands";
 import { classifyKind, findTransferPairs, INVESTMENT_INCOME, SALARY } from "./classify";
 import { categoryFromKeywords, findKnownMerchant } from "./known-merchants";
 import { merchantNameFrom } from "./merchant-name";
@@ -66,7 +66,12 @@ export async function enrichUserTransactions(
       .where(eq(account.user_id, userId)),
     db.select().from(category).where(eq(category.user_id, userId)),
     db
-      .select({ id: merchant.id, name: merchant.name })
+      .select({
+        id: merchant.id,
+        name: merchant.name,
+        logo: merchant.logo_url,
+        website: merchant.website_url,
+      })
       .from(merchant)
       .where(eq(merchant.user_id, userId)),
     db.select({ name: user.name }).from(user).where(eq(user.id, userId)).limit(1),
@@ -314,8 +319,7 @@ export async function enrichUserTransactions(
         [...newMerchants.values()].map(({ name, domain }) => ({
           user_id: userId,
           name,
-          logo_url: websiteToLogoUrl(domain),
-          website_url: domain && `https://${domain}`,
+          ...siteFields(domain ?? brandSite(name)),
         })),
       )
       .onConflictDoNothing();
@@ -371,6 +375,11 @@ export async function enrichUserTransactions(
     }
   }
 
+  await addLogos(
+    db,
+    merchants.filter((item) => !item.logo && !item.website),
+  );
+
   const inUse = new Set(
     rows.map((row) => plannedById.get(row.id)?.patch.merchant_id ?? row.merchantId),
   );
@@ -384,6 +393,27 @@ export async function enrichUserTransactions(
     );
   }
   return result;
+}
+
+function siteFields(domain: string | null) {
+  return { logo_url: websiteToLogoUrl(domain), website_url: domain && `https://${domain}` };
+}
+
+/** For merchants that came from a bank, which only gives a name. */
+async function addLogos(db: Database, merchants: { id: number; name: string }[]): Promise<void> {
+  const bySite = Map.groupBy(merchants, (item) => brandSite(item.name));
+  for (const [site, items] of bySite) {
+    if (!site) continue;
+    await db
+      .update(merchant)
+      .set(siteFields(site))
+      .where(
+        inArray(
+          merchant.id,
+          items.map((item) => item.id),
+        ),
+      );
+  }
 }
 
 function count(target: Map<number, Map<number, number>>, key: number, value: number) {

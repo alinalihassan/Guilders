@@ -1,6 +1,6 @@
-import type { Account, Performance, Trade } from "@guilders/api/types";
-import { ArrowLeftRight, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { Account, Trade } from "@guilders/api/types";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, X } from "lucide-react";
+import { useState } from "react";
 
 import { DayField } from "@/components/common/day-field";
 import { Money } from "@/components/common/money";
@@ -18,20 +18,26 @@ import {
 } from "@/components/ui/dialog";
 import { Input, inputTriggerStyles } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { parseAmount, parseQuantity } from "@/lib/csv";
-import { formatDay, today } from "@/lib/date-range";
-import { currencyDigits, formatPercent, formatUnits } from "@/lib/money";
 import {
-  useAddTrade,
-  usePerformance,
-  useRemoveTrade,
-  useTrades,
-} from "@/lib/queries/useInvestments";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { parseAmount, parseQuantity } from "@/lib/csv";
+import { formatDay, formatMonth, today } from "@/lib/date-range";
+import { currencyDigits, formatUnits } from "@/lib/money";
+import { useAddTrade, useRemoveTrade, useTrades } from "@/lib/queries/useInvestments";
 import { cn } from "@/lib/utils";
 
-const SHOWN_AT_FIRST = 6;
+import { AccountIcon } from "./account-icon";
 
-function isInvestment(account: Account): boolean {
+const SHOWN_AT_FIRST = 10;
+const STEP = 25;
+const ALL = "all";
+
+export function isInvestment(account: Account): boolean {
   return (
     account.subtype === "brokerage" ||
     ((account.subtype === "stock" || account.subtype === "crypto") && !!account.ticker)
@@ -47,127 +53,96 @@ function canTrade(account: Account): boolean {
   );
 }
 
-/** What it made so far, once there is more to say than the price going up or down. */
-export function EarningsPanel({ account }: { account: Account }) {
-  const { data } = usePerformance(account.id, isInvestment(account));
-  if (!data || (!data.trades && !Number(data.dividends))) return null;
-  const { currency } = data;
-  const sold = data.positions.filter((item) => item.account_id == null);
-
-  const parts: { label: string; value: ReactNode }[] = [
-    { label: "Still invested", amount: data.unrealized_gain },
-    { label: "From sales", amount: data.realized_gain },
-    { label: "Dividends", amount: data.dividends },
-  ]
-    .filter((part) => Number(part.amount))
-    .map(({ label, amount }) => ({
-      label,
-      value: <Money value={Number(amount)} currency={currency} signed />,
-    }));
-  if (data.annual_return != null) {
-    parts.push({ label: "Per year", value: <YearlyReturn value={data.annual_return} /> });
-  }
-
-  return (
-    <Panel title="Earned so far">
-      <p className="text-2xl font-semibold tracking-tight">
-        <Money value={Number(data.total_gain)} currency={currency} signed />
-      </p>
-      {parts.length > 1 && (
-        <dl className="mt-4 grid grid-cols-2 gap-4 border-t pt-4 sm:flex sm:gap-10">
-          {parts.map((part) => (
-            <div key={part.label}>
-              <dt className="text-muted-foreground text-xs">{part.label}</dt>
-              <dd className="mt-0.5 font-medium tabular-nums">{part.value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {(Number(data.fees) > 0 || sold.length > 0) && (
-        <p className="text-muted-foreground mt-4 text-sm text-pretty">
-          <Notes performance={data} sold={sold} />
-        </p>
-      )}
-    </Panel>
-  );
-}
-
-function YearlyReturn({ value }: { value: number }) {
-  return (
-    <span>
-      {value < 0 ? "−" : "+"}
-      {formatPercent(value)}
-    </span>
-  );
-}
-
-function Notes({
-  performance,
-  sold,
+export function TradesPanel({
+  account,
+  selected,
+  onSelect,
 }: {
-  performance: Performance;
-  sold: Performance["positions"];
+  account: Account;
+  /** Only the trades of this symbol, or all of them. */
+  selected: string | null;
+  onSelect: (symbol: string | null) => void;
 }) {
-  const fees = Number(performance.fees);
-  return (
-    <>
-      {sold.length > 0 && (
-        <>
-          Sold completely:{" "}
-          {sold.map((item, index) => (
-            <span key={item.symbol}>
-              {index > 0 && ", "}
-              {item.name} (
-              <Money value={Number(item.realized_gain)} currency={performance.currency} signed />)
-            </span>
-          ))}
-          .{" "}
-        </>
-      )}
-      {fees > 0 && (
-        <>
-          Costs of <Money value={fees} currency={performance.currency} /> are already taken off.
-        </>
-      )}
-    </>
-  );
-}
-
-export function TradesPanel({ account }: { account: Account }) {
   const shown = isInvestment(account);
   const { data: trades } = useTrades(account.id, shown);
   const { mutate: remove } = useRemoveTrade();
-  const [showsAll, setShowsAll] = useState(false);
+  const [limit, setLimit] = useState(SHOWN_AT_FIRST);
   const canAdd = canTrade(account);
   if (!shown || !trades || (!trades.length && !canAdd)) return null;
 
   const isPortfolio = account.subtype === "brokerage";
+  const names = new Map(trades.map((trade) => [trade.symbol, trade.name]));
+  const matching = selected ? trades.filter((trade) => trade.symbol === selected) : trades;
+  const months = Map.groupBy(matching.slice(0, limit), (trade) => dayOf(trade).slice(0, 7));
+  const left = matching.length - limit;
+
   return (
-    <Panel title="Bought and sold" action={canAdd && <AddTrade account={account} />}>
+    <Panel
+      title="Bought and sold"
+      action={
+        canAdd ? (
+          <AddTrade account={account} />
+        ) : (
+          isPortfolio &&
+          names.size > 1 && (
+            <Select
+              value={selected ?? ALL}
+              onValueChange={(value) => {
+                setLimit(SHOWN_AT_FIRST);
+                onSelect(value === ALL ? null : value);
+              }}
+            >
+              <SelectTrigger className="h-9 w-52 max-sm:w-40" aria-label="Show trades of">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                <SelectItem value={ALL}>Everything</SelectItem>
+                {[...names]
+                  .toSorted(([, a], [, b]) => a.localeCompare(b))
+                  .map(([symbol, name]) => (
+                    <SelectItem key={symbol} value={symbol}>
+                      {name}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+          )
+        )
+      }
+    >
       {trades.length ? (
-        <ul className="-my-1">
-          {trades.slice(0, showsAll ? undefined : SHOWN_AT_FIRST).map((trade) => (
-            <TradeRow
-              key={trade.id}
-              trade={trade}
-              showsName={isPortfolio}
-              onRemove={trade.provider_trade_id ? undefined : () => remove(trade.id)}
-            />
+        <div className="-my-1 grid grid-cols-1 gap-4">
+          {[...months].map(([month, items]) => (
+            <section key={month}>
+              <h3 className="text-muted-foreground border-b pb-1.5 text-xs font-medium">
+                {formatMonth(month)}
+              </h3>
+              <ul className="pt-1">
+                {items.map((trade) => (
+                  <TradeRow
+                    key={trade.id}
+                    trade={trade}
+                    showsName={isPortfolio}
+                    onRemove={trade.provider_trade_id ? undefined : () => remove(trade.id)}
+                  />
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       ) : (
         <p className="text-muted-foreground text-sm text-pretty">
           Add when you bought or sold, and you'll see what it really earned, per year too.
         </p>
       )}
-      {!showsAll && trades.length > SHOWN_AT_FIRST && (
+      {left > 0 && (
         <Button
           variant="ghost"
           size="sm"
           className="text-muted-foreground mt-2 -ml-3"
-          onClick={() => setShowsAll(true)}
+          onClick={() => setLimit(limit + STEP)}
         >
-          Show all {trades.length.toLocaleString()}
+          Show {Math.min(left, STEP)} more of {matching.length.toLocaleString()}
         </Button>
       )}
     </Panel>
@@ -186,24 +161,47 @@ function TradeRow({
   const units = Number(trade.units);
   const amount = Number(trade.amount);
   const gain = trade.realized_gain == null ? null : Number(trade.realized_gain);
-  const verb = units > 0 ? "Bought" : "Sold";
+  const isBuy = units > 0;
+  const verb = isBuy ? "Bought" : "Sold";
+  const count = formatUnits(Math.abs(units));
+  const price = <Money value={amount / Math.abs(units)} currency={trade.currency} />;
   return (
     <li className="group flex items-center gap-3 py-2 text-sm">
+      {showsName ? (
+        <span className="relative shrink-0">
+          <AccountIcon account={{ ...trade, subtype: "stock" }} className="size-9" />
+          <SideBadge
+            isBuy={isBuy}
+            className="ring-card absolute -right-1 -bottom-1 size-4 ring-2"
+          />
+        </span>
+      ) : (
+        <SideBadge isBuy={isBuy} className="size-9" />
+      )}
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">
-          {verb} {formatUnits(Math.abs(units))}
-          {showsName && ` ${trade.name}`}
+          {showsName ? trade.name : `${verb} ${count}`}
         </span>
-        <span className="text-muted-foreground block text-xs">
-          {formatDay(String(trade.traded_at).slice(0, 10))} ·{" "}
-          <Money value={amount / Math.abs(units)} currency={trade.currency} /> each
+        <span className="text-muted-foreground block truncate text-xs">
+          {showsName ? (
+            <>
+              {formatDay(dayOf(trade))}, {verb.toLowerCase()} {count} at {price}
+            </>
+          ) : (
+            <>
+              {formatDay(dayOf(trade))}, {price} each
+            </>
+          )}
         </span>
       </span>
       <span className="text-right">
         <Money value={amount} currency={trade.currency} className="block font-medium" />
         {gain != null && (
           <span className="text-muted-foreground block text-xs">
-            <Money value={gain} currency={trade.currency} signed /> earned
+            <Money value={Math.abs(gain)} currency={trade.currency} />{" "}
+            <span className={gain > 0 ? "text-positive" : undefined}>
+              {gain < 0 ? "lost" : "earned"}
+            </span>
           </span>
         )}
       </span>
@@ -212,7 +210,7 @@ function TradeRow({
           variant="ghost"
           size="icon"
           className="text-muted-foreground -mr-2 size-8 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
-          aria-label={`Remove: ${verb.toLowerCase()} ${formatUnits(Math.abs(units))} on ${formatDay(String(trade.traded_at).slice(0, 10))}`}
+          aria-label={`Remove: ${verb.toLowerCase()} ${count} on ${formatDay(dayOf(trade))}`}
           onClick={onRemove}
         >
           <X />
@@ -220,6 +218,27 @@ function TradeRow({
       )}
     </li>
   );
+}
+
+/** The word next to it says the same, so this is only for a quick look. */
+function SideBadge({ isBuy, className }: { isBuy: boolean; className: string }) {
+  const Icon = isBuy ? ArrowDownLeft : ArrowUpRight;
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-full",
+        isBuy ? "bg-primary text-primary-foreground" : "bg-foreground text-background",
+        className,
+      )}
+    >
+      <Icon className="size-[62%]" strokeWidth={2.5} />
+    </span>
+  );
+}
+
+function dayOf(trade: Trade): string {
+  return String(trade.traded_at).slice(0, 10);
 }
 
 function AddTrade({ account }: { account: Account }) {

@@ -3,7 +3,6 @@ import { ArrowLeftRight, ChevronDown, CornerDownLeft, StickyNote } from "lucide-
 
 import { CategoryColorIcon } from "@/components/common/category-color-icon";
 import { CategoryPicker } from "@/components/common/category-picker";
-import { MerchantLogo } from "@/components/common/merchant-logo";
 import { Money } from "@/components/common/money";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,6 +13,7 @@ import { useCategories } from "@/lib/queries/useCategories";
 import { hasMod } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 
+import { TransactionLogo } from "./transaction-logo";
 import { useCategorize } from "./use-categorize";
 import { useHold } from "./use-hold";
 
@@ -189,10 +189,8 @@ function TransactionRow({
         }}
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-2 text-left outline-none select-none [-webkit-touch-callout:none]"
       >
-        <MerchantLogo
-          key={item.merchant?.logo_url}
-          name={item.title}
-          logoUrl={item.merchant?.logo_url}
+        <TransactionLogo
+          item={{ ...item, logoUrl: item.merchant?.logo_url }}
           className="size-9 text-sm"
         />
         <span className="min-w-0 flex-1">

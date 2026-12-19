@@ -3,8 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, Check, X } from "lucide-react";
 
 import { CategoryColorIcon } from "@/components/common/category-color-icon";
-import { MerchantLogo } from "@/components/common/merchant-logo";
 import { Money, useMoneyText } from "@/components/common/money";
+import { RecurringLogo } from "@/components/common/recurring-logo";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -41,22 +41,39 @@ function Details({ item, onClose }: { item: Recurring; onClose: () => void }) {
   const change = priceChange(item);
   const yearAgo = `${Number(today().slice(0, 4)) - 1}${today().slice(4)}`;
   const lastYear = item.history.filter((payment) => payment.date > yearAgo);
+  const dismiss = () => {
+    decide({ keys: [item.key], status: "dismissed" });
+    onClose();
+  };
   const yearTotal = lastYear.reduce((sum, payment) => sum + payment.amount, 0);
 
   return (
     <>
       <div className="flex items-center gap-3 pr-8">
-        <MerchantLogo
-          key={merchant?.logo_url}
-          name={name}
-          logoUrl={merchant?.logo_url}
-          className="size-12 text-lg"
-        />
+        <RecurringLogo item={item} className="size-12 text-lg" />
         <div className="min-w-0">
           <SheetTitle className="truncate">{name}</SheetTitle>
           <SheetDescription>{CADENCE_LABEL[item.cadence]}</SheetDescription>
         </div>
       </div>
+
+      {item.status === "detected" && (
+        <div className="bg-attention/[0.08] mt-6 rounded-lg p-3">
+          <p className="px-1 text-sm">
+            Found from {item.occurrences} payments that follow a pattern. Does it repeat?
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <Button size="sm" onClick={() => decide({ keys: [item.key], status: "confirmed" })}>
+              <Check />
+              Yes
+            </Button>
+            <Button size="sm" variant="outline" onClick={dismiss}>
+              <X />
+              No
+            </Button>
+          </div>
+        </div>
+      )}
 
       <div className="mt-8">
         <p className="text-3xl font-semibold tracking-tight">
@@ -109,29 +126,12 @@ function Details({ item, onClose }: { item: Recurring; onClose: () => void }) {
           <ArrowRight />
         </Link>
       </Button>
-      <div className="mt-2 flex gap-2">
-        {item.status === "detected" && (
-          <Button
-            variant="ghost"
-            className="flex-1"
-            onClick={() => decide({ key: item.key, status: "confirmed" })}
-          >
-            <Check />
-            Yes, this repeats
-          </Button>
-        )}
-        <Button
-          variant="ghost"
-          className="text-muted-foreground flex-1"
-          onClick={() => {
-            decide({ key: item.key, status: "dismissed" });
-            onClose();
-          }}
-        >
+      {item.status === "confirmed" && (
+        <Button variant="ghost" className="text-muted-foreground mt-2 w-full" onClick={dismiss}>
           <X />
           Not recurring
         </Button>
-      </div>
+      )}
     </>
   );
 }

@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 
-import { MerchantLogo } from "@/components/common/merchant-logo";
 import { Money } from "@/components/common/money";
 import { Panel } from "@/components/common/panel";
+import { RecurringLogo } from "@/components/common/recurring-logo";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDialog } from "@/hooks/useDialog";
 import { formatDay, today, toDay } from "@/lib/date-range";
@@ -52,11 +52,7 @@ export function UpcomingPanel() {
                   onClick={() => open({ id: item.key })}
                   className="hover:bg-muted/70 focus-visible:ring-ring -mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm transition-colors outline-none focus-visible:ring-2"
                 >
-                  <MerchantLogo
-                    key={merchant?.logo_url}
-                    name={merchant?.name ?? ""}
-                    logoUrl={merchant?.logo_url}
-                  />
+                  <RecurringLogo item={item} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{merchant?.name}</span>
                     <span className="text-muted-foreground text-xs">

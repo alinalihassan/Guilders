@@ -33,7 +33,8 @@ export function LineChart({
   const high = Math.max(...values);
   // A flat line still needs some room above and below it.
   const room = high === low ? Math.max(Math.abs(high) * 0.1, 1) : (high - low) * 0.08;
-  const ticks = niceTicks(low - room, high + room, 3);
+  // Don't go below zero for a line that never does.
+  const ticks = niceTicks(low >= 0 ? Math.max(0, low - room) : low - room, high + room, 3);
   const min = ticks[0]!;
   const max = ticks.at(-1)!;
 

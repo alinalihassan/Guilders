@@ -16,7 +16,8 @@ export const getPerformanceTool: McpToolDefinition<{ account_id: number }> = {
   handler: ({ account_id: accountId }, { userId }) =>
     attempt("read the performance", async () => {
       const db = createDb();
-      const performance = await getPerformance(db, userId, accountId);
+      // The line for the chart is hundreds of numbers that the totals already sum up.
+      const { earned: _earned, ...performance } = await getPerformance(db, userId, accountId);
       const trades = await listTrades(db, userId, accountId);
       return makeTextPayload({ userId, performance, trades: trades.slice(0, LATEST_TRADES) });
     }),

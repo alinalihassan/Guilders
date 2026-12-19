@@ -65,14 +65,14 @@ export function useRecurring() {
 export function useDecideRecurring() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (decision: { key: string; status: "confirmed" | "dismissed" }) =>
+    mutationFn: async (decision: { keys: string[]; status: Recurring["status"] | "dismissed" }) =>
       rpcJson(await api.insights.recurring.$put({ json: decision })),
-    onMutate: ({ key, status }) => {
+    onMutate: ({ keys, status }) => {
       const previous = queryClient.getQueryData<Recurring[]>(recurringKey);
       queryClient.setQueryData<Recurring[]>(recurringKey, (items) =>
         status === "dismissed"
-          ? items?.filter((item) => item.key !== key)
-          : items?.map((item) => (item.key === key ? { ...item, status } : item)),
+          ? items?.filter((item) => !keys.includes(item.key))
+          : items?.map((item) => (keys.includes(item.key) ? { ...item, status } : item)),
       );
       return previous;
     },
@@ -80,13 +80,17 @@ export function useDecideRecurring() {
       queryClient.setQueryData(recurringKey, previous);
       toastApiError("That wasn't saved", error);
     },
-    onSuccess: (_result, { key, status }) => {
-      if (status !== "dismissed") return;
-      toast("Removed from recurring", {
+    onSuccess: (_result, { keys, status }, previous) => {
+      if (status === "detected" || (status === "confirmed" && keys.length === 1)) return;
+      const before = previous?.filter((item) => keys.includes(item.key)) ?? [];
+      toast(status === "dismissed" ? "Removed from recurring" : `${keys.length} confirmed`, {
         action: {
           label: "Undo",
           onClick: async () => {
-            await api.insights.recurring.$put({ json: { key, status: "confirmed" } });
+            for (const [answer, items] of Map.groupBy(before, (item) => item.status)) {
+              const json = { keys: items.map((item) => item.key), status: answer };
+              await api.insights.recurring.$put({ json });
+            }
             queryClient.invalidateQueries({ queryKey: recurringKey });
           },
         },

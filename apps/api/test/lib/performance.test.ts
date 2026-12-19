@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { annualReturn } from "../../src/lib/performance";
+import { annualReturn, runningTotal } from "../../src/lib/performance";
 
 describe("yearly return", () => {
   it("finds the return that explains every payment", () => {
@@ -38,5 +38,36 @@ describe("yearly return", () => {
         { date: "2025-06-01", amount: 0 },
       ]),
     ).toBeNull();
+  });
+});
+
+describe("what was earned by each day", () => {
+  it("adds up to today, with changes in any order", () => {
+    const points = runningTotal(
+      [
+        { date: "2025-01-03", amount: -4 },
+        { date: "2025-01-01", amount: 10 },
+      ],
+      "2025-01-04",
+    );
+    expect(points).toEqual([
+      { date: "2025-01-01", value: 10 },
+      { date: "2025-01-02", value: 10 },
+      { date: "2025-01-03", value: 6 },
+      { date: "2025-01-04", value: 6 },
+    ]);
+    expect(runningTotal([], "2025-01-04")).toEqual([]);
+  });
+
+  it("stays small over many years, and ends with everything", () => {
+    const points = runningTotal(
+      [
+        { date: "2005-01-01", amount: 1 },
+        { date: "2025-01-04", amount: 2 },
+      ],
+      "2025-01-04",
+    );
+    expect(points.length).toBeLessThanOrEqual(401);
+    expect(points.at(-1)).toEqual({ date: "2025-01-04", value: 3 });
   });
 });

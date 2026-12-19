@@ -1,3 +1,4 @@
+import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -181,20 +182,31 @@ export const insightsRoutes = new Hono<AuthEnv>()
     "/recurring",
     documented({
       tags: ["Insights"],
-      summary: "Confirm or dismiss a recurring payment",
+      summary: "Confirm or dismiss recurring payments",
+      description: "`detected` takes an earlier answer back.",
       responses: { 200: successSchema },
     }),
     validate(
       "json",
-      z.object({ key: z.string().min(1).max(255), status: z.enum(["confirmed", "dismissed"]) }),
+      z.object({
+        keys: z.array(z.string().min(1).max(255)).min(1).max(500),
+        status: z.enum(["detected", "confirmed", "dismissed"]),
+      }),
     ),
     async (c) => {
-      const { key, status } = c.req.valid("json");
+      const { keys, status } = c.req.valid("json");
+      const user_id = c.get("user").id;
+      const db = c.get("db");
+      if (status === "detected") {
+        await db
+          .delete(recurringDecision)
+          .where(and(eq(recurringDecision.user_id, user_id), inArray(recurringDecision.key, keys)));
+        return c.json({ success: true }, 200);
+      }
       const updated_at = new Date();
-      await c
-        .get("db")
+      await db
         .insert(recurringDecision)
-        .values({ user_id: c.get("user").id, key, status, updated_at })
+        .values([...new Set(keys)].map((key) => ({ user_id, key, status, updated_at })))
         .onConflictDoUpdate({
           target: [recurringDecision.user_id, recurringDecision.key],
           set: { status, updated_at },

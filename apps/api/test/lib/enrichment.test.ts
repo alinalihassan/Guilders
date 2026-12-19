@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { brandCategory } from "../../src/lib/enrichment/brands";
+import { brandCategory, brandSite } from "../../src/lib/enrichment/brands";
 import { classifyKind, findTransferPairs } from "../../src/lib/enrichment/classify";
 import { categoryFromKeywords, findKnownMerchant } from "../../src/lib/enrichment/known-merchants";
 import { merchantNameFrom } from "../../src/lib/enrichment/merchant-name";
@@ -197,5 +197,16 @@ describe("looksPersonal", () => {
   });
   it.each(["Winkel 43", "Max Burgers BV", "H&M", "Blauwe Theehuis"])("%s isn't", (name) => {
     expect(looksPersonal(name, "Jane Doe")).toBe(false);
+  });
+});
+
+describe("brandSite", () => {
+  it("finds the website of a company, and never one for a person", () => {
+    expect(brandSite("KPN")).toBe("kpn.com");
+    expect(brandSite("Zorblat")).toBeNull();
+    expect(brandSite("Holland2Stay")).toBe("holland2stay.com");
+    expect(brandSite("Inm677")).toBeNull();
+    expect(brandSite("Simon Smith")).toBeNull();
+    expect(brandSite("")).toBeNull();
   });
 });

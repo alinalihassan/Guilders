@@ -60,6 +60,8 @@ export const transaction = pgTable(
     notes: text("notes").notNull().default(""),
     documents: varchar("documents", { length: 255 }).array(),
     id: serial("id").primaryKey(),
+    /** A picture that says more than the merchant's, such as the share a dividend came from. */
+    image: varchar("image", { length: 1024 }),
     locked_attributes: jsonb("locked_attributes")
       .$type<Record<string, boolean>>()
       .notNull()
