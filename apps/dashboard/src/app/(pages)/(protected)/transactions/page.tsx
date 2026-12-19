@@ -378,6 +378,7 @@ function FilterBar({
           onChange={({ from, to }) => onChange({ from, to })}
         />
         <CategoryPicker
+          allLabel="All categories"
           value={filters.category}
           onSelect={(next) => onChange({ category: next?.id })}
         >

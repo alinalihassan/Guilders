@@ -24,6 +24,8 @@ type CategoryPickerProps = {
   onSelect: (category: Category | null) => void;
   classification?: "income" | "expense";
   allowClear?: boolean;
+  /** For filters: a first row that clears the choice. Choosing the current one again does too. */
+  allLabel?: string;
   matchTriggerWidth?: boolean;
   align?: "start" | "end";
   side?: "top" | "bottom";
@@ -36,6 +38,7 @@ export function CategoryPicker({
   onSelect,
   classification,
   allowClear = false,
+  allLabel,
   matchTriggerWidth = false,
   align = "start",
   side,
@@ -74,11 +77,17 @@ export function CategoryPicker({
               {canCreate ? null : "No categories yet. Type a name to add one."}
             </CommandEmpty>
             <CommandGroup>
+              {allLabel && (
+                <CommandItem value={allLabel} onSelect={() => choose(null)}>
+                  {allLabel}
+                  {value == null && <Check className="ml-auto size-4" />}
+                </CommandItem>
+              )}
               {options.map((category) => (
                 <CommandItem
                   key={category.id}
                   value={`${category.name} ${category.id}`}
-                  onSelect={() => choose(category)}
+                  onSelect={() => choose(allLabel && category.id === value ? null : category)}
                 >
                   <span
                     className="flex min-w-0 items-center gap-2"
