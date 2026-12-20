@@ -9,11 +9,17 @@ const buildDashboardUrl = (path: "/oauth/sign-in" | "/oauth/consent", query: str
   return query ? `${base}?${query}` : base;
 };
 
-const appendClientDisplayParams = async (searchParams: URLSearchParams) => {
-  const clientId = searchParams.get("client_id");
-  if (!clientId) return searchParams;
+/**
+ * What the dashboard shows about the client, and the signed query in one piece as `oauth_query`.
+ * The dashboard's router rewrites parameters that repeat, which would break the signature.
+ */
+const toDashboardQuery = async (searchParams: URLSearchParams) => {
+  const query = new URLSearchParams(searchParams);
+  query.set("oauth_query", searchParams.toString());
 
-  const enriched = new URLSearchParams(searchParams);
+  const clientId = searchParams.get("client_id");
+  if (!clientId) return query.toString();
+
   const db = createDb();
   const [client] = await db
     .select({
@@ -25,25 +31,23 @@ const appendClientDisplayParams = async (searchParams: URLSearchParams) => {
     .limit(1);
 
   if (client?.name) {
-    enriched.set("client_name", client.name);
+    query.set("client_name", client.name);
   }
   if (client?.uri) {
-    enriched.set("client_uri", client.uri);
+    query.set("client_uri", client.uri);
   }
 
-  return enriched;
+  return query.toString();
 };
 
 export const oauthPagesRoutes = new Hono()
   .get("/oauth/sign-in", async (c) => {
     const url = new URL(c.req.url);
-    const searchParams = await appendClientDisplayParams(url.searchParams);
-    const query = searchParams.toString();
+    const query = await toDashboardQuery(url.searchParams);
     return c.redirect(buildDashboardUrl("/oauth/sign-in", query), 302);
   })
   .get("/oauth/consent", async (c) => {
     const url = new URL(c.req.url);
-    const searchParams = await appendClientDisplayParams(url.searchParams);
-    const query = searchParams.toString();
+    const query = await toDashboardQuery(url.searchParams);
     return c.redirect(buildDashboardUrl("/oauth/consent", query), 302);
   });

@@ -13,20 +13,10 @@ import { authClient } from "@/lib/auth-client";
 import { clientEnv } from "@/lib/env";
 import { leaveFor } from "@/lib/leave";
 
-const DISPLAY_ONLY_QUERY_KEYS = new Set(["client_name", "client_uri"]);
-
 const SCOPE_LABELS: Record<string, string> = {
   openid: "Verify your identity",
   read: "Read your financial data",
   write: "Create accounts and transactions",
-};
-
-const toOAuthQuery = (searchString: string) => {
-  const params = new URLSearchParams(searchString);
-  for (const key of DISPLAY_ONLY_QUERY_KEYS) {
-    params.delete(key);
-  }
-  return params.toString();
 };
 
 function OAuthSignInForm() {
@@ -43,7 +33,8 @@ function OAuthSignInForm() {
     if (refusals) passwordRef.current?.select();
   }, [refusals]);
 
-  const oauthQuery = toOAuthQuery(searchString);
+  // The other parameters are for showing. The router rewrites them, so their signature is broken.
+  const oauthQuery = searchParams.get("oauth_query") ?? "";
   const clientId = searchParams.get("client_id");
   const clientName = searchParams.get("client_name");
   const clientUri = searchParams.get("client_uri");
@@ -177,7 +168,7 @@ function OAuthSignInForm() {
 
 function OAuthSignInPage() {
   const searchString = useRouterState({ select: (s) => s.location.searchStr }) ?? "";
-  const query = toOAuthQuery(searchString);
+  const query = new URLSearchParams(searchString).get("oauth_query");
   const authorizeUrl = `${clientEnv.VITE_API_URL}/api/auth/oauth2/authorize${query ? `?${query}` : ""}`;
 
   useEffect(() => {
