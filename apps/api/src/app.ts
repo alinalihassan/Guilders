@@ -14,7 +14,13 @@ import { oauthWellKnownRoutes } from "./routes/oauth-well-known";
 
 validateEnv();
 
-const ownPages = cors({ origin: (origin) => origin, credentials: true });
+/** How long a browser may skip asking again whether it can send a change. */
+const PREFLIGHT_SECONDS = 2 * 60 * 60;
+const ownPages = cors({
+  origin: (origin) => origin,
+  credentials: true,
+  maxAge: PREFLIGHT_SECONDS,
+});
 /** Others can call the API with a key or token, but never with someone's login cookie. */
 const otherSites = cors({ origin: "*" });
 

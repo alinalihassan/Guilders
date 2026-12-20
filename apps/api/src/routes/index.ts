@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { describeRoute } from "hono-openapi";
 
-import { createAuth } from "../lib/auth";
+import { withAuth } from "../lib/auth";
 import { BILLING_PAUSED, CHAT_PAUSED } from "../lib/features";
 import { jsonError } from "../lib/http";
 import { apiKeyRateLimit } from "../middleware/rate-limit";
@@ -40,7 +40,7 @@ export const api = new Hono()
   .use("/billing/*", (c, next) =>
     BILLING_PAUSED ? Promise.resolve(jsonError(c, 403, "Billing is paused")) : next(),
   )
-  .all("/auth/*", describeRoute({ hide: true }), (c) => createAuth().handler(c.req.raw))
+  .all("/auth/*", describeRoute({ hide: true }), (c) => withAuth((auth) => auth.handler(c.req.raw)))
   .route("/account", accountRoutes)
   .route("/billing", billingRoutes)
   .route("/balance-history", balanceHistoryRoutes)

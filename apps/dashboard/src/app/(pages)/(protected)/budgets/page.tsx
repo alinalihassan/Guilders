@@ -18,7 +18,7 @@ import { budgetState, monthProgress, suggestBudget } from "@/lib/budgets";
 import { addMonths, formatDay, formatMonth, monthRange, today } from "@/lib/date-range";
 import { currencyDigits } from "@/lib/money";
 import { useCategories } from "@/lib/queries/useCategories";
-import { useBudgets, useSetBudgets } from "@/lib/queries/useInsights";
+import { budgetsOptions, useBudgets, useSetBudgets } from "@/lib/queries/useInsights";
 import { NO_CATEGORY } from "@/lib/queries/useTransactions";
 import { cn } from "@/lib/utils";
 
@@ -31,6 +31,10 @@ export const Route = createFileRoute("/(pages)/(protected)/budgets/")({
       .optional()
       .catch(undefined),
   }),
+  loader: ({ context }) => {
+    if (typeof document === "undefined") return;
+    void context.queryClient.prefetchQuery(budgetsOptions(today().slice(0, 7)));
+  },
   component: BudgetsPage,
 });
 

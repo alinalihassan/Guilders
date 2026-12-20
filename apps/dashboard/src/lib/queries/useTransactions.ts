@@ -8,6 +8,7 @@ import type {
 } from "@guilders/api/types";
 import {
   type InfiniteData,
+  infiniteQueryOptions,
   keepPreviousData,
   type QueryClient,
   useInfiniteQuery,
@@ -86,25 +87,49 @@ export async function fetchAllTransactions(filters: TransactionFilters) {
 }
 
 const FEED_PAGE = 60;
+/** Pages that were asked for before it was their turn, by list and where they start. */
+const pagesAhead = new Map<string, Promise<TransactionSearchResult>>();
 
 /** The whole list, loaded as it scrolls into view. */
-export function useTransactionFeed(filters: TransactionFilters) {
+export function feedOptions(filters: TransactionFilters) {
   const query = toQuery(filters);
-  return useInfiniteQuery({
-    queryKey: [...queryKey, "feed", query],
-    queryFn: async ({ pageParam }) =>
-      rpcJson<TransactionSearchResult>(
-        await api.transaction.search.$get({
-          query: { ...query, limit: String(FEED_PAGE), offset: String(pageParam) },
-        }),
-      ),
+  const key = [...queryKey, "feed", query];
+  const nameOf = (offset: number) => `${JSON.stringify(query)} ${offset}`;
+  const load = async (offset: number) =>
+    rpcJson<TransactionSearchResult>(
+      await api.transaction.search.$get({
+        query: { ...query, limit: String(FEED_PAGE), offset: String(offset) },
+      }),
+    );
+  return infiniteQueryOptions({
+    queryKey: key,
+    queryFn: async ({ pageParam, client }) => {
+      // Loading the list again asks for one page after another. Ask for all of them at once, and
+      // let each page pick up its own answer.
+      if (pageParam === 0) {
+        const pages = client.getQueryData<InfiniteData<TransactionSearchResult>>(key)?.pages ?? [];
+        for (let index = 1; index < pages.length; index++) {
+          const page = load(index * FEED_PAGE);
+          page.catch(() => {}); // Whoever picks it up deals with it.
+          pagesAhead.set(nameOf(index * FEED_PAGE), page);
+        }
+        return load(0);
+      }
+      const name = nameOf(pageParam);
+      const ahead = pagesAhead.get(name);
+      pagesAhead.delete(name);
+      return ahead ?? load(pageParam);
+    },
     initialPageParam: 0,
     getNextPageParam: (last, pages) => {
       const loaded = pages.reduce((sum, page) => sum + page.items.length, 0);
       return last.items.length && loaded < last.total ? loaded : undefined;
     },
-    placeholderData: keepPreviousData,
   });
+}
+
+export function useTransactionFeed(filters: TransactionFilters) {
+  return useInfiniteQuery({ ...feedOptions(filters), placeholderData: keepPreviousData });
 }
 
 /** Some transactions, or everything that matches a search. */
@@ -167,7 +192,11 @@ export function useBulkUpdateTransactions() {
       patchCached(queryClient, new Set(target.ids), change);
     },
     onError: (error) => toastApiError("Those changes weren't saved", error),
-    onSettled: () => invalidateMoney(queryClient),
+    onSettled: (_result, _error, { target, change }) => {
+      const refreshed = invalidateMoney(queryClient);
+      // The list already shows the other changes, so saying they are saved doesn't wait for it.
+      if (!("ids" in target) || change.merchant_id !== undefined) return refreshed;
+    },
   });
 }
 
@@ -347,7 +376,8 @@ export function useSaveTransaction(transaction: Transaction) {
       });
     },
     onSettled: () => {
-      if (isLast()) return invalidateMoney(queryClient);
+      // Not waited for, or the next change would be.
+      if (isLast()) void invalidateMoney(queryClient);
     },
   });
 }

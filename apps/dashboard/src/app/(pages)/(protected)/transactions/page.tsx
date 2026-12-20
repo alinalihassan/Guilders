@@ -44,6 +44,7 @@ import { useCategories } from "@/lib/queries/useCategories";
 import { useReviewCount } from "@/lib/queries/useInsights";
 import { useMerchants } from "@/lib/queries/useMerchants";
 import {
+  feedOptions,
   fetchAllTransactions,
   NO_CATEGORY,
   useTransactionFeed,
@@ -65,6 +66,12 @@ type Filters = z.infer<typeof searchSchema>;
 export const Route = createFileRoute("/(pages)/(protected)/transactions/")({
   head: () => ({ meta: [{ title: "Transactions · Guilders" }] }),
   validateSearch: searchSchema,
+  loader: ({ context, location, cause }) => {
+    // Typing in the filters is up to the page itself.
+    if (typeof document === "undefined" || cause === "stay") return;
+    const filters = searchSchema.parse(location.search);
+    void context.queryClient.prefetchInfiniteQuery(feedOptions(filters));
+  },
   component: TransactionsPage,
 });
 

@@ -1,16 +1,17 @@
 import type { Category, ListedTransaction } from "@guilders/api/types";
 import { ArrowLeftRight, ChevronDown, CornerDownLeft, StickyNote } from "lucide-react";
+import { memo, useCallback, useEffect, useRef } from "react";
 
 import { CategoryColorIcon } from "@/components/common/category-color-icon";
 import { CategoryPicker } from "@/components/common/category-picker";
 import { Money } from "@/components/common/money";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useDialog } from "@/hooks/useDialog";
 import { formatDay, today, toDay } from "@/lib/date-range";
 import { useAccounts } from "@/lib/queries/useAccounts";
 import { useCategories } from "@/lib/queries/useCategories";
 import { hasMod } from "@/lib/shortcuts";
+import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 import { TransactionLogo } from "./transaction-logo";
@@ -29,6 +30,8 @@ type TransactionListProps = {
     toggle: (id: number, options: { range: boolean }) => void;
   };
 };
+
+type Toggle = NonNullable<TransactionListProps["selection"]>["toggle"];
 
 type DayGroup = { day: string; items: ListedTransaction[] };
 
@@ -65,6 +68,8 @@ export function TransactionList({
   const accountById = new Map(accounts?.map((account) => [account.id, account]));
   const categoryById = new Map(categories?.map((category) => [category.id, category]));
   const groups = groupByDay(items);
+  const categorize = useLatest(useCategorize());
+  const toggle = useLatest<Parameters<Toggle>>(selection?.toggle ?? (() => {}));
   // Inside a panel, the panel's own title comes first.
   const Heading = selection ? "h2" : "h3";
 
@@ -107,7 +112,11 @@ export function TransactionList({
                     ? accountById.get(item.other_account_id)?.name
                     : undefined
                 }
-                selection={selection}
+                canSelect={!!selection}
+                selected={selection?.has(item.id) ?? false}
+                isSelecting={!!selection && !selection.isEmpty}
+                onToggle={toggle}
+                onCategorize={categorize}
               />
             ))}
           </section>
@@ -115,6 +124,15 @@ export function TransactionList({
       })}
     </div>
   );
+}
+
+/** The same function on every render that always does what the latest one does. */
+function useLatest<Args extends unknown[]>(callback: (...args: Args) => void) {
+  const latest = useRef(callback);
+  useEffect(() => {
+    latest.current = callback;
+  });
+  return useCallback((...args: Args) => latest.current(...args), []);
 }
 
 function dayHeading(day: string): string {
@@ -125,13 +143,18 @@ function dayHeading(day: string): string {
   return formatDay(day, { weekday: true });
 }
 
-function TransactionRow({
+/** Only drawn again when something about this row changes: there can be hundreds. */
+const TransactionRow = memo(function TransactionRow({
   item,
   siblings,
   category,
   accountName,
   otherAccount,
-  selection,
+  canSelect,
+  selected,
+  isSelecting,
+  onToggle,
+  onCategorize,
 }: {
   item: ListedTransaction;
   siblings: ListedTransaction[];
@@ -139,12 +162,17 @@ function TransactionRow({
   accountName?: string;
   /** Where a transfer came from or went. */
   otherAccount?: string;
-  selection?: TransactionListProps["selection"];
+  canSelect: boolean;
+  selected: boolean;
+  /** Whether any row is selected. */
+  isSelecting: boolean;
+  onToggle: Toggle;
+  onCategorize: (item: ListedTransaction, category: Category | null) => void;
 }) {
-  const selected = selection?.has(item.id) ?? false;
-  const { open: openEdit } = useDialog("editTransaction");
-  const categorize = useCategorize();
-  const hold = useHold(() => selection?.toggle(item.id, { range: false }));
+  const openDialog = useStore((state) => state.openDialog);
+  const hold = useHold(() => {
+    if (canSelect) onToggle(item.id, { range: false });
+  });
   const isOut = Number(item.amount) < 0;
   // Says more than the bank, which calls it "Savings transfer 12".
   const title = otherAccount ? `${isOut ? "To" : "From"} ${otherAccount}` : item.title;
@@ -161,28 +189,28 @@ function TransactionRow({
       data-selected={selected || undefined}
       onMouseDown={(event) => {
         // Holding shift would otherwise select the text in between.
-        if (selection && event.shiftKey) event.preventDefault();
+        if (canSelect && event.shiftKey) event.preventDefault();
       }}
       className={cn(
         "group hover:bg-muted/70 relative flex items-center gap-3 rounded-lg px-2 transition-colors duration-100",
         "ring-ring ring-inset has-[[data-row]:focus-visible]:ring-2",
-        selection && "md:pl-8",
+        canSelect && "md:pl-8",
         selected &&
           "bg-primary/[0.07] hover:bg-primary/10 has-[+[data-selected]]:rounded-b-none [[data-selected]+&]:rounded-t-none",
       )}
     >
-      {selection && (
+      {canSelect && (
         <Checkbox
           checked={selected}
           onClick={(event) => {
             event.preventDefault();
-            selection.toggle(item.id, { range: event.shiftKey });
+            onToggle(item.id, { range: event.shiftKey });
           }}
           tabIndex={-1}
           aria-label={`Select ${title}`}
           className={cn(
             "group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100 md:absolute md:left-1.5",
-            selection.isEmpty ? "hidden opacity-0 md:block" : "opacity-100",
+            isSelecting ? "opacity-100" : "hidden opacity-0 md:block",
           )}
         />
       )}
@@ -192,11 +220,11 @@ function TransactionRow({
         {...hold.handlers}
         onClick={(event) => {
           if (hold.wasHeld()) return;
-          if (selection && !selection.isEmpty && hold.isTouch()) {
-            selection.toggle(item.id, { range: false });
-          } else if (selection && (event.shiftKey || hasMod(event))) {
-            selection.toggle(item.id, { range: event.shiftKey });
-          } else openEdit({ transaction: item, siblings });
+          if (isSelecting && hold.isTouch()) {
+            onToggle(item.id, { range: false });
+          } else if (canSelect && (event.shiftKey || hasMod(event))) {
+            onToggle(item.id, { range: event.shiftKey });
+          } else openDialog({ type: "editTransaction", transaction: item, siblings });
         }}
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-2 text-left outline-none select-none [-webkit-touch-callout:none]"
       >
@@ -229,7 +257,7 @@ function TransactionRow({
       ) : (
         <CategoryPicker
           value={item.category_id}
-          onSelect={(next) => categorize(item, next)}
+          onSelect={(next) => onCategorize(item, next)}
           classification={
             Number(item.amount) > 0 && item.kind === "standard" ? "income" : "expense"
           }
@@ -270,7 +298,7 @@ function TransactionRow({
       </span>
     </div>
   );
-}
+});
 
 export function TransactionListSkeleton({ rows = 6 }: { rows?: number }) {
   return (

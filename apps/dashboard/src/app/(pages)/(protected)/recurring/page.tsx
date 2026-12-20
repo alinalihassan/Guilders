@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDialog } from "@/hooks/useDialog";
 import { formatDay, formatMonth, fromDay, today, toDay } from "@/lib/date-range";
-import { useDecideRecurring, useRecurring } from "@/lib/queries/useInsights";
+import { recurringOptions, useDecideRecurring, useRecurring } from "@/lib/queries/useInsights";
 import { useMerchants } from "@/lib/queries/useMerchants";
 import { useUser } from "@/lib/queries/useUser";
 import {
@@ -29,6 +29,10 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/(pages)/(protected)/recurring/")({
   head: () => ({ meta: [{ title: "Recurring · Guilders" }] }),
+  loader: ({ context }) => {
+    if (typeof document === "undefined") return;
+    void context.queryClient.prefetchQuery(recurringOptions);
+  },
   component: RecurringPage,
 });
 
