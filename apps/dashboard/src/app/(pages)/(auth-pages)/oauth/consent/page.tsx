@@ -9,16 +9,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { clientEnv } from "@/lib/env";
 import { leaveFor } from "@/lib/leave";
 
-const DISPLAY_ONLY_QUERY_KEYS = new Set(["client_name", "client_uri"]);
-
-const toOAuthQuery = (searchString: string) => {
-  const params = new URLSearchParams(searchString);
-  for (const key of DISPLAY_ONLY_QUERY_KEYS) {
-    params.delete(key);
-  }
-  return params.toString();
-};
-
 const SCOPE_GROUPS = {
   read: {
     label: "Read access",
@@ -48,7 +38,8 @@ function OAuthConsentForm() {
   const [answering, setAnswering] = useState<"allow" | "deny" | null>(null);
   const authApiBase = clientEnv.VITE_API_URL;
 
-  const oauthQuery = toOAuthQuery(searchString);
+  // The other parameters are for showing. The router rewrites them, so their signature is broken.
+  const oauthQuery = searchParams.get("oauth_query") ?? "";
   const clientId = searchParams.get("client_id") ?? "Unknown client";
   const clientName = searchParams.get("client_name");
   const clientUri = searchParams.get("client_uri");
