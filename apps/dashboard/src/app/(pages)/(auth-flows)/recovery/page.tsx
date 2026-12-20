@@ -15,11 +15,11 @@ export const Route = createFileRoute("/(pages)/(auth-flows)/recovery/")({
 
 function RecoveryPage() {
   const router = useRouter();
-  const [isLoading, setIsLoading] = useState(false);
+  // Until the next page is there.
+  const [isLeaving, setIsLeaving] = useState(false);
 
   const handleSubmit = async (formData: FormData) => {
     try {
-      setIsLoading(true);
       const password = formData.get("password")?.toString();
       if (!password) return;
 
@@ -45,17 +45,12 @@ function RecoveryPage() {
       toast.success("Password updated", {
         description: "You can now sign in with your new password.",
       });
-      router.navigate({
-        to: "/login",
-        search: { redirect: "", message: "", error: "", success: "" },
-        replace: true,
-      });
+      setIsLeaving(true);
+      void router.navigate({ to: "/login", replace: true });
     } catch {
       toast.error("Failed to update password", {
         description: "Please try again.",
       });
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -71,11 +66,10 @@ function RecoveryPage() {
               minLength={8}
               autoComplete="new-password"
               required
-              disabled={isLoading}
             />
           </div>
 
-          <SubmitButton className="mt-2 w-full" pendingText="Saving" disabled={isLoading}>
+          <SubmitButton className="mt-2 w-full" pendingText="Saving" pending={isLeaving}>
             Save and sign in
           </SubmitButton>
         </div>

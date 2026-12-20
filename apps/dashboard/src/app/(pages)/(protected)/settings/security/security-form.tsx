@@ -1,23 +1,13 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Pencil, Trash2 } from "lucide-react";
-import { useForm } from "react-hook-form";
+import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
-import { z } from "zod";
 
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PasswordInput } from "@/components/common/password-input";
 import { SettingsSubsection } from "@/components/settings/settings-subsection";
 import { Button } from "@/components/ui/button";
-import {
-  Form,
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDialog } from "@/hooks/useDialog";
 import {
@@ -31,12 +21,6 @@ import {
 } from "@/lib/queries/useSecurity";
 import { useSecurityStore } from "@/lib/store/securityStore";
 
-const securityFormSchema = z.object({
-  currentPassword: z.string().min(1, "Enter your current password"),
-  newPassword: z.string().min(8, "Use at least 8 characters"),
-});
-
-type SecurityFormValues = z.infer<typeof securityFormSchema>;
 type PromptConfig = {
   title: string;
   description: string;
@@ -55,7 +39,7 @@ export function SecurityForm() {
   const queryClient = useQueryClient();
   const { open: openMFADialog } = useDialog("mfa");
   const { open: openInputPrompt } = useDialog("inputPrompt");
-  const changePassword = useChangePassword();
+  const [isTurningOff, setIsTurningOff] = useState(false);
 
   const addPasskey = useAddPasskey();
   const renamePasskey = useRenamePasskey();
@@ -63,28 +47,6 @@ export function SecurityForm() {
 
   const isMutatingPasskey =
     addPasskey.isPending || renamePasskey.isPending || deletePasskey.isPending;
-
-  const form = useForm<SecurityFormValues>({
-    resolver: zodResolver(securityFormSchema),
-    defaultValues: {
-      currentPassword: "",
-      newPassword: "",
-    },
-  });
-
-  async function onSubmit(data: SecurityFormValues) {
-    try {
-      await changePassword.mutateAsync(data);
-      form.reset();
-      toast.success("Password changed", {
-        description: "You've been signed out on your other devices.",
-      });
-    } catch (error) {
-      toast.error("Your password wasn't changed", {
-        description: error instanceof Error ? error.message : "Please try again.",
-      });
-    }
-  }
 
   const openPrompt = (config: PromptConfig) =>
     new Promise<string | null>((resolve) => {
@@ -105,9 +67,10 @@ export function SecurityForm() {
       validate: (value) => (!value ? "Current password is required." : null),
     });
     if (!password) return;
+    setIsTurningOff(true);
     try {
       await unenrollMFA(password);
-      queryClient.invalidateQueries({ queryKey: mfaQueryKey });
+      await queryClient.invalidateQueries({ queryKey: mfaQueryKey });
       toast.success("Two-factor authentication is off");
     } catch (error) {
       console.error("Error disabling 2FA:", error);
@@ -115,6 +78,7 @@ export function SecurityForm() {
         description: error instanceof Error ? error.message : "Please try again.",
       });
     }
+    setIsTurningOff(false);
   };
 
   const handleAddPasskey = async () => {
@@ -164,40 +128,7 @@ export function SecurityForm() {
   return (
     <div className="space-y-6">
       <SettingsSubsection title="Password">
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
-            <FormField
-              control={form.control}
-              name="currentPassword"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Current password</FormLabel>
-                  <FormControl>
-                    <PasswordInput {...field} autoComplete="current-password" />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="newPassword"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>New password</FormLabel>
-                  <FormControl>
-                    <PasswordInput {...field} autoComplete="new-password" />
-                  </FormControl>
-                  <FormDescription>At least 8 characters.</FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <Button type="submit" disabled={form.formState.isSubmitting}>
-              {form.formState.isSubmitting ? "Changing password" : "Change password"}
-            </Button>
-          </form>
-        </Form>
+        <PasswordForm />
       </SettingsSubsection>
 
       <SettingsSubsection
@@ -209,7 +140,7 @@ export function SecurityForm() {
         }
       >
         {hasMFA ? (
-          <Button variant="outline" onClick={handleUnenroll}>
+          <Button variant="outline" pending={isTurningOff} onClick={handleUnenroll}>
             Turn off
           </Button>
         ) : (
@@ -239,6 +170,7 @@ export function SecurityForm() {
                     aria-label="Rename passkey"
                     onClick={() => handleRenamePasskey(passkey.id, passkey.name)}
                     disabled={isMutatingPasskey}
+                    pending={renamePasskey.isPending && renamePasskey.variables.id === passkey.id}
                   >
                     <Pencil />
                   </Button>
@@ -246,7 +178,7 @@ export function SecurityForm() {
                     title={`Delete ${passkey.name || "this passkey"}?`}
                     description="You won't be able to sign in with it anymore."
                     action="Delete passkey"
-                    onConfirm={() => void handleDeletePasskey(passkey.id)}
+                    onConfirm={() => handleDeletePasskey(passkey.id)}
                   >
                     <Button
                       variant="ghost"
@@ -262,10 +194,90 @@ export function SecurityForm() {
             </ul>
           )
         )}
-        <Button variant="outline" onClick={handleAddPasskey} disabled={isMutatingPasskey}>
+        <Button
+          variant="outline"
+          onClick={handleAddPasskey}
+          disabled={isMutatingPasskey}
+          pending={addPasskey.isPending}
+        >
           Add a passkey
         </Button>
       </SettingsSubsection>
     </div>
+  );
+}
+
+function PasswordForm() {
+  const { mutate: change, isPending } = useChangePassword();
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [tried, setTried] = useState(false);
+  const currentError = tried && !currentPassword ? "Enter your current password" : undefined;
+  const newError = tried && newPassword.length < 8 ? "Use at least 8 characters" : undefined;
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setTried(true);
+    if (!currentPassword || newPassword.length < 8 || isPending) return;
+    change(
+      { currentPassword, newPassword },
+      {
+        onSuccess: () => {
+          setCurrentPassword("");
+          setNewPassword("");
+          setTried(false);
+          toast.success("Password changed", {
+            description: "You've been signed out on your other devices.",
+          });
+        },
+        onError: (error) =>
+          toast.error("Your password wasn't changed", {
+            description: error.message || "Please try again.",
+          }),
+      },
+    );
+  };
+
+  return (
+    <form onSubmit={submit} noValidate className="space-y-5">
+      <div className="space-y-2">
+        <Label htmlFor="current-password">Current password</Label>
+        <PasswordInput
+          id="current-password"
+          value={currentPassword}
+          onChange={(event) => setCurrentPassword(event.target.value)}
+          autoComplete="current-password"
+          aria-invalid={!!currentError}
+          aria-describedby={currentError && "current-password-error"}
+        />
+        {currentError && (
+          <p id="current-password-error" className="text-destructive text-sm font-medium">
+            {currentError}
+          </p>
+        )}
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="new-password">New password</Label>
+        <PasswordInput
+          id="new-password"
+          value={newPassword}
+          onChange={(event) => setNewPassword(event.target.value)}
+          autoComplete="new-password"
+          aria-invalid={!!newError}
+          aria-describedby="new-password-hint"
+        />
+        <p
+          id="new-password-hint"
+          className={
+            newError ? "text-destructive text-sm font-medium" : "text-muted-foreground text-sm"
+          }
+        >
+          {newError ?? "At least 8 characters."}
+        </p>
+      </div>
+      <Button type="submit" pending={isPending}>
+        {isPending ? "Changing password" : "Change password"}
+      </Button>
+    </form>
   );
 }

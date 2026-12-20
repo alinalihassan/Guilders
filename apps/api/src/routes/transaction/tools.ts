@@ -173,21 +173,18 @@ export const transactionToolRoutes = new Hono<AuthEnv>()
       const user = c.get("user");
       const db = c.get("db");
 
-      const ids = await targetIds(db, user.id, body);
+      const { category_id: categoryId, merchant_id: merchantId } = body;
+      const [ids, foundCategory, foundMerchant] = await Promise.all([
+        targetIds(db, user.id, body),
+        categoryId == null ||
+          db.query.category.findFirst({ where: { id: categoryId, user_id: user.id } }),
+        merchantId == null ||
+          db.query.merchant.findFirst({ where: { id: merchantId, user_id: user.id } }),
+      ]);
       if (!ids) return jsonError(c, 404, "One or more transactions were not found");
       if (!ids.length) return c.json({ updated: 0, similar: 0, previous: [] }, 200);
-      if (body.category_id != null) {
-        const found = await db.query.category.findFirst({
-          where: { id: body.category_id, user_id: user.id },
-        });
-        if (!found) return jsonError(c, 404, "Category not found");
-      }
-      if (body.merchant_id != null) {
-        const found = await db.query.merchant.findFirst({
-          where: { id: body.merchant_id, user_id: user.id },
-        });
-        if (!found) return jsonError(c, 404, "Merchant not found");
-      }
+      if (!foundCategory) return jsonError(c, 404, "Category not found");
+      if (!foundMerchant) return jsonError(c, 404, "Merchant not found");
 
       const now = new Date();
       const previous = await snapshot(db, inArray(transaction.id, ids));

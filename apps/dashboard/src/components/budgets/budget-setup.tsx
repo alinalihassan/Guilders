@@ -101,7 +101,8 @@ export function BudgetSetup({ data }: { data: Budgets }) {
           )}
         </p>
         <Button
-          disabled={!chosen.length || isPending}
+          disabled={!chosen.length}
+          pending={isPending}
           onClick={() =>
             mutate(
               chosen.map((row) => ({ category_id: row.id, budget: row.amount.toFixed(digits) })),

@@ -361,7 +361,7 @@ function TradeForm({ account, onDone }: { account: Account; onDone: () => void }
         </p>
       )}
       <DialogFooter>
-        <Button type="submit" disabled={isPending}>
+        <Button type="submit" pending={isPending}>
           {isPending ? "Saving…" : "Save"}
         </Button>
       </DialogFooter>

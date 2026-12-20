@@ -108,8 +108,8 @@ export function MFADialog() {
                 <Button variant="ghost" onClick={handleClose} disabled={isLoadingMFA}>
                   Close
                 </Button>
-                <Button onClick={handleEnable} disabled={isLoadingMFA || !password}>
-                  {isLoadingMFA ? "Initializing..." : "Continue"}
+                <Button onClick={handleEnable} disabled={!password} pending={isLoadingMFA}>
+                  {isLoadingMFA ? "Starting" : "Continue"}
                 </Button>
               </div>
             </>
@@ -137,8 +137,8 @@ export function MFADialog() {
                 <Button variant="ghost" onClick={handleClose} disabled={isLoadingMFA}>
                   Close
                 </Button>
-                <Button onClick={handleVerify} disabled={isLoadingMFA || code.length < 6}>
-                  {isLoadingMFA ? "Verifying..." : "Verify & Enable"}
+                <Button onClick={handleVerify} disabled={code.length < 6} pending={isLoadingMFA}>
+                  {isLoadingMFA ? "Checking" : "Verify & Enable"}
                 </Button>
               </div>
             </>

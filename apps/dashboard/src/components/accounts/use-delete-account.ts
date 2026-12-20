@@ -8,7 +8,7 @@ import { useRemoveAccount } from "@/lib/queries/useAccounts";
 export function useDeleteAccount() {
   const navigate = useNavigate();
   const { open: confirm } = useDialog("confirmation");
-  const { mutate: remove } = useRemoveAccount();
+  const { mutateAsync: remove } = useRemoveAccount();
 
   return (account: Account, onDeleted?: () => void) =>
     confirm({
@@ -19,16 +19,14 @@ export function useDeleteAccount() {
           : "It's taken out of the account it is in. You can't get it back.",
       confirmText: "Delete",
       variant: "destructive",
-      onConfirm: () =>
-        remove(account.id, {
-          onSuccess: () => {
-            onDeleted?.();
-            void navigate(
-              account.parent == null
-                ? { to: "/accounts" }
-                : { to: "/accounts/$id", params: { id: String(account.parent) } },
-            );
-          },
-        }),
+      onConfirm: async () => {
+        await remove(account.id);
+        onDeleted?.();
+        await navigate(
+          account.parent == null
+            ? { to: "/accounts" }
+            : { to: "/accounts/$id", params: { id: String(account.parent) } },
+        );
+      },
     });
 }

@@ -454,13 +454,17 @@ export async function getRecurring(
 ): Promise<(RecurringPayment & { status: "detected" | "confirmed"; monthly_converted: number })[]> {
   const today = todayUtcDate();
   const since = addUtcDays(today, -RECURRING_LOOKBACK_DAYS);
-  const plans = await db
-    .select()
-    .from(recurringPlan)
-    .where(eq(recurringPlan.user_id, userId))
-    .orderBy(recurringPlan.id);
-  const oldest = plans.reduce((first, plan) => (plan.date < first ? plan.date : first), since);
-  const [found, decisions, convert] = await Promise.all([
+  // A plan can start before that, and is followed from there.
+  const oldest = sql`least(
+    ${since}::date,
+    (select min(${recurringPlan.date}) from ${recurringPlan} where ${recurringPlan.user_id} = ${userId})
+  )::timestamp at time zone 'UTC'`;
+  const [plans, found, decisions, convert] = await Promise.all([
+    db
+      .select()
+      .from(recurringPlan)
+      .where(eq(recurringPlan.user_id, userId))
+      .orderBy(recurringPlan.id),
     db
       .select({
         id: transaction.id,
@@ -477,7 +481,7 @@ export async function getRecurring(
           eq(account.user_id, userId),
           eq(transaction.kind, "standard"),
           sql`${transaction.merchant_id} is not null`,
-          gte(transaction.timestamp, parseUtcDate(oldest)),
+          sql`${transaction.timestamp} >= ${oldest}`,
         ),
       ),
     db.select().from(recurringDecision).where(eq(recurringDecision.user_id, userId)),

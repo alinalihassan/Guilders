@@ -14,7 +14,8 @@ export function SetupChecklist() {
   const { open: openAddAccount } = useDialog("addAccount");
   const { open: openImport } = useDialog("import");
   const { data: accounts } = useAccounts();
-  const { data: transactions } = useTransactionSearch({}, { limit: 1 });
+  // The same as the latest transactions on this page, so it is only asked for once.
+  const { data: transactions } = useTransactionSearch({}, { limit: 8 });
 
   if (dismissed || !accounts || !transactions) return null;
   const hasTransactions = transactions.total > 0;

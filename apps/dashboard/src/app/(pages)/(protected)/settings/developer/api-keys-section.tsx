@@ -1,4 +1,4 @@
-import { Check, Copy, Loader2, Trash2 } from "lucide-react";
+import { Check, Copy, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -11,7 +11,6 @@ import { useCreateApiKey, useDeleteApiKey, useApiKeys } from "@/lib/queries/useA
 export function ApiKeysSection() {
   const [copying, setCopying] = useState(false);
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const { data: keys = [], isLoading } = useApiKeys();
   const createApiKey = useCreateApiKey();
@@ -42,14 +41,11 @@ export function ApiKeysSection() {
   };
 
   const handleDelete = async (keyId: string) => {
-    setDeletingId(keyId);
     try {
       await deleteApiKey.mutateAsync(keyId);
       toast.success("API key deleted");
     } catch {
       // Error already surfaced by hook
-    } finally {
-      setDeletingId(null);
     }
   };
 
@@ -90,19 +86,10 @@ export function ApiKeysSection() {
                   title="Delete this API key?"
                   description="Anything that uses it will stop working."
                   action="Delete key"
-                  onConfirm={() => void handleDelete(key.id)}
+                  onConfirm={() => handleDelete(key.id)}
                 >
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Delete API key"
-                    disabled={deletingId === key.id}
-                  >
-                    {deletingId === key.id ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Trash2 className="h-4 w-4" />
-                    )}
+                  <Button variant="ghost" size="icon" aria-label="Delete API key">
+                    <Trash2 className="h-4 w-4" />
                   </Button>
                 </ConfirmDialog>
               </div>
@@ -111,8 +98,7 @@ export function ApiKeysSection() {
         )
       )}
 
-      <Button variant="outline" onClick={handleGenerate} disabled={createApiKey.isPending}>
-        {createApiKey.isPending && <Loader2 className="animate-spin" />}
+      <Button variant="outline" onClick={handleGenerate} pending={createApiKey.isPending}>
         New API key
       </Button>
     </div>

@@ -1,5 +1,5 @@
 import type { Category, RulePreview } from "@guilders/api/types";
-import { ArrowRight, Loader2, Plus, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, Plus, TriangleAlert, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { AccountSelector } from "@/components/common/account-selector";
@@ -334,8 +334,7 @@ function RuleForm({
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit" disabled={isPending}>
-          {isPending && <Loader2 className="animate-spin" />}
+        <Button type="submit" pending={isPending}>
           {rule ? "Save rule" : "Add rule"}
         </Button>
       </div>

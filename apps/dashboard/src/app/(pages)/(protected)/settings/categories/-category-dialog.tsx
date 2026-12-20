@@ -214,7 +214,7 @@ export function CategoryDialog({
                     : "Its transactions won't be deleted, but they'll need a new category."
                 }
                 action="Delete category"
-                onConfirm={() => remove.mutate(category.id, { onSuccess: onClose })}
+                onConfirm={() => remove.mutateAsync(category.id).then(onClose)}
               >
                 <Button type="button" variant="ghost" className="text-destructive">
                   Delete
@@ -223,7 +223,7 @@ export function CategoryDialog({
             ) : (
               <span />
             )}
-            <Button type="submit" disabled={!name.trim() || isPending}>
+            <Button type="submit" disabled={!name.trim()} pending={isPending}>
               {category ? "Save" : "Add category"}
             </Button>
           </DialogFooter>

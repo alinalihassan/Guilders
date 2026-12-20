@@ -215,7 +215,7 @@ function TransactionForm({
       </Collapsible>
 
       <DialogFooter>
-        <Button type="submit" disabled={add.isPending}>
+        <Button type="submit" pending={add.isPending}>
           {add.isPending ? "Adding" : "Add transaction"}
         </Button>
       </DialogFooter>

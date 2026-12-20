@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { api, rpcJson } from "@/lib/api";
+import { leaveFor } from "@/lib/leave";
 
 import { invalidateMoney } from "./invalidate";
 import { queryKey as categoryQueryKey } from "./useCategories";
@@ -103,7 +104,7 @@ export function useConnectBank() {
           },
         }),
       ),
-    onSuccess: ({ redirectURI }) => window.location.assign(redirectURI),
+    onSuccess: ({ redirectURI }) => leaveFor(redirectURI),
     onError: (error) => toast.error("Couldn't open your bank", { description: error.message }),
   });
 }

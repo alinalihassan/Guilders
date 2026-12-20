@@ -141,7 +141,7 @@ function Details({
 }) {
   const { data: transaction = initial } = useTransaction(initial);
   const { mutate: save, isPending, isSuccess } = useSaveTransaction(transaction);
-  const { mutate: remove } = useRemoveTransaction();
+  const { mutateAsync: remove } = useRemoveTransaction();
   const { open: confirm } = useDialog("confirmation");
   const { change } = useChangeTransactions();
   const categorize = useCategorize();
@@ -382,8 +382,8 @@ function Details({
                 description: `It's taken out of ${account?.name ?? "the account"}'s balance too. This can't be undone.`,
                 confirmText: "Delete",
                 variant: "destructive",
-                onConfirm: () => {
-                  remove(transaction);
+                onConfirm: async () => {
+                  await remove(transaction);
                   onClose();
                 },
               })

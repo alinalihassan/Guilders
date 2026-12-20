@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import { Keyboard, LogOut, Moon, Settings, Sun } from "lucide-react";
-import type { ReactNode } from "react";
+import { Keyboard, LoaderCircle, LogOut, Moon, Settings, Sun } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
 import {
   DropdownMenu,
@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Shortcut } from "@/components/ui/kbd";
 import { useDialog } from "@/hooks/useDialog";
-import { authClient } from "@/lib/auth-client";
 import { useUser } from "@/lib/queries/useUser";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -45,9 +44,14 @@ export function UserMenu({
   const { open: openShortcuts } = useDialog("shortcuts");
   const dark = resolvedTheme === "dark";
 
+  const [isLeaving, setIsLeaving] = useState(false);
+
   const signOut = async () => {
+    setIsLeaving(true);
     // The session may already be gone, so leave either way.
-    await authClient.signOut().catch(() => undefined);
+    await import("@/lib/auth-client")
+      .then(({ authClient }) => authClient.signOut())
+      .catch(() => undefined);
     await router.navigate({ to: "/login", search: {}, replace: true });
     queryClient.clear();
   };
@@ -73,8 +77,19 @@ export function UserMenu({
           {dark ? "Light mode" : "Dark mode"}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={signOut}>
-          <LogOut className="mr-2 size-4" />
+        <DropdownMenuItem
+          disabled={isLeaving}
+          onSelect={(event) => {
+            // The menu stays until the page is gone, to show that it is on its way.
+            event.preventDefault();
+            void signOut();
+          }}
+        >
+          {isLeaving ? (
+            <LoaderCircle className="mr-2 size-4 animate-spin" />
+          ) : (
+            <LogOut className="mr-2 size-4" />
+          )}
           Log out
         </DropdownMenuItem>
       </DropdownMenuContent>

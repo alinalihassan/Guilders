@@ -20,6 +20,8 @@ function Signup() {
   // React empties a form to its defaults after it is sent, also when that fails.
   const [sentEmail, setSentEmail] = useState("");
   const [sentPassword, setSentPassword] = useState("");
+  // Until the next page is there.
+  const [isLeaving, setIsLeaving] = useState(false);
 
   const handleSubmit = async (formData: FormData) => {
     const email = formData.get("email")?.toString() ?? "";
@@ -33,11 +35,9 @@ function Signup() {
       return;
     }
 
-    const { error } = await authClient.signUp.email({
-      email,
-      password,
-      name: email.split("@")[0] ?? "User",
-    });
+    const { error } = await authClient.signUp
+      .email({ email, password, name: email.split("@")[0] ?? "User" })
+      .catch(() => ({ error: { message: undefined } }));
     if (error) {
       toast.error("Failed to create account", {
         description: error.message || "Please try again.",
@@ -45,7 +45,8 @@ function Signup() {
       return;
     }
 
-    router.navigate({ to: "/onboarding" });
+    setIsLeaving(true);
+    void router.navigate({ to: "/onboarding" });
   };
 
   return (
@@ -83,7 +84,11 @@ function Signup() {
             </p>
           </div>
 
-          <SubmitButton className="mt-2 w-full" pendingText="Creating your account">
+          <SubmitButton
+            className="mt-2 w-full"
+            pendingText="Creating your account"
+            pending={isLeaving}
+          >
             Create account
           </SubmitButton>
         </div>

@@ -38,9 +38,7 @@ export function useAddPasskey() {
       const { error } = await authClient.passkey.addPasskey({});
       if (error) throw new Error(error.message);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: passkeysQueryKey });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: passkeysQueryKey }),
   });
 }
 
@@ -51,9 +49,7 @@ export function useRenamePasskey() {
       const { error } = await authClient.passkey.updatePasskey({ id, name });
       if (error) throw new Error(error.message);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: passkeysQueryKey });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: passkeysQueryKey }),
   });
 }
 
@@ -64,9 +60,7 @@ export function useDeletePasskey() {
       const { error } = await authClient.passkey.deletePasskey({ id });
       if (error) throw new Error(error.message);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: passkeysQueryKey });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: passkeysQueryKey }),
   });
 }
 

@@ -4,6 +4,8 @@ import { createRouter } from "@tanstack/react-router";
 import { createQueryClient } from "./lib/query-client";
 import { routeTree } from "./routeTree.gen";
 
+const NEEDS_LOGIN = new Set<string>(["/(pages)/(protected)", "/(pages)/(auth-flows)/onboarding/"]);
+
 export type RouterContext = { queryClient: QueryClient };
 
 export function getRouter() {
@@ -19,7 +21,7 @@ export function getRouter() {
   /** Changing pages doesn't wait for a session check, so this is where an ended one is noticed. */
   const leave = async () => {
     const { matches, location } = router.state;
-    if (!matches.some((match) => match.routeId === "/(pages)/(protected)")) return;
+    if (!matches.some(({ routeId }) => NEEDS_LOGIN.has(routeId))) return;
     await router.navigate({ to: "/login", search: { redirect: location.href }, replace: true });
     queryClient.clear();
   };

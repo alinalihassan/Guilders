@@ -54,9 +54,7 @@ export function useCreateApiKey() {
     onError: (error) => {
       toast.error("Failed to generate API key", { description: error.message });
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: apiKeysQueryKey });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: apiKeysQueryKey }),
   });
 }
 
@@ -70,8 +68,6 @@ export function useDeleteApiKey() {
     onError: (error) => {
       toast.error("Failed to revoke API key", { description: error.message });
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: apiKeysQueryKey });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: apiKeysQueryKey }),
   });
 }

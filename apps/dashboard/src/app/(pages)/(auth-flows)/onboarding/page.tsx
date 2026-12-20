@@ -28,6 +28,8 @@ import { cn, plural } from "@/lib/utils";
 export const Route = createFileRoute("/(pages)/(auth-flows)/onboarding/")({
   head: () => ({ meta: [{ title: "Set up · Guilders" }] }),
   beforeLoad: async () => {
+    // Only for the first page. After signing up there is a session, and the API checks it.
+    if (typeof document !== "undefined") return;
     if (!(await getSession())) throw redirect({ to: "/login" });
   },
   component: OnboardingPage,
@@ -195,7 +197,7 @@ function AboutYou({ onNext }: { onNext: () => void }) {
             That wasn't saved. Try again.
           </p>
         )}
-        <Button type="submit" disabled={isPending}>
+        <Button type="submit" pending={isPending}>
           {isPending ? "Saving…" : "Continue"}
         </Button>
       </div>
@@ -248,14 +250,20 @@ function FirstAccount({
         and it stays up to date by itself.
       </p>
       <div className="mt-8 flex items-center gap-2">
-        <Button type="button" variant="ghost" onClick={onBack}>
+        <Button type="button" variant="ghost" disabled={isPending} onClick={onBack}>
           <ArrowLeft />
           Back
         </Button>
-        <Button type="button" variant="ghost" className="ml-auto" onClick={onSkip}>
+        <Button
+          type="button"
+          variant="ghost"
+          className="ml-auto"
+          disabled={isPending}
+          onClick={onSkip}
+        >
           Skip setup
         </Button>
-        <Button type="submit" disabled={isPending}>
+        <Button type="submit" pending={isPending}>
           {isPending ? "Adding…" : "Continue"}
         </Button>
       </div>

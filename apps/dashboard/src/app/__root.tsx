@@ -1,3 +1,4 @@
+import font from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
 import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 
 import { Providers } from "@/components/common/providers";
@@ -23,6 +24,8 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     ],
     links: [
       { rel: "stylesheet", href: appCss },
+      // Otherwise it is only found once the styles are in.
+      { rel: "preload", as: "font", type: "font/woff2", href: font, crossOrigin: "anonymous" },
       { rel: "icon", href: "/favicon.ico" },
     ],
   }),

@@ -11,7 +11,6 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { z } from "zod";
 
 import { CategoryPicker } from "@/components/common/category-picker";
 import { DateRangePicker } from "@/components/common/date-range-picker";
@@ -49,27 +48,28 @@ import {
   NO_CATEGORY,
   useTransactionFeed,
 } from "@/lib/queries/useTransactions";
+import { boolean, day, number, oneOf, searchParams, text as string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 
-const searchSchema = z.object({
-  q: z.string().optional().catch(undefined),
-  from: z.iso.date().optional().catch(undefined),
-  to: z.iso.date().optional().catch(undefined),
-  account: z.number().optional().catch(undefined),
-  category: z.number().optional().catch(undefined),
-  merchant: z.number().optional().catch(undefined),
-  type: z.enum(["spending", "income", "transfer", "refund"]).optional().catch(undefined),
-  review: z.boolean().optional().catch(undefined),
+const readSearch = searchParams({
+  q: string,
+  from: day,
+  to: day,
+  account: number,
+  category: number,
+  merchant: number,
+  type: oneOf("spending", "income", "transfer", "refund"),
+  review: boolean,
 });
-type Filters = z.infer<typeof searchSchema>;
+type Filters = ReturnType<typeof readSearch>;
 
 export const Route = createFileRoute("/(pages)/(protected)/transactions/")({
   head: () => ({ meta: [{ title: "Transactions · Guilders" }] }),
-  validateSearch: searchSchema,
+  validateSearch: readSearch,
   loader: ({ context, location, cause }) => {
     // Typing in the filters is up to the page itself.
     if (typeof document === "undefined" || cause === "stay") return;
-    const filters = searchSchema.parse(location.search);
+    const filters = readSearch(location.search);
     void context.queryClient.prefetchInfiniteQuery(feedOptions(filters));
   },
   component: TransactionsPage,
@@ -273,7 +273,8 @@ function DownloadButton({ filters }: { filters: Filters }) {
       size="sm"
       className="text-muted-foreground -my-1.5 -mr-3 ml-auto h-8"
       aria-label="Download these transactions as CSV"
-      disabled={isBusy || !accounts || !categories}
+      disabled={!accounts || !categories}
+      pending={isBusy}
       onClick={() => void download()}
     >
       <Download />

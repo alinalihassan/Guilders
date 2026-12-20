@@ -133,7 +133,7 @@ function RecurringForm({ onDone }: { onDone: () => void }) {
         />
       </div>
       <DialogFooter>
-        <Button type="submit" disabled={add.isPending}>
+        <Button type="submit" pending={add.isPending}>
           {add.isPending ? "Adding" : "Add"}
         </Button>
       </DialogFooter>

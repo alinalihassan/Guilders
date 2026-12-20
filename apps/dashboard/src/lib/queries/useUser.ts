@@ -1,7 +1,7 @@
 import type { UpdateUser, User } from "@guilders/api/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { authClient } from "../auth-client";
+import { getUser } from "../user-session";
 import { invalidateMoney } from "./invalidate";
 
 export const queryKey = ["user"] as const;
@@ -19,21 +19,7 @@ function mapRawToUser(user: Record<string, unknown> | undefined): User {
 export function useUser() {
   return useQuery<User, Error>({
     queryKey,
-    queryFn: async () => {
-      const { data: payload } = await authClient.getSession();
-      const user = payload?.user as Record<string, unknown> | undefined;
-      return mapRawToUser(user);
-    },
-  });
-}
-
-export function useUserToken() {
-  return useQuery({
-    queryKey: ["user-token"],
-    queryFn: async () => {
-      const { data: payload } = await authClient.getSession();
-      return payload?.session?.token || null;
-    },
+    queryFn: async () => mapRawToUser(await getUser()),
   });
 }
 
@@ -51,13 +37,12 @@ export function useUpdateUserSettings() {
       if (input.timeFormat !== undefined) updates.timeFormat = input.timeFormat;
       if (input.country !== undefined) updates.country = input.country;
       if (Object.keys(updates).length > 0) {
+        const { authClient } = await import("../auth-client");
         const { error } = await authClient.updateUser(updates);
         if (error) throw new Error(error.message);
       }
 
-      const { data: payload } = await authClient.getSession();
-      const user = payload?.user as Record<string, unknown> | undefined;
-      return mapRawToUser(user);
+      return mapRawToUser(await getUser());
     },
     onSuccess: (data, input) => {
       queryClient.setQueryData(queryKey, data);
@@ -68,15 +53,11 @@ export function useUpdateUserSettings() {
 }
 
 export function useDeleteAccount() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: async () => {
+      const { authClient } = await import("../auth-client");
       const { error } = await authClient.deleteUser();
       if (error) throw new Error(error.message ?? "Failed to delete account");
-    },
-    onSuccess: () => {
-      queryClient.clear();
     },
   });
 }
