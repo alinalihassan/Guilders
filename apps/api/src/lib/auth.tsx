@@ -196,7 +196,8 @@ export function createAuth(db?: Database) {
         allowUnauthenticatedClientRegistration: true,
       }),
       cimd({
-        fetchClientMetadataResource: (input, init) => fetch(input, { ...init, redirect: "error" }),
+        // Workers refuse `redirect: "error"`. The plugin turns down the redirect this returns.
+        fetchClientMetadataResource: (input, init) => fetch(input, { ...init, redirect: "manual" }),
         metadataProfile: "mcp-2026-07-28",
       }),
       openAPI({ disableDefaultReference: true }),
