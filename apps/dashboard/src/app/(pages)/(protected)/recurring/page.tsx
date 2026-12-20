@@ -10,7 +10,7 @@ import { Panel } from "@/components/common/panel";
 import { RecurringLogo } from "@/components/common/recurring-logo";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton, TextSkeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDialog } from "@/hooks/useDialog";
 import { formatDay, formatMonth, fromDay, today, toDay } from "@/lib/date-range";
@@ -67,11 +67,15 @@ function RecurringPage() {
       <PageHeader
         title="Recurring"
         description={
-          total > 0 && (
-            <>
-              About <Money value={total} currency={currency} cents="auto" /> a month,{" "}
-              <Money value={total * 12} currency={currency} cents="auto" /> a year
-            </>
+          isLoading ? (
+            <TextSkeleton>About €1,000 a month, €10,000 a year</TextSkeleton>
+          ) : (
+            total > 0 && (
+              <>
+                About <Money value={total} currency={currency} cents="auto" /> a month,{" "}
+                <Money value={total * 12} currency={currency} cents="auto" /> a year
+              </>
+            )
           )
         }
       >

@@ -28,7 +28,12 @@ import {
 import { parseAmount, parseQuantity } from "@/lib/csv";
 import { formatDay, formatMonth, today } from "@/lib/date-range";
 import { currencyDigits, formatUnits } from "@/lib/money";
-import { useAddTrade, useRemoveTrade, useTrades } from "@/lib/queries/useInvestments";
+import {
+  useAddTrade,
+  usePerformance,
+  useRemoveTrade,
+  useTrades,
+} from "@/lib/queries/useInvestments";
 import { cn } from "@/lib/utils";
 
 import { AccountIcon } from "./account-icon";
@@ -65,10 +70,12 @@ export function TradesPanel({
 }) {
   const shown = isInvestment(account);
   const { data: trades } = useTrades(account.id, shown);
+  // What was sold completely comes above this, so wait for it instead of moving down later.
+  const { isLoading: isWaiting } = usePerformance(account.id, shown);
   const { mutate: remove } = useRemoveTrade();
   const [limit, setLimit] = useState(SHOWN_AT_FIRST);
   const canAdd = canTrade(account);
-  if (!shown || !trades || (!trades.length && !canAdd)) return null;
+  if (!shown || !trades || isWaiting || (!trades.length && !canAdd)) return null;
 
   const isPortfolio = account.subtype === "brokerage";
   const names = new Map(trades.map((trade) => [trade.symbol, trade.name]));

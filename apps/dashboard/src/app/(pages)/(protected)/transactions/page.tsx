@@ -34,6 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { TextSkeleton } from "@/components/ui/skeleton";
 import { useDialog } from "@/hooks/useDialog";
 import { toastApiError } from "@/lib/api";
 import { saveFile, toCsv } from "@/lib/csv-export";
@@ -155,6 +156,13 @@ function TransactionsPage() {
                 selection.coversLoaded ? selection.clear() : selection.selectAll()
               }
             />
+            {isLoading && (
+              <>
+                <TextSkeleton>1,000 transactions</TextSkeleton>
+                <TextSkeleton>€10,000.00 spent</TextSkeleton>
+                <TextSkeleton>€10,000.00 came in</TextSkeleton>
+              </>
+            )}
             {data && (
               <>
                 <span>

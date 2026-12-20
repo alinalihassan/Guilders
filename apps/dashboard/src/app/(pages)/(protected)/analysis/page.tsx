@@ -335,7 +335,7 @@ function Merchants({ data, range }: { data: CashFlow; range: DateRange }) {
                     logoUrl={merchant?.logo_url}
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{merchant?.name}</span>
+                    <span className="block truncate font-medium">{merchant?.name ?? "\u00a0"}</span>
                     <span className="text-muted-foreground text-xs">
                       {item.count} {item.count === 1 ? "payment" : "payments"}
                     </span>

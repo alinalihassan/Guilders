@@ -9,7 +9,7 @@ import { Money } from "@/components/common/money";
 import { PageHeader } from "@/components/common/page-header";
 import { Panel } from "@/components/common/panel";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton, TextSkeleton } from "@/components/ui/skeleton";
 import { useDialog } from "@/hooks/useDialog";
 import { groupAccounts } from "@/lib/account-groups";
 import { accountSource } from "@/lib/account-types";
@@ -39,17 +39,21 @@ function AccountsPage() {
       <PageHeader
         title="Accounts"
         description={
-          groups.length > 0 && (
-            <>
-              You own <Money value={owned} currency={currency} cents="auto" />
-              {owed > 0 && (
-                <>
-                  {" "}
-                  and owe <Money value={owed} currency={currency} cents="auto" />
-                </>
-              )}
-              .
-            </>
+          isLoading ? (
+            <TextSkeleton>You own €100,000 and owe €100,000.</TextSkeleton>
+          ) : (
+            groups.length > 0 && (
+              <>
+                You own <Money value={owned} currency={currency} cents="auto" />
+                {owed > 0 && (
+                  <>
+                    {" "}
+                    and owe <Money value={owed} currency={currency} cents="auto" />
+                  </>
+                )}
+                .
+              </>
+            )
           )
         }
       >

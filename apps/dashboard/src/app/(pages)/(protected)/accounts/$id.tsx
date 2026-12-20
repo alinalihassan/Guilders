@@ -35,7 +35,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton, TextSkeleton } from "@/components/ui/skeleton";
 import { useDialog } from "@/hooks/useDialog";
 import { accountSource } from "@/lib/account-types";
 import { formatPercent, formatUnits } from "@/lib/money";
@@ -51,6 +51,8 @@ export const Route = createFileRoute("/(pages)/(protected)/accounts/$id")({
   component: AccountPage,
 });
 
+const HEADER = "flex items-center gap-3 pt-4 pb-6 md:pt-8";
+
 function AccountPage() {
   const { id } = Route.useParams();
   const accountId = /^\d+$/.test(id) ? Number(id) : 0;
@@ -62,11 +64,25 @@ function AccountPage() {
 
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 gap-5 pt-8">
-        <Skeleton className="h-10 w-56" />
-        <Skeleton className="h-80 rounded-xl" />
-        <Skeleton className="h-80 rounded-xl" />
-      </div>
+      <>
+        <header className={HEADER}>
+          <Skeleton className="size-11 shrink-0 rounded-full" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-2xl font-semibold tracking-tight">
+              <TextSkeleton>My account</TextSkeleton>
+            </p>
+            <p className="truncate text-sm">
+              <TextSkeleton>Bank account</TextSkeleton>
+            </p>
+          </div>
+          <Skeleton className="h-9 w-[42px] rounded-lg sm:w-[75px]" />
+          <Skeleton className="size-9 rounded-lg" />
+        </header>
+        <div className="grid grid-cols-1 gap-5">
+          <Skeleton className="h-96 rounded-xl" />
+          <Skeleton className="h-80 rounded-xl" />
+        </div>
+      </>
     );
   }
   if (!account) return <NotFoundPage />;
@@ -145,7 +161,7 @@ function AccountHeader({ account }: { account: Account }) {
   const canSync = isSynced && isActiveProvider(institution?.provider?.name);
 
   return (
-    <header className="flex items-center gap-3 pt-4 pb-6 md:pt-8">
+    <header className={HEADER}>
       <AccountIcon account={account} className="size-11" />
       <div className="min-w-0 flex-1">
         <h1 className="truncate text-2xl font-semibold tracking-tight">{account.name}</h1>

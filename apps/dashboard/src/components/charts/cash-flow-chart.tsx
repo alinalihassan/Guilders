@@ -39,7 +39,7 @@ export function CashFlowChart({
 
   return (
     <div>
-      <div ref={ref} className="relative">
+      <div ref={ref} className="relative" style={{ height: HEIGHT + 1 }}>
         {width > 0 && (
           <svg width={width} height={HEIGHT + 1} aria-hidden className="block overflow-visible">
             {ticks.map((tick) => (

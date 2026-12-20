@@ -64,7 +64,11 @@ function HomePage() {
                 </Link>
               }
             >
-              {recent ? <TransactionList items={recent.items} /> : <TransactionListSkeleton />}
+              {recent ? (
+                <TransactionList items={recent.items} />
+              ) : (
+                <TransactionListSkeleton rows={8} />
+              )}
             </Panel>
           </>
         )}

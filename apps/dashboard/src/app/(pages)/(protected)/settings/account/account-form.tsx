@@ -124,7 +124,7 @@ function Profile() {
         {isError ? (
           <p className="text-destructive text-sm">Your profile couldn't be loaded.</p>
         ) : (
-          <Skeleton className="h-72" />
+          <Skeleton className="h-[338px] sm:h-[318px]" />
         )}
       </SettingsSubsection>
     );
