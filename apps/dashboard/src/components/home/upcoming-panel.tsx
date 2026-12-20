@@ -57,7 +57,7 @@ export function UpcomingPanel() {
                 >
                   <RecurringLogo item={item} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{merchant?.name}</span>
+                    <span className="block truncate font-medium">{merchant?.name ?? "\u00a0"}</span>
                     <span className="text-muted-foreground text-xs">
                       {renewing.includes(item) && (
                         <span className="text-attention font-medium">Yearly, renews </span>

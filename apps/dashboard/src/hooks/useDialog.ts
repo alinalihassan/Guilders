@@ -7,14 +7,14 @@ type OpenFunction<T extends DialogState["type"]> =
   DialogData<T> extends Record<string, never> ? () => void : (data: DialogData<T>) => void;
 
 export function useDialog<T extends DialogState["type"]>(type: T) {
-  const dialogs = useStore((state) => state.dialogs);
+  // Only this one, so opening a dialog doesn't draw everything again that can open another.
+  const dialog = useStore((state) => state.dialogs.find((d) => d.type === type)) as
+    | (Extract<DialogState, { type: T }> & { isOpen: boolean })
+    | undefined;
   const openDialog = useStore((state) => state.openDialog);
   const closeDialog = useStore((state) => state.closeDialog);
   const updateDialog = useStore((state) => state.updateDialog);
 
-  const dialog = dialogs.find((d) => d.type === type) as
-    | (Extract<DialogState, { type: T }> & { isOpen: boolean })
-    | undefined;
   const dialogData = dialog
     ? (({ type: _type, isOpen: _isOpen, ...rest }) => rest)(dialog)
     : undefined;

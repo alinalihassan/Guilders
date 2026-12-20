@@ -1,24 +1,15 @@
 import type { UpdateUser } from "@guilders/api/types";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { Download, Loader2 } from "lucide-react";
+import { Download } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { CurrencySelect } from "@/components/common/currency-select";
 import { Segmented } from "@/components/common/segmented";
 import { SettingsSubsection } from "@/components/settings/settings-subsection";
 import { ThemeSelector } from "@/components/settings/theme-selector";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,20 +31,20 @@ import { downloadFile } from "@/lib/utils";
 
 export function AccountForm() {
   const router = useRouter();
-  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const queryClient = useQueryClient();
   const [isExporting, setIsExporting] = useState(false);
   const { mutateAsync: deleteAccount } = useDeleteAccount();
 
   const handleDeleteAccount = async () => {
-    setIsDeletingAccount(true);
     try {
       await deleteAccount();
-      router.navigate({ to: "/" });
-    } catch {
+      await router.navigate({ to: "/login", search: {}, replace: true });
+      queryClient.clear();
+    } catch (error) {
       toast.error("Error deleting account", {
         description: "Please try again.",
       });
-      setIsDeletingAccount(false);
+      throw error;
     }
   };
 
@@ -93,19 +84,10 @@ export function AccountForm() {
           type="button"
           variant="secondary"
           onClick={handleDownloadData}
-          disabled={isExporting}
+          pending={isExporting}
         >
-          {isExporting ? (
-            <>
-              <Loader2 className="size-4 animate-spin" />
-              Preparing export…
-            </>
-          ) : (
-            <>
-              <Download className="size-4" />
-              Download my data
-            </>
-          )}
+          <Download />
+          {isExporting ? "Preparing export…" : "Download my data"}
         </Button>
       </SettingsSubsection>
 
@@ -113,39 +95,14 @@ export function AccountForm() {
         title="Delete account"
         description="Removes your login, accounts and transactions for good. Download your data first if you want to keep it."
       >
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button variant="destructive">Delete my account</Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Delete your account?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Everything is deleted straight away and can't be brought back.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel disabled={isDeletingAccount}>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleDeleteAccount();
-                }}
-                disabled={isDeletingAccount}
-                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              >
-                {isDeletingAccount ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Deleting
-                  </>
-                ) : (
-                  "Delete my account"
-                )}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <ConfirmDialog
+          title="Delete your account?"
+          description="Everything is deleted straight away and can't be brought back."
+          action="Delete my account"
+          onConfirm={handleDeleteAccount}
+        >
+          <Button variant="destructive">Delete my account</Button>
+        </ConfirmDialog>
       </SettingsSubsection>
     </div>
   );
@@ -167,7 +124,7 @@ function Profile() {
         {isError ? (
           <p className="text-destructive text-sm">Your profile couldn't be loaded.</p>
         ) : (
-          <Skeleton className="h-72" />
+          <Skeleton className="h-[338px] sm:h-[318px]" />
         )}
       </SettingsSubsection>
     );
@@ -238,10 +195,12 @@ function Email({ current }: { current: string }) {
       onSubmit={async (event) => {
         event.preventDefault();
         setIsSending(true);
-        const { error } = await authClient.changeEmail({
-          newEmail: email.trim(),
-          callbackURL: `${clientEnv.VITE_DASHBOARD_URL}/settings/account`,
-        });
+        const { error } = await authClient
+          .changeEmail({
+            newEmail: email.trim(),
+            callbackURL: `${clientEnv.VITE_DASHBOARD_URL}/settings/account`,
+          })
+          .catch(() => ({ error: { message: "Please try again." } }));
         setIsSending(false);
         if (error) {
           toast.error("Your email couldn't be changed", { description: error.message });
@@ -262,7 +221,7 @@ function Email({ current }: { current: string }) {
           onKeyDown={(event) => event.key === "Escape" && setEmail(current)}
         />
         {changed && (
-          <Button type="submit" className="h-10" disabled={isSending}>
+          <Button type="submit" className="h-10" pending={isSending}>
             {isSending ? "Sending…" : "Change"}
           </Button>
         )}

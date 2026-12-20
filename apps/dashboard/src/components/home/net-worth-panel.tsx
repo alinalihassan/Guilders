@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 import { BalancePanel } from "@/components/accounts/balance-panel";
 import { Money } from "@/components/common/money";
+import { TextSkeleton } from "@/components/ui/skeleton";
 import { type AccountGroupKey, groupAccounts } from "@/lib/account-groups";
 import { formatPercent } from "@/lib/money";
 import { useAccounts } from "@/lib/queries/useAccounts";
@@ -32,6 +33,20 @@ export function NetWorthPanel() {
       caption="net worth"
     >
       <ul className="mt-5 grid grid-cols-2 gap-4 border-t pt-5 sm:flex sm:gap-0">
+        {!accounts &&
+          Object.keys(GROUP_COLORS).map((key) => (
+            <li key={key} className="sm:flex-1">
+              <span className="block text-sm">
+                <TextSkeleton>Investments</TextSkeleton>
+              </span>
+              <span className="mt-1 block font-medium">
+                <TextSkeleton>€10,000.00</TextSkeleton>
+              </span>
+              <span className="block text-xs">
+                <TextSkeleton>10% of what you own</TextSkeleton>
+              </span>
+            </li>
+          ))}
         {groups.map((group) => (
           <li key={group.key} className="sm:flex-1">
             <Link

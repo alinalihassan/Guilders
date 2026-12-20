@@ -287,7 +287,8 @@ export function StatementImport({
               variant="outline"
               size="sm"
               className="mt-2 flex"
-              disabled={isPending || isChangingCurrency}
+              disabled={isPending}
+              pending={isChangingCurrency}
               onClick={() => onUseCurrency(fileCurrency)}
             >
               Change the account to {fileCurrency}
@@ -302,7 +303,8 @@ export function StatementImport({
       )}
       <Button
         onClick={submit}
-        disabled={!accountId || !rows.length || isPending || isChangingCurrency}
+        disabled={!accountId || !rows.length || isChangingCurrency}
+        pending={isPending}
       >
         {isPending
           ? "Importing…"

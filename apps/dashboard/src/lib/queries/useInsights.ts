@@ -6,7 +6,13 @@ import type {
   Recurring,
   SpendingPace,
 } from "@guilders/api/types";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { api, rpcJson, toastApiError } from "../api";
@@ -20,10 +26,15 @@ const budgetsKey = ["insights", "budgets"] as const;
 
 type BudgetChange = { category_id: number; budget: string | null };
 
-export function useCashFlow(range: DateRange | undefined) {
-  return useQuery({
+export const cashFlowOptions = (range: DateRange | undefined) =>
+  queryOptions({
     queryKey: ["insights", "cash-flow", range],
     queryFn: async () => rpcJson<CashFlow>(await api.insights["cash-flow"].$get({ query: range! })),
+  });
+
+export function useCashFlow(range: DateRange | undefined) {
+  return useQuery({
+    ...cashFlowOptions(range),
     enabled: !!range,
     placeholderData: keepPreviousData,
   });
@@ -49,11 +60,16 @@ export function useMonths(filters: TransactionFilters) {
   });
 }
 
-export function useBudgets(month: string | undefined) {
-  return useQuery({
+export const budgetsOptions = (month: string | undefined) =>
+  queryOptions({
     queryKey: [...budgetsKey, month],
     queryFn: async () =>
       rpcJson<Budgets>(await api.insights.budgets.$get({ query: { month: month! } })),
+  });
+
+export function useBudgets(month: string | undefined) {
+  return useQuery({
+    ...budgetsOptions(month),
     enabled: !!month,
     placeholderData: keepPreviousData,
   });
@@ -123,11 +139,13 @@ export function useReviewCount() {
   });
 }
 
+export const recurringOptions = queryOptions({
+  queryKey: recurringKey,
+  queryFn: async () => rpcJson<Recurring[]>(await api.insights.recurring.$get()),
+});
+
 export function useRecurring() {
-  return useQuery({
-    queryKey: recurringKey,
-    queryFn: async () => rpcJson<Recurring[]>(await api.insights.recurring.$get()),
-  });
+  return useQuery(recurringOptions);
 }
 
 type Cadence = Recurring["cadence"];

@@ -1,7 +1,6 @@
 import type { Budgets } from "@guilders/api/types";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Goal } from "lucide-react";
-import { z } from "zod";
 
 import { BudgetBar } from "@/components/budgets/budget-bar";
 import { BudgetSetup } from "@/components/budgets/budget-setup";
@@ -18,19 +17,18 @@ import { budgetState, monthProgress, suggestBudget } from "@/lib/budgets";
 import { addMonths, formatDay, formatMonth, monthRange, today } from "@/lib/date-range";
 import { currencyDigits } from "@/lib/money";
 import { useCategories } from "@/lib/queries/useCategories";
-import { useBudgets, useSetBudgets } from "@/lib/queries/useInsights";
+import { budgetsOptions, useBudgets, useSetBudgets } from "@/lib/queries/useInsights";
 import { NO_CATEGORY } from "@/lib/queries/useTransactions";
+import { searchParams, yearMonth } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/(pages)/(protected)/budgets/")({
   head: () => ({ meta: [{ title: "Budgets · Guilders" }] }),
-  validateSearch: z.object({
-    month: z
-      .string()
-      .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
-      .optional()
-      .catch(undefined),
-  }),
+  validateSearch: searchParams({ month: yearMonth }),
+  loader: ({ context }) => {
+    if (typeof document === "undefined") return;
+    void context.queryClient.prefetchQuery(budgetsOptions(today().slice(0, 7)));
+  },
   component: BudgetsPage,
 });
 
@@ -265,7 +263,7 @@ function BudgetRows({ data, month }: { data: Budgets; month: string }) {
 function Others({ data, month }: { data: Budgets; month: string }) {
   const { currency, others } = data;
   const { data: categories } = useCategories();
-  const { mutate, isPending } = useSetBudgets();
+  const { mutate, isPending, variables } = useSetBudgets();
   return (
     <Panel
       title="Without a budget"
@@ -317,6 +315,7 @@ function Others({ data, month }: { data: Budgets; month: string }) {
                     size="sm"
                     className="h-8 shrink-0 gap-1 px-2.5"
                     disabled={isPending}
+                    pending={isPending && variables[0]?.category_id === category_id}
                     aria-label={`Budget ${suggested} a month for ${category?.name}`}
                     onClick={() => mutate([{ category_id, budget: String(suggested) }])}
                   >

@@ -138,7 +138,7 @@ function KeyDialog({
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!isComplete || isPending}>
+            <Button type="submit" disabled={!isComplete} pending={isPending}>
               {isPending ? "Connecting…" : "Connect"}
             </Button>
           </DialogFooter>

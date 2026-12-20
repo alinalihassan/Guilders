@@ -1,4 +1,5 @@
 import { type VariantProps, cva } from "class-variance-authority";
+import { LoaderCircle } from "lucide-react";
 import { Slot as SlotPrimitive } from "radix-ui";
 import * as React from "react";
 
@@ -33,13 +34,68 @@ const buttonVariants = cva(
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  /** Waiting for what it started: turns it off, and puts a spinner where its icon is. */
+  pending?: boolean;
+}
+
+/** A little longer than it takes a dialog to fade out. */
+const CLOSING_MS = 300;
+
+/** Keeps looking busy while the dialog it is in closes, so the button doesn't come back for a moment. */
+function useStaysPending(pending: boolean, children: React.ReactNode) {
+  const ref = React.useRef<HTMLButtonElement>(null);
+  const busyWith = React.useRef<React.ReactNode>(null);
+  const wasPending = React.useRef(pending);
+  const [closing, setClosing] = React.useState<{ children: React.ReactNode } | null>(null);
+
+  React.useLayoutEffect(() => {
+    const isDone = wasPending.current && !pending;
+    wasPending.current = pending;
+    if (pending) busyWith.current = children;
+    else if (isDone && ref.current?.closest("[role$=dialog][data-state=closed]")) {
+      setClosing({ children: busyWith.current });
+    }
+  }, [pending, children]);
+
+  React.useEffect(() => {
+    if (!closing) return;
+    const timer = setTimeout(() => setClosing(null), CLOSING_MS);
+    return () => clearTimeout(timer);
+  }, [closing]);
+
+  return { ref, isPending: pending || !!closing, content: closing ? closing.children : children };
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
-    const Comp = asChild ? SlotPrimitive.Slot : "button";
+  (
+    { className, variant, size, asChild = false, pending = false, disabled, children, ...props },
+    forwarded,
+  ) => {
+    const { ref, isPending, content } = useStaysPending(pending, children);
+    React.useImperativeHandle(forwarded, () => ref.current!);
+    const classes = cn(
+      buttonVariants({ variant, size }),
+      isPending && "[&>svg~svg]:hidden",
+      className,
+    );
+    if (asChild) {
+      return (
+        <SlotPrimitive.Slot className={classes} ref={ref} {...props}>
+          {children}
+        </SlotPrimitive.Slot>
+      );
+    }
     return (
-      <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />
+      <button
+        className={classes}
+        ref={ref}
+        {...props}
+        disabled={disabled || isPending}
+        aria-busy={isPending || undefined}
+      >
+        {isPending && <LoaderCircle className="animate-spin" aria-hidden />}
+        {content}
+      </button>
     );
   },
 );

@@ -23,9 +23,7 @@ export function useCreateWebhook() {
     onError: (error) => {
       toast.error("Failed to create webhook endpoint", { description: error.message });
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: webhooksQueryKey });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: webhooksQueryKey }),
   });
 }
 
@@ -37,9 +35,7 @@ export function useUpdateWebhook() {
     onError: (error) => {
       toast.error("Failed to update webhook", { description: error.message });
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: webhooksQueryKey });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: webhooksQueryKey }),
   });
 }
 
@@ -52,8 +48,6 @@ export function useDeleteWebhook() {
     onError: (error) => {
       toast.error("Failed to delete webhook endpoint", { description: error.message });
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: webhooksQueryKey });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: webhooksQueryKey }),
   });
 }

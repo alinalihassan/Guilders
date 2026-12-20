@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { clientEnv } from "@/lib/env";
+import { leaveFor } from "@/lib/leave";
 
 const DISPLAY_ONLY_QUERY_KEYS = new Set(["client_name", "client_uri"]);
 
@@ -44,7 +45,7 @@ type ToggleableScope = keyof typeof SCOPE_GROUPS;
 function OAuthConsentForm() {
   const searchString = useRouterState({ select: (s) => s.location.searchStr }) ?? "";
   const searchParams = new URLSearchParams(searchString);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [answering, setAnswering] = useState<"allow" | "deny" | null>(null);
   const authApiBase = clientEnv.VITE_API_URL;
 
   const oauthQuery = toOAuthQuery(searchString);
@@ -72,7 +73,7 @@ function OAuthConsentForm() {
 
   const submitConsent = async (accept: boolean) => {
     try {
-      setIsSubmitting(true);
+      setAnswering(accept ? "allow" : "deny");
 
       const body: Record<string, unknown> = {
         accept,
@@ -115,13 +116,13 @@ function OAuthConsentForm() {
         return;
       }
 
-      window.location.href = redirectUrl;
+      await leaveFor(redirectUrl);
     } catch {
       toast.error("Consent failed", {
         description: "Please try again.",
       });
     } finally {
-      setIsSubmitting(false);
+      setAnswering(null);
     }
   };
 
@@ -217,17 +218,19 @@ function OAuthConsentForm() {
             <Button
               variant="outline"
               onClick={() => submitConsent(false)}
-              disabled={isSubmitting}
+              disabled={answering !== null}
+              pending={answering === "deny"}
               className="w-full sm:w-auto"
             >
               Deny
             </Button>
             <Button
               onClick={() => submitConsent(true)}
-              disabled={isSubmitting}
+              disabled={answering !== null}
+              pending={answering === "allow"}
               className="w-full sm:w-auto"
             >
-              {isSubmitting ? "Allowing" : "Allow access"}
+              {answering === "allow" ? "Allowing" : "Allow access"}
             </Button>
           </div>
         </CardContent>

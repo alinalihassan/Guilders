@@ -1,43 +1,42 @@
-import { type ComponentType, lazy, type LazyExoticComponent, Suspense, useEffect } from "react";
+import { lazyRouteComponent } from "@tanstack/react-router";
+import { Suspense, useEffect } from "react";
 
 import { useStore } from "@/lib/store";
 import type { DialogState } from "@/lib/store/dialogStore";
 
 import { DropStatement } from "./drop-statement";
 
-/** Each dialog is downloaded the first time it opens. */
-const DIALOGS: Record<DialogState["type"], LazyExoticComponent<ComponentType>> = {
-  command: lazy(() => import("./command-menu").then((m) => ({ default: m.CommandMenu }))),
-  addAccount: lazy(() =>
-    import("./add-account-dialog").then((m) => ({ default: m.AddAccountDialog })),
+/**
+ * Each dialog is its own download. Not `React.lazy`: that shows nothing for 300 ms the first time,
+ * even when the code is already there.
+ */
+const DIALOGS = {
+  command: lazyRouteComponent(() => import("./command-menu"), "CommandMenu"),
+  addAccount: lazyRouteComponent(() => import("./add-account-dialog"), "AddAccountDialog"),
+  addHolding: lazyRouteComponent(() => import("./add-holding-dialog"), "AddHoldingDialog"),
+  addTransaction: lazyRouteComponent(
+    () => import("./add-transaction-dialog"),
+    "AddTransactionDialog",
   ),
-  addHolding: lazy(() =>
-    import("./add-holding-dialog").then((m) => ({ default: m.AddHoldingDialog })),
+  editAccount: lazyRouteComponent(() => import("./edit-account-dialog"), "EditAccountDialog"),
+  editTransaction: lazyRouteComponent(
+    () => import("./edit-transaction-dialog"),
+    "EditTransactionDialog",
   ),
-  addTransaction: lazy(() =>
-    import("./add-transaction-dialog").then((m) => ({ default: m.AddTransactionDialog })),
-  ),
-  editAccount: lazy(() =>
-    import("./edit-account-dialog").then((m) => ({ default: m.EditAccountDialog })),
-  ),
-  editTransaction: lazy(() =>
-    import("./edit-transaction-dialog").then((m) => ({ default: m.EditTransactionDialog })),
-  ),
-  import: lazy(() => import("./import-dialog").then((m) => ({ default: m.ImportDialog }))),
-  confirmation: lazy(() =>
-    import("./confirmation-dialog").then((m) => ({ default: m.ConfirmationDialog })),
-  ),
-  mfa: lazy(() => import("./mfa-dialog").then((m) => ({ default: m.MFADialog }))),
-  shortcuts: lazy(() => import("./shortcuts-dialog").then((m) => ({ default: m.ShortcutsDialog }))),
-  addRecurring: lazy(() =>
-    import("./add-recurring-dialog").then((m) => ({ default: m.AddRecurringDialog })),
-  ),
-  recurring: lazy(() => import("./recurring-sheet").then((m) => ({ default: m.RecurringSheet }))),
-  rule: lazy(() => import("./rule-dialog").then((m) => ({ default: m.RuleDialog }))),
-  inputPrompt: lazy(() =>
-    import("./input-prompt-dialog").then((m) => ({ default: m.InputPromptDialog })),
-  ),
-};
+  import: lazyRouteComponent(() => import("./import-dialog"), "ImportDialog"),
+  confirmation: lazyRouteComponent(() => import("./confirmation-dialog"), "ConfirmationDialog"),
+  mfa: lazyRouteComponent(() => import("./mfa-dialog"), "MFADialog"),
+  shortcuts: lazyRouteComponent(() => import("./shortcuts-dialog"), "ShortcutsDialog"),
+  addRecurring: lazyRouteComponent(() => import("./add-recurring-dialog"), "AddRecurringDialog"),
+  recurring: lazyRouteComponent(() => import("./recurring-sheet"), "RecurringSheet"),
+  rule: lazyRouteComponent(() => import("./rule-dialog"), "RuleDialog"),
+  inputPrompt: lazyRouteComponent(() => import("./input-prompt-dialog"), "InputPromptDialog"),
+} satisfies Record<DialogState["type"], unknown>;
+
+/** Downloads them all, so the first time one opens is as quick as any other. */
+export function preloadDialogs() {
+  for (const dialog of Object.values(DIALOGS)) void dialog.preload?.();
+}
 
 export function Dialogs() {
   const dialogs = useStore((state) => state.dialogs);

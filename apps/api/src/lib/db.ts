@@ -24,6 +24,9 @@ function isNeonConnectionString(url: string): boolean {
 function neonDbWithRelations(url: string) {
   neonConfig.webSocketConstructor ??=
     WebSocket as unknown as typeof neonConfig.webSocketConstructor;
+  // Opening a connection takes several trips to the database, for every request and again for each
+  // query that runs next to another. Over HTTP a query is one trip. Transactions still connect.
+  neonConfig.poolQueryViaFetch = true;
   return drizzleNeon({ client: new Pool({ connectionString: url }), relations });
 }
 

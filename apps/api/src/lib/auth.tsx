@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { apiKey } from "@better-auth/api-key";
 import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
@@ -21,10 +23,6 @@ import { sendEmail } from "./email";
 import { sharedDomain } from "./site";
 import { enqueueUserDeleteCleanupJobs } from "./user-delete-cleanup";
 
-/**
- * Create a per-request Better Auth instance with its own db connection.
- * Required for Cloudflare Workers where I/O can't be shared across requests.
- */
 function stripePlugin() {
   const secret = process.env.STRIPE_SECRET_KEY;
   const priceId = process.env.STRIPE_PRO_PRICE_ID;
@@ -60,6 +58,7 @@ export function getAuthIssuer() {
   return `${process.env.BACKEND_URL}/api/auth`;
 }
 
+/** Building this takes over 100 ms of work. Use `withAuth` to handle a request. */
 export function createAuth(db?: Database) {
   const authDb = db ?? createDb();
   const baseUrl = process.env.BACKEND_URL;
@@ -180,7 +179,8 @@ export function createAuth(db?: Database) {
       }),
       apiKey(),
       twoFactor(),
-      jwt(),
+      // Nothing reads the header, and signing one for each session lookup takes another query.
+      jwt({ disableSettingJwtHeader: true }),
       passkey({
         // A passkey works on the page it was made on, which is the dashboard.
         rpID: cookieDomain ?? new URL(process.env.DASHBOARD_URL).hostname,
@@ -210,6 +210,40 @@ export function createAuth(db?: Database) {
       // The mobile app (`apps/mobile`, scheme in its app.json).
       "guilders://",
     ],
+  });
+}
+
+type Auth = ReturnType<typeof createAuth>;
+
+const requestDb = new AsyncLocalStorage<Database>();
+/** Passes everything on to the database of the request that is being handled. */
+const currentDb = new Proxy({} as Database, {
+  get(_target, key) {
+    const db = requestDb.getStore();
+    if (!db) throw new Error("Better Auth was used outside withAuth");
+    const value = Reflect.get(db, key);
+    return typeof value === "function" ? value.bind(db) : value;
+  },
+});
+let sharedAuth: Auth | undefined;
+
+/**
+ * Better Auth for one request. The instance is shared, but a Worker can't use a connection that
+ * another request opened, so each request brings its own database.
+ */
+export function withAuth<T>(
+  use: (auth: Auth) => T | Promise<T>,
+  db: Database = createDb(),
+): Promise<T> {
+  return requestDb.run(db, async () => {
+    let auth = sharedAuth;
+    if (!auth) {
+      auth = createAuth(currentDb);
+      // Only shared once it is ready: waiting for work of another request isn't allowed either.
+      await auth.$context;
+      sharedAuth ??= auth;
+    }
+    return use(auth);
   });
 }
 

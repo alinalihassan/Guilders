@@ -60,7 +60,7 @@ export function BudgetSetup({ data }: { data: Budgets }) {
                 />
                 <CategoryColorIcon category={category} size="lg" />
                 <span className={cn("min-w-0 flex-1", !row.isOn && "opacity-50")}>
-                  <span className="block truncate font-medium">{category?.name}</span>
+                  <span className="block truncate font-medium">{category?.name ?? "\u00a0"}</span>
                   <span className="text-muted-foreground block text-xs">
                     Usually <Money value={row.usual} currency={data.currency} cents={false} />
                   </span>
@@ -101,7 +101,8 @@ export function BudgetSetup({ data }: { data: Budgets }) {
           )}
         </p>
         <Button
-          disabled={!chosen.length || isPending}
+          disabled={!chosen.length}
+          pending={isPending}
           onClick={() =>
             mutate(
               chosen.map((row) => ({ category_id: row.id, budget: row.amount.toFixed(digits) })),

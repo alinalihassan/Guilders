@@ -1,8 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, FileUp, Landmark, Loader2, type LucideIcon, RefreshCw } from "lucide-react";
+import { ChevronRight, FileUp, Landmark, type LucideIcon, RefreshCw } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { z } from "zod";
 
 import { AccountIcon } from "@/components/accounts/account-icon";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
@@ -29,13 +28,14 @@ import {
 } from "@/lib/queries/useConnections";
 import { useProviderConnections } from "@/lib/queries/useProviderConnections";
 import { useProviders } from "@/lib/queries/useProviders";
+import { oneOf, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/(pages)/(protected)/settings/connections/")({
   head: () => ({ meta: [{ title: "Connections · Guilders" }] }),
-  validateSearch: z.object({
+  validateSearch: searchParams({
     /** How it went at the bank, from the API's callback. */
-    bank: z.enum(["connected", "cancelled", "failed", "no-accounts"]).optional().catch(undefined),
+    bank: oneOf("connected", "cancelled", "failed", "no-accounts"),
   }),
   component: ConnectionsPage,
 });
@@ -222,7 +222,7 @@ function ConnectionRow({
   hasBankKey: boolean;
 }) {
   const { data: accounts } = useAccounts();
-  const { mutate: disconnect, isPending: isRemoving } = useDisconnect();
+  const { mutateAsync: disconnect } = useDisconnect();
   const { mutate: connectBank, isPending: isLeaving } = useConnectBank();
   const { mutate: sync, isPending: isStarting } = useSyncConnection();
   const { institution } = connection;
@@ -283,8 +283,7 @@ function ConnectionRow({
         )}
       >
         {needsAttention && (
-          <Button size="sm" onClick={reconnect} disabled={isLeaving}>
-            {isLeaving && <Loader2 className="animate-spin" />}
+          <Button size="sm" onClick={reconnect} pending={isLeaving}>
             Reconnect
           </Button>
         )}
@@ -307,8 +306,7 @@ function ConnectionRow({
           action="Disconnect and delete"
           onConfirm={() => disconnect(connection)}
         >
-          <Button variant="ghost" size="sm" disabled={isRemoving}>
-            {isRemoving && <Loader2 className="animate-spin" />}
+          <Button variant="ghost" size="sm">
             Disconnect
           </Button>
         </ConfirmDialog>
@@ -365,7 +363,7 @@ function OptionText({ title, children }: { title: string; children: ReactNode })
 
 /** The one thing that isn't tied to a single bank. */
 function BankKey({ providerId, onReplace }: { providerId: number; onReplace: () => void }) {
-  const { mutate: remove, isPending } = useDeregisterConnection();
+  const { mutateAsync: remove } = useDeregisterConnection();
   return (
     <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 text-sm">
       <p>Banks connect through your own app at Enable Banking.</p>
@@ -377,11 +375,9 @@ function BankKey({ providerId, onReplace }: { providerId: number; onReplace: () 
           title="Remove your Enable Banking key?"
           description="Every bank connected through it goes with it: their accounts and all their transactions will be deleted. This can't be undone."
           action="Remove and delete"
-          onConfirm={() =>
-            remove(providerId, { onSuccess: () => toast.success("Bank connections removed") })
-          }
+          onConfirm={() => remove(providerId).then(() => toast.success("Bank connections removed"))}
         >
-          <Button variant="ghost" size="sm" disabled={isPending}>
+          <Button variant="ghost" size="sm">
             Remove
           </Button>
         </ConfirmDialog>

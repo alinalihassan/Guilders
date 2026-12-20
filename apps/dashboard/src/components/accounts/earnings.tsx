@@ -5,6 +5,7 @@ import { LineChart } from "@/components/charts/line-chart";
 import { Money } from "@/components/common/money";
 import { Panel } from "@/components/common/panel";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatMonthSpan } from "@/lib/date-range";
 import { formatPercent } from "@/lib/money";
 import { usePerformance } from "@/lib/queries/useInvestments";
@@ -20,7 +21,11 @@ type Position = Performance["positions"][number];
 
 /** What it made so far, once there is more to say than the price going up or down. */
 export function EarningsPanel({ account }: { account: Account }) {
-  const { data } = usePerformance(account.id, isInvestment(account));
+  const { data, isLoading } = usePerformance(account.id, isInvestment(account));
+  // A connected portfolio nearly always has these, so what comes below doesn't have to move later.
+  if (isLoading && account.subtype === "brokerage" && account.institution_connection_id) {
+    return <Skeleton className="h-[433px] rounded-xl" />;
+  }
   if (!data || (!data.trades && !Number(data.dividends))) return null;
   const { currency } = data;
   const fees = Number(data.fees);

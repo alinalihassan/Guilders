@@ -1,11 +1,14 @@
-import { z } from "zod";
+const env = import.meta.env;
 
-const clientEnvSchema = z.object({
-  VITE_WEBSITE_URL: z.string().url().default("https://guilders.app"),
-  VITE_DASHBOARD_URL: z.string().url().default("https://dashboard.guilders.app"),
-  VITE_API_URL: z.string().url().default("https://guilders.app"),
-  VITE_DEV_TUNNEL_URL: z.string().url().optional(),
-});
+/** Where everything is. Without settings of its own, that is the live site. */
+export const clientEnv = {
+  VITE_WEBSITE_URL: address(env.VITE_WEBSITE_URL, "https://guilders.app"),
+  VITE_DASHBOARD_URL: address(env.VITE_DASHBOARD_URL, "https://dashboard.guilders.app"),
+  VITE_API_URL: address(env.VITE_API_URL, "https://guilders.app"),
+};
 
-// Validate client environment (missing vars fall back to production URLs)
-export const clientEnv = clientEnvSchema.parse(import.meta.env);
+function address(value: string | undefined, fallback: string): string {
+  if (value === undefined) return fallback;
+  if (!URL.canParse(value)) throw new Error(`"${value}" in the dashboard's .env isn't an address`);
+  return value;
+}

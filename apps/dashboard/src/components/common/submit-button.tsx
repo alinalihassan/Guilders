@@ -1,4 +1,3 @@
-import { LoaderCircle } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useFormStatus } from "react-dom";
 
@@ -8,19 +7,13 @@ type Props = ComponentProps<typeof Button> & {
   pendingText?: string;
 };
 
-export function SubmitButton({ children, pendingText, ...props }: Props) {
-  const { pending } = useFormStatus();
+/** Pending while its form is being sent, or for longer with `pending`. */
+export function SubmitButton({ children, pendingText, pending: isWaiting, ...props }: Props) {
+  const isSending = useFormStatus().pending;
+  const pending = isSending || isWaiting;
 
   return (
-    <Button type="submit" disabled={pending} aria-disabled={pending} {...props}>
-      {pending && (
-        <LoaderCircle
-          className="-ms-1 me-2 animate-spin"
-          size={16}
-          strokeWidth={2}
-          aria-hidden="true"
-        />
-      )}
+    <Button type="submit" pending={pending} {...props}>
       {pending ? pendingText || children : children}
     </Button>
   );

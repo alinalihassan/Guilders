@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { startTransition, useEffect, useRef, useState } from "react";
+import { type ComponentProps, startTransition, useEffect, useRef, useState } from "react";
+import { useFormStatus } from "react-dom";
 import { toast } from "sonner";
 
 import { AuthCard } from "@/components/auth/auth-card";
@@ -10,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
+import { pageAfterLogin } from "@/lib/leave";
 
 function LoginForm({
   search,
@@ -17,7 +19,8 @@ function LoginForm({
   search: { redirect?: string; message?: string; error?: string; success?: string };
 }) {
   const router = useRouter();
-  const [isLoading, setIsLoading] = useState(false);
+  // Signed in, and on the way to the next page. Never set back, so nothing can be pressed again.
+  const [isLeaving, setIsLeaving] = useState(false);
   const [isSigningInWithPasskey, setIsSigningInWithPasskey] = useState(false);
   const [requiresTwoFactor, setRequiresTwoFactor] = useState(false);
   const [twoFactorMethod, setTwoFactorMethod] = useState<"totp" | "backup">("totp");
@@ -39,6 +42,13 @@ function LoginForm({
     localStorage.removeItem("guilders-dashboard-ui");
   }, []);
 
+  useEffect(() => {
+    // Downloaded while someone types, so Home is there as soon as they are in.
+    for (const id of ["/(pages)/(protected)", "/(pages)/(protected)/"] as const) {
+      void router.loadRouteChunk(router.routesById[id])?.catch(() => {});
+    }
+  }, [router]);
+
   const message: Message | null = search.error
     ? { error: search.error }
     : search.success
@@ -47,9 +57,13 @@ function LoginForm({
         ? { message: search.message }
         : null;
 
+  const leave = () => {
+    setIsLeaving(true);
+    void router.navigate({ href: pageAfterLogin(search.redirect) });
+  };
+
   const handleSubmit = async (formData: FormData) => {
     try {
-      setIsLoading(true);
       const submittedEmail = formData.get("email")?.toString() ?? "";
       const submittedPassword = formData.get("password")?.toString() ?? "";
       const normalizedEmail = submittedEmail.trim();
@@ -82,14 +96,11 @@ function LoginForm({
         return;
       }
 
-      const redirectUrl = search?.redirect || "/";
-      router.navigate({ to: redirectUrl });
+      leave();
     } catch {
       toast.error("Failed to sign in", {
         description: "Please try again.",
       });
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -122,8 +133,7 @@ function LoginForm({
         );
         return;
       }
-      const redirectUrl = search?.redirect || "/";
-      router.navigate({ to: redirectUrl });
+      leave();
     } catch {
       toast.error("Failed to verify code", {
         description: "Please try again.",
@@ -144,8 +154,7 @@ function LoginForm({
         return;
       }
       if (data) {
-        const redirectUrl = search?.redirect || "/";
-        router.navigate({ to: redirectUrl });
+        leave();
       }
     } catch (error) {
       toast.error("Passkey sign-in failed", {
@@ -202,7 +211,7 @@ function LoginForm({
                   type="button"
                   variant="link"
                   className="h-auto p-0 text-xs"
-                  disabled={isVerifyingTwoFactor}
+                  disabled={isVerifyingTwoFactor || isLeaving}
                   onClick={() => {
                     setTwoFactorMethod(twoFactorMethod === "totp" ? "backup" : "totp");
                     setTwoFactorCode("");
@@ -217,9 +226,9 @@ function LoginForm({
                 type="button"
                 className="mt-2 w-full"
                 onClick={handleVerifyTwoFactor}
-                disabled={isVerifyingTwoFactor}
+                pending={isVerifyingTwoFactor || isLeaving}
               >
-                {isVerifyingTwoFactor
+                {isVerifyingTwoFactor || isLeaving
                   ? "Checking"
                   : twoFactorMethod === "totp"
                     ? "Verify code"
@@ -229,7 +238,7 @@ function LoginForm({
                 type="button"
                 variant="outline"
                 className="w-full"
-                disabled={isVerifyingTwoFactor}
+                disabled={isVerifyingTwoFactor || isLeaving}
                 onClick={() => {
                   setRequiresTwoFactor(false);
                   setTwoFactorMethod("totp");
@@ -273,18 +282,21 @@ function LoginForm({
                 />
               </div>
 
-              <SubmitButton className="mt-2 w-full" pendingText="Signing in" disabled={isLoading}>
+              <SubmitButton
+                className="mt-2 w-full"
+                pendingText="Signing in"
+                pending={isLeaving}
+                disabled={isSigningInWithPasskey}
+              >
                 Sign in
               </SubmitButton>
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full"
+              <OtherWayIn
                 onClick={handlePasskeySignIn}
-                disabled={isSigningInWithPasskey || isLoading}
+                pending={isSigningInWithPasskey}
+                disabled={isLeaving}
               >
                 {isSigningInWithPasskey ? "Waiting for your passkey" : "Sign in with a passkey"}
-              </Button>
+              </OtherWayIn>
             </div>
           )}
         </div>
@@ -299,6 +311,20 @@ function LoginForm({
         </div>
       </form>
     </AuthCard>
+  );
+}
+
+/** Waits while the form is being sent. */
+function OtherWayIn({ disabled, ...props }: ComponentProps<typeof Button>) {
+  const { pending } = useFormStatus();
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      className="w-full"
+      disabled={disabled || pending}
+      {...props}
+    />
   );
 }
 

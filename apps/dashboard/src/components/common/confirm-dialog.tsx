@@ -1,8 +1,7 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -11,6 +10,8 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { useConfirming } from "@/hooks/useConfirming";
 
 /** Asks before something that can't be undone. The button says what it does. */
 export function ConfirmDialog({
@@ -23,11 +24,15 @@ export function ConfirmDialog({
   title: string;
   description: ReactNode;
   action: string;
-  onConfirm: () => void;
+  /** Stays open until this is done, and when it fails. */
+  onConfirm: () => unknown;
   children: ReactNode;
 }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const { isPending, confirm } = useConfirming(onConfirm, () => setIsOpen(false));
+
   return (
-    <AlertDialog>
+    <AlertDialog open={isOpen} onOpenChange={(open) => !isPending && setIsOpen(open)}>
       <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
@@ -35,13 +40,10 @@ export function ConfirmDialog({
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={onConfirm}
-            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-          >
+          <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
+          <Button type="button" variant="destructive" pending={isPending} onClick={confirm}>
             {action}
-          </AlertDialogAction>
+          </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

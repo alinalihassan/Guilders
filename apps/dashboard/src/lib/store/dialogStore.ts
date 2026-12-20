@@ -67,8 +67,8 @@ export type DialogState =
       confirmText?: string;
       cancelText?: string;
       variant?: "default" | "destructive";
-      isLoading?: boolean;
-      onConfirm: () => void;
+      /** It stays open until this is done, and when it fails. */
+      onConfirm: () => unknown;
     }
   | {
       type: "inputPrompt";

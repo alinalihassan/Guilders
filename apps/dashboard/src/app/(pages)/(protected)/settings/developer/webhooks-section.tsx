@@ -1,4 +1,4 @@
-import { Check, Copy, Loader2, Trash2 } from "lucide-react";
+import { Check, Copy, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -18,7 +18,6 @@ export function WebhooksSection() {
   const [url, setUrl] = useState("");
   const [createdSecret, setCreatedSecret] = useState<string | null>(null);
   const [copyingSecret, setCopyingSecret] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const { data: endpoints = [], isLoading } = useWebhooks();
   const createWebhook = useCreateWebhook();
@@ -65,14 +64,11 @@ export function WebhooksSection() {
   };
 
   const handleDelete = async (id: string) => {
-    setDeletingId(id);
     try {
       await deleteWebhook.mutateAsync(id);
       toast.success("Webhook endpoint deleted");
     } catch {
       // Error already surfaced by hook
-    } finally {
-      setDeletingId(null);
     }
   };
 
@@ -90,8 +86,7 @@ export function WebhooksSection() {
             disabled={createWebhook.isPending}
           />
         </div>
-        <Button type="submit" variant="outline" disabled={createWebhook.isPending}>
-          {createWebhook.isPending && <Loader2 className="animate-spin" />}
+        <Button type="submit" variant="outline" pending={createWebhook.isPending}>
           Add webhook
         </Button>
       </form>
@@ -138,6 +133,7 @@ export function WebhooksSection() {
                     size="sm"
                     onClick={() => void handleToggle(ep)}
                     disabled={updateWebhook.isPending}
+                    pending={updateWebhook.isPending && updateWebhook.variables.id === ep.id}
                   >
                     {ep.enabled ? "Pause" : "Resume"}
                   </Button>
@@ -145,15 +141,12 @@ export function WebhooksSection() {
                     variant="ghost"
                     size="icon"
                     onClick={() => handleDelete(ep.id)}
-                    disabled={deletingId !== null}
+                    disabled={deleteWebhook.isPending}
+                    pending={deleteWebhook.isPending && deleteWebhook.variables === ep.id}
                     aria-label={`Delete webhook endpoint ${ep.url}`}
                     title="Delete webhook endpoint"
                   >
-                    {deletingId === ep.id ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Trash2 className="h-4 w-4" />
-                    )}
+                    <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
               </li>

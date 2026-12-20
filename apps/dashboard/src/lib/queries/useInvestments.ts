@@ -30,7 +30,7 @@ export function useAddTrade(holdingId: number) {
   return useMutation({
     mutationFn: async (json: CreateTrade) =>
       rpcJson(await api.account[":id"].trade.$post({ ...param(holdingId), json })),
-    onSuccess: () => invalidateMoney(queryClient),
+    onSuccess: () => void invalidateMoney(queryClient),
   });
 }
 
@@ -58,7 +58,7 @@ export function useSaveValuation(accountId: number) {
   return useMutation({
     mutationFn: async (json: Valuation) =>
       rpcJson(await api.account[":id"].valuation.$put({ ...param(accountId), json })),
-    onSuccess: () => invalidateMoney(queryClient),
+    onSuccess: () => void invalidateMoney(queryClient),
   });
 }
 

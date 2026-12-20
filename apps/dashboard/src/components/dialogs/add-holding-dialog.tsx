@@ -58,6 +58,7 @@ function HoldingForm({
   const [round, setRound] = useState(0);
   const holding = useNewHolding(currency);
   const { mutate: add, isPending } = useAddAccount();
+  const [addsAnother, setAddsAnother] = useState(false);
 
   const build = (): CreateAccount | null => {
     if (kind === "investment") return holding.submit(accountId);
@@ -76,6 +77,7 @@ function HoldingForm({
   const save = (another: boolean) => {
     const account = build();
     if (!account) return;
+    setAddsAnother(another);
     add(account, {
       onSuccess: () => {
         if (!another) return onClose();
@@ -125,12 +127,18 @@ function HoldingForm({
       )}
       <DialogFooter>
         {kind === "investment" && (
-          <Button type="button" variant="ghost" disabled={isPending} onClick={() => save(true)}>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={isPending}
+            pending={isPending && addsAnother}
+            onClick={() => save(true)}
+          >
             Add and continue
           </Button>
         )}
-        <Button type="submit" disabled={isPending}>
-          {isPending ? "Adding…" : "Add"}
+        <Button type="submit" disabled={isPending} pending={isPending && !addsAnother}>
+          {isPending && !addsAnother ? "Adding…" : "Add"}
         </Button>
       </DialogFooter>
     </form>

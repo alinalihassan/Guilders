@@ -1,17 +1,29 @@
-import { createFileRoute, Outlet, redirect, useRouterState } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  createFileRoute,
+  Outlet,
+  redirect,
+  useRouter,
+  useRouterState,
+} from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 
-import { Dialogs } from "@/components/dialogs/dialogs";
+import { Dialogs, preloadDialogs } from "@/components/dialogs/dialogs";
 import { MobileNav } from "@/components/shell/mobile-nav";
 import { Shortcuts } from "@/components/shell/shortcuts";
 import { Sidebar } from "@/components/shell/sidebar";
 import { TopBar } from "@/components/shell/top-bar";
+import { NAVIGATION } from "@/lib/navigation";
+import { whenQuiet } from "@/lib/queries/when-quiet";
 import { getSession } from "@/lib/session.functions";
 import { SavedPreferencesContext } from "@/lib/store";
 import { readSavedPreferences } from "@/lib/store/saved-preferences";
 
 export const Route = createFileRoute("/(pages)/(protected)")({
   beforeLoad: async ({ location }) => {
+    // Only for the first page. The API checks every request, and `router.tsx` acts on a refusal,
+    // so asking again before each page would only make every click wait.
+    if (typeof document !== "undefined") return;
     const session = await getSession();
     if (!session) {
       throw redirect({
@@ -30,6 +42,18 @@ function ProtectedLayout() {
   const pathname = useRouterState({
     select: (state) => (state.resolvedLocation ?? state.location).pathname,
   });
+
+  // Once this page has what it needs, get the others ready.
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  useEffect(
+    () =>
+      whenQuiet(queryClient, () => {
+        for (const { to } of NAVIGATION) void router.preloadRoute({ to }).catch(() => {});
+        preloadDialogs();
+      }),
+    [queryClient, router],
+  );
 
   useEffect(() => {
     scroller.current?.scrollTo(0, 0);

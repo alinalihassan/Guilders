@@ -4,7 +4,7 @@ import {
 } from "@better-auth/oauth-provider";
 import { Hono } from "hono";
 
-import { createAuth } from "../../lib/auth";
+import { withAuth } from "../../lib/auth";
 
 const metadataHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -18,20 +18,21 @@ const withCors = (response: Response) => {
   return response;
 };
 
-const handleAuth = async (request: Request) => withCors(await createAuth().handler(request));
+const handleAuth = async (request: Request) =>
+  withCors(await withAuth((auth) => auth.handler(request)));
 
 export const oauthWellKnownRoutes = new Hono()
   .get("/.well-known/oauth-authorization-server", async (c) => {
-    return withCors(await oauthProviderAuthServerMetadata(createAuth())(c.req.raw));
+    return withCors(await withAuth((auth) => oauthProviderAuthServerMetadata(auth)(c.req.raw)));
   })
   .get("/.well-known/oauth-authorization-server/api/auth", async (c) => {
-    return withCors(await oauthProviderAuthServerMetadata(createAuth())(c.req.raw));
+    return withCors(await withAuth((auth) => oauthProviderAuthServerMetadata(auth)(c.req.raw)));
   })
   .get("/.well-known/openid-configuration", async (c) => {
-    return withCors(await oauthProviderOpenIdConfigMetadata(createAuth())(c.req.raw));
+    return withCors(await withAuth((auth) => oauthProviderOpenIdConfigMetadata(auth)(c.req.raw)));
   })
   .get("/api/auth/.well-known/openid-configuration", async (c) => {
-    return withCors(await oauthProviderOpenIdConfigMetadata(createAuth())(c.req.raw));
+    return withCors(await withAuth((auth) => oauthProviderOpenIdConfigMetadata(auth)(c.req.raw)));
   })
   .get("/.well-known/oauth-protected-resource", (c) => handleAuth(c.req.raw))
   .get("/.well-known/oauth-protected-resource/mcp", (c) => handleAuth(c.req.raw));

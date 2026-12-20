@@ -175,7 +175,7 @@ export function BankSetupDialog({
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!file || !applicationId.trim() || isPending}>
+            <Button type="submit" disabled={!file || !applicationId.trim()} pending={isPending}>
               {isPending ? "Checking…" : "Continue"}
             </Button>
           </DialogFooter>
@@ -201,8 +201,7 @@ export function BankPickerDialog({
   const [chosen, setCountry] = useState<string>();
   const country = chosen ?? user?.country ?? "NL";
   const { data: banks, isPending, isError } = useBanks(providerId, country);
-  const { mutate: connect, isPending: isLeaving, isSuccess, variables } = useConnectBank();
-  const isBusy = isLeaving || isSuccess;
+  const { mutate: connect, isPending: isBusy, variables } = useConnectBank();
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>

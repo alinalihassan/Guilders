@@ -1,7 +1,6 @@
 import type { CashFlow } from "@guilders/api/types";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, ChartPie } from "lucide-react";
-import { z } from "zod";
 
 import { CashFlowChart } from "@/components/charts/cash-flow-chart";
 import { PaceChart } from "@/components/charts/pace-chart";
@@ -23,15 +22,12 @@ import { useCategories } from "@/lib/queries/useCategories";
 import { useBudgets, useCashFlow, useSpendingPace } from "@/lib/queries/useInsights";
 import { useMerchants } from "@/lib/queries/useMerchants";
 import { NO_CATEGORY } from "@/lib/queries/useTransactions";
+import { day, oneOf, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/(pages)/(protected)/analysis/")({
   head: () => ({ meta: [{ title: "Analysis · Guilders" }] }),
-  validateSearch: z.object({
-    from: z.iso.date().optional().catch(undefined),
-    to: z.iso.date().optional().catch(undefined),
-    show: z.enum(["income"]).optional().catch(undefined),
-  }),
+  validateSearch: searchParams({ from: day, to: day, show: oneOf("income") }),
   component: AnalysisPage,
 });
 
@@ -339,7 +335,7 @@ function Merchants({ data, range }: { data: CashFlow; range: DateRange }) {
                     logoUrl={merchant?.logo_url}
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{merchant?.name}</span>
+                    <span className="block truncate font-medium">{merchant?.name ?? "\u00a0"}</span>
                     <span className="text-muted-foreground text-xs">
                       {item.count} {item.count === 1 ? "payment" : "payments"}
                     </span>

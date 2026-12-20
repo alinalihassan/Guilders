@@ -1,12 +1,14 @@
-import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import font from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
+import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 
 import { Providers } from "@/components/common/providers";
 import { NotFoundPage } from "@/components/not-found-page";
 import { Toaster } from "@/components/ui/sonner";
+import type { RouterContext } from "@/router";
 
 import appCss from "@/styles/globals.css?url";
 
-export const Route = createRootRoute({
+export const Route = createRootRouteWithContext<RouterContext>()({
   notFoundComponent: NotFoundPage,
   head: () => ({
     meta: [
@@ -22,6 +24,8 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: "stylesheet", href: appCss },
+      // Otherwise it is only found once the styles are in.
+      { rel: "preload", as: "font", type: "font/woff2", href: font, crossOrigin: "anonymous" },
       { rel: "icon", href: "/favicon.ico" },
     ],
   }),
@@ -29,13 +33,14 @@ export const Route = createRootRoute({
 });
 
 function RootLayout() {
+  const { queryClient } = Route.useRouteContext();
   return (
     <html lang="en" className="font-sans" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
       <body className="bg-background text-foreground">
-        <Providers>
+        <Providers queryClient={queryClient}>
           <Outlet />
           <Toaster position="bottom-center" mobileOffset={{ bottom: 76 }} />
         </Providers>

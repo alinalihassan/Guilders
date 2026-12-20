@@ -28,10 +28,9 @@ function ForgotPassword() {
       return;
     }
 
-    const { error } = await authClient.requestPasswordReset({
-      email,
-      redirectTo: `${clientEnv.VITE_DASHBOARD_URL}/recovery`,
-    });
+    const { error } = await authClient
+      .requestPasswordReset({ email, redirectTo: `${clientEnv.VITE_DASHBOARD_URL}/recovery` })
+      .catch(() => ({ error: { message: undefined } }));
     if (error) {
       toast.error("Failed to send reset link", {
         description: error.message || "Please try again.",

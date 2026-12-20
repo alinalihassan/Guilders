@@ -15,6 +15,7 @@ export function useAccounts() {
 }
 
 export function useAccount(accountId: number) {
+  const queryClient = useQueryClient();
   return useQuery<Account | undefined, Error>({
     queryKey: [...queryKey, accountId],
     queryFn: async () => {
@@ -24,6 +25,14 @@ export function useAccount(accountId: number) {
       return { ...result.account, children: result.children ?? [] } as Account;
     },
     enabled: !!accountId,
+    // The list already has it, with its holdings as accounts of their own.
+    placeholderData: () => {
+      const accounts = queryClient.getQueryData<Account[]>(queryKey);
+      const account = accounts?.find((item) => item.id === accountId);
+      return (
+        account && { ...account, children: accounts?.filter((item) => item.parent === accountId) }
+      );
+    },
   });
 }
 

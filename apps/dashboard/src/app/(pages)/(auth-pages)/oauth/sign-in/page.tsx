@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
 import { clientEnv } from "@/lib/env";
+import { leaveFor } from "@/lib/leave";
 
 const DISPLAY_ONLY_QUERY_KEYS = new Set(["client_name", "client_uri"]);
 
@@ -31,7 +32,6 @@ const toOAuthQuery = (searchString: string) => {
 function OAuthSignInForm() {
   const searchString = useRouterState({ select: (s) => s.location.searchStr }) ?? "";
   const searchParams = new URLSearchParams(searchString);
-  const [isLoading, setIsLoading] = useState(false);
   // React empties a form to its defaults after it is sent, also when that fails.
   const [sentEmail, setSentEmail] = useState("");
   const [sentPassword, setSentPassword] = useState("");
@@ -53,7 +53,6 @@ function OAuthSignInForm() {
 
   const handleSubmit = async (formData: FormData) => {
     try {
-      setIsLoading(true);
       const email = formData.get("email")?.toString() ?? "";
       const password = formData.get("password")?.toString() ?? "";
       setSentEmail(email);
@@ -78,13 +77,11 @@ function OAuthSignInForm() {
         return;
       }
 
-      window.location.href = authorizeUrl;
+      await leaveFor(authorizeUrl);
     } catch {
       toast.error("Sign-in failed", {
         description: "Please try again.",
       });
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -159,11 +156,7 @@ function OAuthSignInForm() {
                   defaultValue={sentPassword}
                 />
               </div>
-              <SubmitButton
-                className="mt-2 w-full"
-                pendingText="Signing In..."
-                disabled={isLoading}
-              >
+              <SubmitButton className="mt-2 w-full" pendingText="Signing in">
                 Continue
               </SubmitButton>
             </div>

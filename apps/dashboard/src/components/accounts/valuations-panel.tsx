@@ -36,7 +36,7 @@ function takesValuations(account: Account): boolean {
 export function ValuationsPanel({ account }: { account: Account }) {
   const shown = takesValuations(account);
   const { data: valuations } = useValuations(account.id, shown);
-  const { mutate: remove } = useRemoveValuation(account.id);
+  const { mutate: remove, isPending, variables } = useRemoveValuation(account.id);
   if (!shown || !valuations) return null;
 
   return (
@@ -67,8 +67,9 @@ export function ValuationsPanel({ account }: { account: Account }) {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="text-muted-foreground -mr-2 size-8 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                  className="text-muted-foreground -mr-2 size-8 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 md:aria-busy:opacity-100"
                   aria-label={`Remove the value of ${formatDay(item.date, { year: true })}`}
+                  pending={isPending && variables === item.date}
                   onClick={() => remove(item.date)}
                 >
                   <X />
@@ -159,7 +160,7 @@ function AddValuation({ account }: { account: Account }) {
             />
           </div>
           <DialogFooter>
-            <Button type="submit" disabled={isPending}>
+            <Button type="submit" pending={isPending}>
               {isPending ? "Saving…" : "Save"}
             </Button>
           </DialogFooter>

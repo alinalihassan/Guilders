@@ -1,6 +1,6 @@
 import type { Merchant } from "@guilders/api/types";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Loader2, Upload } from "lucide-react";
+import { ArrowRight, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -102,10 +102,10 @@ export function MerchantDialog({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={isUploading}
+                pending={isUploading}
                 onClick={() => fileInput.current?.click()}
               >
-                {isUploading ? <Loader2 className="animate-spin" /> : <Upload />}
+                <Upload />
                 Change logo
               </Button>
             </div>
@@ -147,7 +147,7 @@ export function MerchantDialog({
                 title={`Delete ${merchant.name}?`}
                 description="Its transactions stay, and show the bank's description instead."
                 action="Delete merchant"
-                onConfirm={() => remove.mutate(merchant.id, { onSuccess: onClose })}
+                onConfirm={() => remove.mutateAsync(merchant.id).then(onClose)}
               >
                 <Button type="button" variant="ghost" className="text-destructive">
                   Delete
@@ -156,7 +156,11 @@ export function MerchantDialog({
             ) : (
               <span />
             )}
-            <Button type="submit" disabled={!typed || isPending || (!merchant && !!same)}>
+            <Button
+              type="submit"
+              disabled={!typed || isUploading || (!merchant && !!same)}
+              pending={add.isPending || update.isPending}
+            >
               {!merchant ? "Add merchant" : same ? "Put together" : "Save"}
             </Button>
           </DialogFooter>

@@ -81,13 +81,9 @@ export function DocumentPreviewDialog({
               size="icon"
               className={dialogIconButtonClass}
               onClick={handleDownload}
-              disabled={downloading}
+              pending={downloading}
             >
-              {downloading ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Download className="size-4" />
-              )}
+              <Download className="size-4" />
               <span className="sr-only">Download</span>
             </Button>
             <DialogClose className={dialogIconButtonClass} asChild>

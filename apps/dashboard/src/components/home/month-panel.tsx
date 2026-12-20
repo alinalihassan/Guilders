@@ -31,7 +31,10 @@ const daysSince = (day: string) => (Date.now() - fromDay(day).getTime()) / 86_40
 export function MonthPanel() {
   const year = useCashFlow(presetRange("12-months"));
   const thisMonth = today().slice(0, 7);
-  const month = year.data?.months.findLast((item) => item.income || item.spending)?.month;
+  // It nearly always is this month, so ask for that one while the year is still on its way.
+  const month = year.data
+    ? year.data.months.findLast((item) => item.income || item.spending)?.month
+    : thisMonth;
   const { data } = useCashFlow(month ? monthRange(month) : undefined);
   const { data: pace } = useSpendingPace(month);
   const { data: budgets } = useBudgets(month);
